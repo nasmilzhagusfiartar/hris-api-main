@@ -13,9 +13,12 @@ use App\Http\Resources\TeamMemberResource;
 use App\Http\Resources\TeamResource;
 use App\Http\Resources\UserResource;
 use App\Interfaces\EmployeeProfileRepositoryInterface;
+use App\Models\EmployeeProfile;
+use App\Services\EmployeeProfilePdfService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Spatie\Permission\Middleware\PermissionMiddleware;
@@ -25,9 +28,14 @@ class EmployeeProfileController extends Controller implements HasMiddleware
 {
     private EmployeeProfileRepositoryInterface $employeeProfileRepository;
 
-    public function __construct(EmployeeProfileRepositoryInterface $employeeProfileRepository)
-    {
+    private EmployeeProfilePdfService $pdfService;
+
+    public function __construct(
+        EmployeeProfileRepositoryInterface $employeeProfileRepository,
+        EmployeeProfilePdfService $pdfService
+    ) {
         $this->employeeProfileRepository = $employeeProfileRepository;
+        $this->pdfService = $pdfService;
     }
 
     public static function middleware()
@@ -38,7 +46,8 @@ class EmployeeProfileController extends Controller implements HasMiddleware
             new Middleware(PermissionMiddleware::using(['employee-create']), only: ['store']),
             new Middleware(PermissionMiddleware::using(['employee-edit']), only: ['update']),
             new Middleware(PermissionMiddleware::using(['employee-delete']), only: ['destroy']),
-            new Middleware(PermissionMiddleware::using(['profile-view']), only: ['getMyProfile']),
+            new Middleware(PermissionMiddleware::using(['employee-export']), only: ['exportPdf']),
+            new Middleware(PermissionMiddleware::using(['profile-view']), only: ['getMyProfile', 'exportMyProfilePdf']),
             new Middleware(PermissionMiddleware::using(['team-view']), only: ['getMyTeam', 'getMyTeamMembers', 'getMyTeamProjects']),
         ];
     }
@@ -295,6 +304,81 @@ class EmployeeProfileController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(true, 'Team projects Retrieved Successfully', ProjectResource::collection($projects), 200);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Team Not Found', null, 404);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * Export an employee profile as a printable A4 PDF document.
+     */
+    public function exportPdf(Request $request, string $id): Response|JsonResponse
+    {
+        $validated = $request->validate([
+            'include_salary' => 'nullable|boolean',
+            'show_full_sensitive' => 'nullable|boolean',
+        ]);
+
+        try {
+            $actor = $request->user();
+            $employee = EmployeeProfile::with(['user.roles', 'jobInformation.store', 'jobInformation.team', 'educations', 'emergencyContacts', 'bankInformation'])
+                ->findOrFail($id);
+
+            if ($actor->isStoreHead()) {
+                $managedStoreIds = $actor->managedStoreIds();
+                $employeeStoreId = $employee->jobInformation?->store_id;
+                if (! $employeeStoreId || ! in_array((int) $employeeStoreId, array_map('intval', $managedStoreIds), true)) {
+                    return ResponseHelper::jsonResponse(
+                        false,
+                        'You do not have permission to export employees outside your store.',
+                        null,
+                        403
+                    );
+                }
+            }
+
+            $result = $this->pdfService->generate($employee, $actor, $request, [
+                'include_salary' => filter_var($validated['include_salary'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'show_full_sensitive' => filter_var($validated['show_full_sensitive'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'is_self_export' => false,
+            ]);
+
+            return response($result['content'], 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$result['filename'].'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Employee Not Found', null, 404);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * Export the authenticated user's own employee profile as a PDF document.
+     */
+    public function exportMyProfilePdf(Request $request): Response|JsonResponse
+    {
+        try {
+            $actor = $request->user();
+            $employee = EmployeeProfile::with(['user.roles', 'jobInformation.store', 'jobInformation.team', 'educations', 'emergencyContacts', 'bankInformation'])
+                ->where('user_id', $actor->id)
+                ->firstOrFail();
+
+            $result = $this->pdfService->generate($employee, $actor, $request, [
+                'include_salary' => false,
+                'show_full_sensitive' => false,
+                'is_self_export' => true,
+            ]);
+
+            return response($result['content'], 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$result['filename'].'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Employee Profile Not Found', null, 404);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

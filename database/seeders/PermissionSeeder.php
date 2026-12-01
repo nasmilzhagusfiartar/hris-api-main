@@ -33,6 +33,7 @@ class PermissionSeeder extends Seeder
             'create',
             'edit',
             'delete',
+            'export',
         ],
 
         'store' => [

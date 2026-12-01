@@ -70,11 +70,13 @@ Route::prefix('v1')
             Route::apiResource('stores', StoreController::class);
 
             Route::get('my-profile', [EmployeeProfileController::class, 'getMyProfile']);
+            Route::get('my-profile/export-pdf', [EmployeeProfileController::class, 'exportMyProfilePdf'])->middleware('throttle:10,1');
             Route::get('my-team', [EmployeeProfileController::class, 'getMyTeam']);
             Route::get('my-team/members', [EmployeeProfileController::class, 'getMyTeamMembers']);
             Route::get('my-team/projects', [EmployeeProfileController::class, 'getMyTeamProjects']);
             Route::get('employees/statistics', [EmployeeProfileController::class, 'getStatistics']);
             Route::get('employees/{id}/performance-statistics', [EmployeeProfileController::class, 'getPerformanceStatistics']);
+            Route::get('employees/{id}/export-pdf', [EmployeeProfileController::class, 'exportPdf'])->middleware('throttle:10,1');
             Route::get('employees/all/paginated', [EmployeeProfileController::class, 'getAllPaginated']);
             Route::apiResource('employees', EmployeeProfileController::class);
 
