@@ -98,8 +98,13 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
 
     public function getMyLeaveRequests()
     {
+        $employeeId = Auth::user()?->employeeProfile?->id;
+        if (! $employeeId) {
+            return collect();
+        }
+
         return LeaveRequest::with(['employee.user', 'approver.user'])
-            ->where('employee_id', Auth::user()->employeeProfile->id)
+            ->where('employee_id', $employeeId)
             ->whereDate('created_at', '>=', now()->subDays(6)->startOfDay())
             ->whereDate('created_at', '<=', now()->endOfDay())
             ->orderBy('created_at', 'desc')

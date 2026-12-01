@@ -121,8 +121,13 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
     public function getMyAttendances(): Collection
     {
+        $employeeId = Auth::user()?->employeeProfile?->id;
+        if (! $employeeId) {
+            return new Collection;
+        }
+
         return Attendance::with(['employee.user'])
-            ->where('employee_id', Auth::user()->employeeProfile->id)
+            ->where('employee_id', $employeeId)
             ->whereDate('date', '>=', now()->subDays(6)->startOfDay())
             ->whereDate('date', '<=', now()->endOfDay())
             ->orderBy('date', 'desc')
@@ -131,11 +136,20 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
     public function getMyAttendanceStatistics()
     {
-        $employeeId = Auth::user()->employeeProfile->id;
+        $employeeId = Auth::user()?->employeeProfile?->id;
+        $totalDays = now()->day; // Days elapsed in current month
+
+        if (! $employeeId) {
+            return [
+                'total_days' => $totalDays,
+                'present_days' => 0,
+                'sick_days' => 0,
+                'absent_days' => 0,
+            ];
+        }
+
         $startOfMonth = now()->startOfMonth();
         $endOfMonth = now()->endOfMonth();
-
-        $totalDays = now()->day; // Days elapsed in current month
 
         // Single optimized query instead of 3 separate queries
         $stats = Attendance::where('employee_id', $employeeId)
@@ -157,8 +171,13 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
     public function getLastAttendanceByEmployee(): ?Attendance
     {
+        $employeeId = Auth::user()?->employeeProfile?->id;
+        if (! $employeeId) {
+            return null;
+        }
+
         return Attendance::with(['employee.user'])
-            ->where('employee_id', Auth::user()->employeeProfile->id)
+            ->where('employee_id', $employeeId)
             ->where('date', now()->format('Y-m-d'))
             ->first();
     }
