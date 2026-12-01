@@ -114,6 +114,12 @@ class EmployeeProfile extends Model
             ->orderByDesc('start_year');
     }
 
+    public function workExperiences()
+    {
+        return $this->hasMany(EmployeeWorkExperience::class, 'employee_id')
+            ->orderByDesc('start_month_year');
+    }
+
     public function teamMembers()
     {
         return $this->hasMany(TeamMember::class, 'employee_id');

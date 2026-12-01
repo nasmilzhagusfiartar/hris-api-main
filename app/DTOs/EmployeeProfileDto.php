@@ -99,13 +99,13 @@ class EmployeeProfileDto
             // Job Information
             job_title: $data['job_title'],
             team_id: $data['team_id'] ?? null,
-            years_experience: $data['years_experience'],
+            years_experience: (int) ($data['years_experience'] ?? 0),
             status: $data['status'],
             employment_type: $data['employment_type'],
             work_location: $data['work_location'],
             start_date: $data['start_date'],
             monthly_salary: (float) $data['monthly_salary'],
-            skill_level: $data['skill_level'],
+            skill_level: (string) ($data['skill_level'] ?? 'beginner'),
             // Bank Information
             bank_name: $data['bank_name'],
             account_number: $data['account_number'],

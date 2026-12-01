@@ -34,6 +34,7 @@ class EmployeeProfileResource extends JsonResource
             'bank_information' => new BankInformationResource($this->whenLoaded('bankInformation')),
             'emergency_contacts' => EmergencyContactResource::collection($this->whenLoaded('emergencyContacts')),
             'educations' => EmployeeEducationResource::collection($this->whenLoaded('educations')),
+            'work_experiences' => EmployeeWorkExperienceResource::collection($this->whenLoaded('workExperiences')),
             'team' => new TeamResource($this->whenLoaded('team')),
 
             'created_at' => $this->created_at,

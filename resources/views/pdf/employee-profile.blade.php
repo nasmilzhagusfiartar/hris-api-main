@@ -341,7 +341,7 @@
         <tr>
             <td class="info-label">Status</td>
             <td class="info-value">{{ $job?->status ? ucfirst((string) ($job->status instanceof \BackedEnum ? $job->status->value : $job->status)) : '-' }}</td>
-            <td class="info-label">Tenure</td>
+            <td class="info-label">Tenure at HIP</td>
             <td class="info-value">{{ $tenure }}</td>
         </tr>
         <tr>
@@ -386,8 +386,37 @@
         <p class="muted">No education history recorded.</p>
     @endif
 
-    <!-- 4. Emergency Contacts -->
-    <div class="section-title">4. Emergency Contacts</div>
+    <!-- 4. Work Experience -->
+    <div class="section-title">4. Work Experience</div>
+    @if($employee->workExperiences && $employee->workExperiences->count() > 0)
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width: 24%;">Company</th>
+                    <th style="width: 20%;">Position</th>
+                    <th style="width: 18%;">Period</th>
+                    <th style="width: 22%;">Job Description</th>
+                    <th style="width: 16%;">Reason for Leaving</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($employee->workExperiences as $exp)
+                    <tr>
+                        <td>{{ $exp->company_name ?: '-' }}</td>
+                        <td>{{ $exp->position ?: '-' }}</td>
+                        <td>{{ $exp->start_month_year ?: '-' }} &ndash; {{ $exp->end_month_year ?: 'Present' }}</td>
+                        <td>{{ $exp->job_description ?: '-' }}</td>
+                        <td>{{ $exp->reason_for_leaving ?: '-' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @else
+        <p class="muted">No prior work experience recorded.</p>
+    @endif
+
+    <!-- 5. Emergency Contacts -->
+    <div class="section-title">5. Emergency Contacts</div>
     @if($employee->emergencyContacts && $employee->emergencyContacts->count() > 0)
         <table class="data-table">
             <thead>
@@ -413,8 +442,8 @@
         <p class="muted">No emergency contacts recorded.</p>
     @endif
 
-    <!-- 5. Bank Information -->
-    <div class="section-title">5. Bank Information</div>
+    <!-- 6. Bank Information -->
+    <div class="section-title">6. Bank Information</div>
     <table class="info-table">
         <tr>
             <td class="info-label">Bank Name</td>
@@ -438,8 +467,8 @@
     </table>
 
     @if($includeSalary)
-        <!-- 6. Compensation (Restricted to Payroll-Authorized Users) -->
-        <div class="section-title">6. Compensation Information</div>
+        <!-- 7. Compensation (Restricted to Payroll-Authorized Users) -->
+        <div class="section-title">7. Compensation Information</div>
         <table class="info-table">
             <tr>
                 <td class="info-label">Monthly Salary</td>

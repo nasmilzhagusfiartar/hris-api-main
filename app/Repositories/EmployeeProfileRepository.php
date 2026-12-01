@@ -14,6 +14,7 @@ use App\Models\BankInformation;
 use App\Models\EmergencyContact;
 use App\Models\EmployeeEducation;
 use App\Models\EmployeeProfile;
+use App\Models\EmployeeWorkExperience;
 use App\Models\JobInformation;
 use App\Models\Team;
 use App\Models\TeamMember;
@@ -193,6 +194,7 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'bankInformation',
             'emergencyContacts',
             'educations',
+            'workExperiences',
         ])
             ->findOrFail($id);
 
@@ -221,6 +223,7 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'bankInformation',
             'emergencyContacts',
             'educations',
+            'workExperiences',
         ])
             ->where('user_id', $userId)
             ->firstOrFail();
@@ -240,12 +243,13 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
                     $this->createBankInformation($data, $employee->id);
                     $this->createEmergencyContacts($data, $employee->id);
                     $this->createEducations($data, $employee->id);
+                    $this->createWorkExperiences($data, $employee->id);
                     $this->manageTeamMembership($employee->id, $data['team_id'] ?? null);
 
                     // Clear statistics cache
                     $this->clearEmployeeStatisticsCache();
 
-                    return $employee->load(['user', 'jobInformation.store', 'bankInformation', 'emergencyContacts', 'educations']);
+                    return $employee->load(['user', 'jobInformation.store', 'bankInformation', 'emergencyContacts', 'educations', 'workExperiences']);
                 });
             } catch (QueryException $e) {
                 if ($attempt < $maxAttempts && $this->isEmployeeCodeUniqueViolation($e)) {
@@ -273,12 +277,13 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             $this->updateBankInformation($employee->id, $data);
             $this->updateEmergencyContacts($employee->id, $data);
             $this->updateEducations($employee->id, $data);
+            $this->updateWorkExperiences($employee->id, $data);
             $this->manageTeamMembership($employee->id, $data['team_id'] ?? null);
 
             // Clear statistics cache
             $this->clearEmployeeStatisticsCache();
 
-            return $employee->fresh(['user', 'user.roles', 'jobInformation.store', 'jobInformation.team', 'bankInformation', 'emergencyContacts', 'educations']);
+            return $employee->fresh(['user', 'user.roles', 'jobInformation.store', 'jobInformation.team', 'bankInformation', 'emergencyContacts', 'educations', 'workExperiences']);
         });
     }
 
@@ -339,14 +344,14 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'team_id' => $data['team_id'] ?? null,
             'department' => $data['department'] ?? null,
             'store_id' => $data['store_id'] ?? null,
-            'years_experience' => $data['years_experience'] ?? null,
+            'years_experience' => $data['years_experience'] ?? 0,
             'status' => $data['status'] ?? null,
             'employment_type' => $data['employment_type'] ?? null,
             'vendor_name' => ($data['employment_type'] ?? null) === 'vendor' ? ($data['vendor_name'] ?? null) : null,
             'work_location' => $data['work_location'] ?? null,
             'start_date' => $data['start_date'] ?? null,
             'monthly_salary' => $data['monthly_salary'] ?? null,
-            'skill_level' => $data['skill_level'] ?? null,
+            'skill_level' => $data['skill_level'] ?? 'beginner',
         ];
 
         $this->jobInformationRepository->create($jobData);
@@ -441,6 +446,83 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
         $toDelete = array_diff($existingIds, $keptIds);
         if (! empty($toDelete)) {
             EmployeeEducation::where('employee_id', $employeeId)
+                ->whereIn('id', $toDelete)
+                ->delete();
+        }
+    }
+
+    private function createWorkExperiences(array $data, int $employeeId): void
+    {
+        $items = $data['work_experiences'] ?? [];
+        if (! is_array($items)) {
+            return;
+        }
+
+        foreach ($items as $item) {
+            if (! is_array($item) || empty($item['company_name']) || empty($item['position'])) {
+                continue;
+            }
+
+            EmployeeWorkExperience::create([
+                'employee_id' => $employeeId,
+                'company_name' => trim((string) $item['company_name']),
+                'position' => trim((string) $item['position']),
+                'start_month_year' => trim((string) $item['start_month_year']),
+                'end_month_year' => ! empty($item['end_month_year']) ? trim((string) $item['end_month_year']) : null,
+                'job_description' => isset($item['job_description']) && trim((string) $item['job_description']) !== '' ? trim((string) $item['job_description']) : null,
+                'reason_for_leaving' => isset($item['reason_for_leaving']) && trim((string) $item['reason_for_leaving']) !== '' ? trim((string) $item['reason_for_leaving']) : null,
+            ]);
+        }
+    }
+
+    private function updateWorkExperiences(int $employeeId, array $data): void
+    {
+        if (! array_key_exists('work_experiences', $data)) {
+            return;
+        }
+
+        $items = is_array($data['work_experiences']) ? $data['work_experiences'] : [];
+
+        $existingIds = EmployeeWorkExperience::where('employee_id', $employeeId)
+            ->pluck('id')
+            ->toArray();
+
+        $keptIds = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item) || empty($item['company_name']) || empty($item['position'])) {
+                continue;
+            }
+
+            $payload = [
+                'employee_id' => $employeeId,
+                'company_name' => trim((string) $item['company_name']),
+                'position' => trim((string) $item['position']),
+                'start_month_year' => trim((string) $item['start_month_year']),
+                'end_month_year' => ! empty($item['end_month_year']) ? trim((string) $item['end_month_year']) : null,
+                'job_description' => isset($item['job_description']) && trim((string) $item['job_description']) !== '' ? trim((string) $item['job_description']) : null,
+                'reason_for_leaving' => isset($item['reason_for_leaving']) && trim((string) $item['reason_for_leaving']) !== '' ? trim((string) $item['reason_for_leaving']) : null,
+            ];
+
+            if (! empty($item['id'])) {
+                $existing = EmployeeWorkExperience::where('employee_id', $employeeId)
+                    ->where('id', $item['id'])
+                    ->first();
+
+                if ($existing) {
+                    $existing->update($payload);
+                    $keptIds[] = $existing->id;
+                    continue;
+                }
+            }
+
+            $created = EmployeeWorkExperience::create($payload);
+            $keptIds[] = $created->id;
+        }
+
+        $toDelete = array_diff($existingIds, $keptIds);
+        if (! empty($toDelete)) {
+            EmployeeWorkExperience::where('employee_id', $employeeId)
                 ->whereIn('id', $toDelete)
                 ->delete();
         }

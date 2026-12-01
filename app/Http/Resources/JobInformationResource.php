@@ -2,11 +2,38 @@
 
 namespace App\Http\Resources;
 
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class JobInformationResource extends JsonResource
 {
+    public static function formatTenure(?Carbon $startDate, ?Carbon $endDate = null): string
+    {
+        if (! $startDate) {
+            return '-';
+        }
+
+        $end = $endDate ?: Carbon::now('Asia/Jakarta');
+        if ($end->lt($startDate)) {
+            return '0 months';
+        }
+
+        $diff = $startDate->diff($end);
+        $parts = [];
+        if ($diff->y > 0) {
+            $parts[] = $diff->y.' '.($diff->y === 1 ? 'year' : 'years');
+        }
+        if ($diff->m > 0) {
+            $parts[] = $diff->m.' '.($diff->m === 1 ? 'month' : 'months');
+        }
+        if (empty($parts)) {
+            return $diff->d > 0 ? $diff->d.' '.($diff->d === 1 ? 'day' : 'days') : '< 1 month';
+        }
+
+        return implode(' ', $parts);
+    }
+
     /**
      * Transform the resource into an array.
      *
@@ -30,6 +57,7 @@ class JobInformationResource extends JsonResource
                 ] : null;
             }),
             'years_experience' => $this->years_experience,
+            'tenure_at_hip' => self::formatTenure($this->start_date, $this->end_date),
             'status' => $this->status,
             'employment_type' => $this->employment_type,
             'vendor_name' => $this->vendor_name,

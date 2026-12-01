@@ -83,7 +83,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'team_id' => ['nullable', 'exists:teams,id'],
             'department' => ['nullable', 'string', 'in:'.implode(',', array_column(Department::cases(), 'value'))],
             'store_id' => ['nullable', 'exists:stores,id'],
-            'years_experience' => ['sometimes', 'required', 'integer', 'min:0'],
+            'years_experience' => ['nullable', 'integer', 'min:0'],
             'status' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(JobStatus::cases(), 'value'))],
             'employment_type' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(EmploymentType::cases(), 'value'))],
             'vendor_name' => ['required_if:employment_type,vendor', 'nullable', 'string', 'max:255'],
@@ -91,7 +91,17 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'start_date' => ['sometimes', 'required', 'date'],
             'end_date' => ['required_if:status,resigned', 'nullable', 'date'],
             'monthly_salary' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'skill_level' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(SkillLevel::cases(), 'value'))],
+            'skill_level' => ['nullable', 'string', 'in:'.implode(',', array_column(SkillLevel::cases(), 'value'))],
+
+            // Work Experience History fields (optional array)
+            'work_experiences' => ['nullable', 'array'],
+            'work_experiences.*.id' => ['nullable', 'integer', 'exists:employee_work_experiences,id'],
+            'work_experiences.*.company_name' => ['required', 'string', 'max:255'],
+            'work_experiences.*.position' => ['required', 'string', 'max:255'],
+            'work_experiences.*.start_month_year' => ['required', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'work_experiences.*.end_month_year' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'work_experiences.*.job_description' => ['nullable', 'string', 'max:2000'],
+            'work_experiences.*.reason_for_leaving' => ['nullable', 'string', 'max:500'],
 
             // Bank Information fields
             'bank_name' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(BankName::cases(), 'value'))],
