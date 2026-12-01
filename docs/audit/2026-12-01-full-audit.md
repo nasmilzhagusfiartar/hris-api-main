@@ -13,10 +13,10 @@
 |---|---|
 | Total Skenario Diuji | 34 |
 | Berhasil (Lulus Langsung) | 25 |
-| Gagal lalu Diperbaiki (Diperbaiki) | 7 |
-| Menunggu Keputusan Bisnis | 2 |
+| Gagal lalu Diperbaiki (Diperbaiki) | 9 |
+| Menunggu Keputusan Bisnis | 0 |
 
-- **Status Pengujian Otomatis Backend (`php artisan test`)**: 89 passed (928 assertions), 0 failed.
+- **Status Pengujian Otomatis Backend (`php artisan test`)**: 91 passed (950 assertions), 0 failed.
 - **Status Build Produksi Frontend (`npm run build`)**: Berhasil tanpa error.
 - **Error HTTP 500 pada Matriks Live 7 Role × 21 Endpoint**: **0** (setelah perbaikan `AttendanceRepository` & `LeaveRequestRepository`).
 
@@ -34,7 +34,7 @@
 | 6 | Employees | `hr`, `employee`, `manager` | Export PDF profil karyawan & tampilkan data sensitif (NIK/NPWP/BPJS) | `GET /api/v1/employees/{id}/export-pdf`, `GET /api/v1/employees/{id}?show_sensitive=1` | Data sensitif di-mask default, audit log `employee_exported` & `sensitive_data_viewed` tercatat, Kepala Toko diblokir untuk store lain | Berjalan sesuai ekspektasi (`EmployeeProfilePdfExportTest`, `EmployeeBiodataSecurityTest`) | Berhasil |
 | 7 | Employees | `admin`, `hr` | Search & Filter kombinasi (Lokasi, Department, Employment Type, Work Location, Status, Vendor Name) | Pilih kombinasi filter di `EmployeeList.vue` & kirim nilai invalid ke `/api/v1/employees/all/paginated` | UI rapi tanpa icon bertabrakan/double chevron; nilai enum tidak valid mengembalikan `422` (bukan `500`) | Sebelumnya beberapa enum tidak divalidasi di controller & dropdown manual bertabrakan; telah distandarisasi dengan `SearchInput` + `FilterSelect` + validasi enum | Diperbaiki |
 | 8 | Employees (Route Guard) | `security`, `finance`, `employee` | Akses langsung URL `/admin/employees`, `/admin/employees/:id`, `/admin/employees/:id/edit` | Buka URL langsung di browser | Ditolak route guard (`employee-list` / `employee-edit`) dan redirect ke dashboard | Sebelumnya `admin.employees`, `admin.employees.detail`, dan `admin.employees.edit` belum memiliki `meta.permission`; kini sudah dilindungi guard | Diperbaiki |
-| 9 | Employees (API Access) | `employee` | Akses `GET /api/v1/employees/all/paginated` | Panggil API list employee sebagai role `employee` | Kebijakan bisnis perlu dipastikan apakah `employee` boleh memiliki `employee-list` | Saat ini mengembalikan `200` (data sensitif tetap dihilangkan di list) | Menunggu |
+| 9 | Employees (API Access) | `employee` | Akses `GET /api/v1/employees/all/paginated` | Panggil API list employee sebagai role `employee` | Ditolak `403`; karyawan hanya mengakses `/my-profile` dan `/my-team*` | `employee-list` telah dicabut dari role `employee`; API mengembalikan `403`, sedangkan self-service tetap `200` (`RbacRevocationTest`) | Diperbaiki |
 | 10 | Attendance | `super-admin` (tanpa employee profile) | Akses `GET /api/v1/my-attendances`, `GET /api/v1/my-attendance-statistics`, `GET /api/v1/last-attendance` | Panggil endpoint sebagai akun `super-admin` yang tidak memiliki baris `employee_profiles` | Mengembalikan array kosong / statistik 0 (`200`) atau `404` untuk last attendance, bukan `500` | Sebelumnya crash HTTP `500` (`Attempt to read property "id" on null`); sudah diperbaiki dengan null guard | Diperbaiki |
 | 11 | Attendance | `employee` (internal & vendor) | Clock In/Out & My Attendance | `POST /api/v1/attendance/check-in`, `POST /api/v1/attendance/check-out`, `GET /api/v1/my-attendances` | Karyawan internal maupun vendor dapat clock in/out dan melihat riwayat presensi | Berjalan sesuai ekspektasi (`RetailStoresAndVendorSalesTest`) | Berhasil |
 | 12 | Attendance | `admin`, `hr`, `manager` | Filter rekap Attendance berdasarkan `date`, `status`, dan `store_id` | `GET /api/v1/attendances/all/paginated?date=...&status=...&store_id=...` | Data terfilter akurat; nilai invalid mengembalikan `422`; Kepala Toko tidak bisa bypass ke store lain | Sebelumnya endpoint paginated hanya menerima `search`; kini mendukung `date`, `status`, `store_id` dengan validasi & scope | Diperbaiki |
@@ -42,7 +42,7 @@
 | 14 | Leave Requests | `employee` (internal vs vendor), `hr`, `manager` | Ajukan cuti → Approve/Reject → Notifikasi; vendor ditolak | `POST /api/v1/leave-requests`, `POST /api/v1/leave-requests/approve/{id}` | Internal berhasil dan mengirim notifikasi; vendor ditolak `403`; filter `status`, `leave_type`, `store_id` tervalidasi | Berjalan sesuai ekspektasi (`RetailStoresAndVendorSalesTest`, `FilterValidationAndScopeTest`) | Berhasil |
 | 15 | Payroll | `finance`, `admin` | Generate payroll periode cut-off 16–15 → Payroll Detail → Mark as Paid → Payslip karyawan; vendor dikecualikan | `POST /api/v1/payrolls/generate`, buka `PayrollDetail.vue`, filter jabatan, klik Mark as Paid | Perhitungan prorata & potongan absen akurat; vendor tidak masuk payroll; dropdown posisi dinamis | Dropdown posisi di `PayrollDetail.vue` sebelumnya hardcode (`Software Engineer`, dll.); sudah diganti `FilterSelect` dinamis | Diperbaiki |
 | 16 | Payroll (Route Guard) | `hr`, `security`, `employee` | Akses langsung `/admin/payroll` dan `/admin/payroll/:id` | Buka URL langsung di browser & panggil `GET /api/v1/payrolls/all/paginated` | Ditolak guard frontend & API `403` | Sebelumnya route `admin.payroll.dashboard` & `admin.payroll.detail` belum memiliki `meta.permission`; sudah diperbaiki | Diperbaiki |
-| 17 | Payroll (Scope Role) | `manager` (Kepala Toko) | Akses `GET /api/v1/payrolls/all/paginated` | Panggil API payroll sebagai `manager` | Perlu keputusan bisnis apakah Kepala Toko boleh melihat/membuat payroll atau khusus `finance`/`admin` | Saat ini `manager` masih memiliki permission payroll (`200`) | Menunggu |
+| 17 | Payroll (Scope Role) | `manager` (Kepala Toko) | Akses `GET /api/v1/payrolls/all/paginated` & `GET /api/v1/reports/payroll` | Panggil API payroll & buka sidebar sebagai `manager` | Ditolak `403` dan menu Payroll tidak tampil di sidebar; Payroll hanya untuk `super-admin`, `admin`, dan `finance` | Seluruh permission `payroll-*` telah dicabut dari `manager`, menu sidebar & tab payroll report disembunyikan, dan API mengembalikan `403` (`RbacRevocationTest`) | Diperbaiki |
 | 18 | Projects & Events | `admin`, `manager` | Create project berbasis lokasi dengan checklist template → pilih PIC & members (`event` staff di atas) → Kanban task → status `completed` (read-only) | Buka `/admin/projects/create`, simpan, kelola task, ubah status ke `completed` | `store_id` wajib, PIC otomatis jadi member, checklist otomatis terbuat, status `completed` mengunci task untuk non-admin | Berjalan sesuai ekspektasi (`StoreEventProjectsTest`) | Berhasil |
 | 19 | Projects (Routing) | `admin`, `manager`, `hr` | Navigasi `/admin/projects/create`, `/admin/projects/:id/edit`, redirect setelah create dari Location Detail | Klik "Add Project" di Location Detail, klik Edit pada card project, buka URL langsung sebagai HR | Route create/edit tidak bentrok dengan `:id`; HR diblokir pada create/edit; redirect kembali ke `admin.locations.detail` | Sebelumnya `/admin/projects/edit` salah path menjadi `/admin/projects/:id`, urutan `create` di bawah `:id`, `hr` masuk `roles`, dan redirect menunjuk `admin.stores.detail`; semua diperbaiki | Diperbaiki |
 | 20 | Projects & Events | `hr`, `finance`, `employee` | Akses read-only HR/Finance, visibilitas budget, scope employee & update status task sendiri | `GET/POST/PUT/DELETE /api/v1/projects`, `PUT /api/v1/project-tasks/{id}` | HR & Finance read-only (`403` write); budget hanya tampil untuk `super-admin`/`admin`/`finance`/Kepala Toko pemilik; employee hanya update `status` task miliknya | Berjalan sesuai ekspektasi (`StoreEventProjectsTest`) | Berhasil |
@@ -76,12 +76,9 @@
 
 ## d. Daftar Item "Menunggu Keputusan"
 
-1. **Akses Payroll untuk Role `manager` (Kepala Toko)**:
-   - Saat ini role `manager` masih memiliki akses `payroll-list` dan `payroll-create` di `RolePermissionSeeder` (`GET /api/v1/payrolls/all/paginated` mengembalikan `200`).
-   - **Keputusan yang dibutuhkan**: Apakah Kepala Toko memang diperbolehkan melihat/mengelola payroll (mis. khusus store-nya), atau akses modul Payroll sebaiknya dibatasi hanya untuk `super-admin`, `admin`, dan `finance`?
-2. **Permission `employee-list` untuk Role `employee`**:
-   - Saat ini role `employee` masih mendapat `200` pada `GET /api/v1/employees/all/paginated` (meskipun field sensitif sudah disembunyikan di list dan route frontend `/admin/employees` tidak muncul di sidebar).
-   - **Keputusan yang dibutuhkan**: Apakah `employee-list` untuk role `employee` sebaiknya dicabut sepenuhnya agar karyawan hanya dapat mengakses `/api/v1/my-profile` dan `/api/v1/my-team*`?
+*Semua item telah diputuskan dan diselesaikan:*
+1. **Akses Payroll untuk Role `manager` (Kepala Toko)** — **Selesai**: Seluruh permission `payroll-*` dicabut dari `manager` (Payroll khusus `super-admin`, `admin`, `finance`), menu Payroll di `Sidebar.vue` dan tab Payroll di `ReportsDashboard.vue` disembunyikan, serta endpoint `/api/v1/payrolls*` & `/api/v1/reports/payroll` mengembalikan `403`.
+2. **Permission `employee-list` untuk Role `employee`** — **Selesai**: `employee-list` dicabut dari `employee` sehingga `/api/v1/employees*` mengembalikan `403` dan karyawan hanya mengakses `/my-profile`, `/my-team*`, serta endpoint self-service miliknya.
 
 ---
 
@@ -94,7 +91,7 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Dashboard Statistics | Penuh | Penuh | Penuh | Finance | Scope | Security | Own |
 | Locations (Stores / HO) | Penuh | Penuh | Penuh | Read | Scope (My Store) | – | – |
 | Teams | Penuh | Penuh | Penuh | – | Scope | – | Own (My Team) |
-| Employees | Penuh | Penuh | Penuh | Read | Scope | – | Read (Menunggu) |
+| Employees | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | Export PDF Employee | Penuh | Penuh | Penuh | – | Scope | – | Own |
 | Projects & Events | Penuh | Penuh | Read (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
 | Project Tasks | Penuh | Penuh | Read | Read | Scope (terkunci jika selesai) | – | Own Status Only |
@@ -102,8 +99,8 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Clock In/Out & My Attendance | Own | Own | – | Own | – | – | Own |
 | Leave Requests (Approval) | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | My Leave Requests | Own | Own | – | – | – | Own | Own (non-vendor) |
-| Payroll Management | Penuh | Penuh | – | Penuh | Penuh (Menunggu) | – | – |
-| Reports | Penuh | Penuh | Penuh | Penuh | Scope | – | – |
+| Payroll Management | Penuh | Penuh | – | Penuh | – | – | – |
+| Reports | Penuh | Penuh | Penuh | Penuh | Scope (non-payroll) | – | – |
 | CTI: Brand Protection | Penuh | Penuh | – | – | – | Penuh | – |
 | CTI: Email Breach | Check-Any | Check-Any | Check-Own | Check-Own | Check-Own | Check-Any | Check-Own |
 | CTI: Audit User Logs | Read | Read | – | – | – | Read | – |

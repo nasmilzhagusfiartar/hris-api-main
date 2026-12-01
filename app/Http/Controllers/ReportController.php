@@ -25,6 +25,10 @@ class ReportController extends Controller implements HasMiddleware
                 PermissionMiddleware::using(['report-view']),
                 only: ['overview', 'attendance', 'payroll', 'employees', 'activityLog', 'exportAttendanceExcel']
             ),
+            new Middleware(
+                PermissionMiddleware::using(['payroll-list']),
+                only: ['payroll']
+            ),
         ];
     }
 

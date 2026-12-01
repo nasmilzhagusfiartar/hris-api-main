@@ -110,10 +110,11 @@ class RolePermissionSeeder extends Seeder
                 ])->get()
             );
 
-            // 3. Manager: All HRIS management permissions EXCEPT full CTI, Audit User, & Stores CRUD; only check-own for email breach
+            // 3. Manager: All HRIS management permissions EXCEPT full CTI, Audit User, Stores CRUD, & Payroll; only check-own for email breach
             $allQuickActions = Permission::where('name', 'like', 'quick-action.%')->pluck('name')->all();
             $storePermissions = ['store-menu', 'store-list', 'store-create', 'store-edit', 'store-delete'];
-            $managerExcluded = array_merge($employeeSpecific, $restrictedCtiPermissions, $allQuickActions, $storePermissions);
+            $payrollPermissions = Permission::where('name', 'like', 'payroll-%')->pluck('name')->all();
+            $managerExcluded = array_merge($employeeSpecific, $restrictedCtiPermissions, $allQuickActions, $storePermissions, $payrollPermissions);
             $managerPermissions = $this->permissionsAllExcept($managerExcluded)
                 ->pluck('name')
                 ->push(
@@ -217,14 +218,13 @@ class RolePermissionSeeder extends Seeder
                 ])->get()
             );
 
-            // 6. Employee: Self-service + check-own for email breach + 6 Employee Quick Actions
+            // 6. Employee: Self-service + check-own for email breach + 6 Employee Quick Actions (NO employee-list)
             $employee->syncPermissions(
                 Permission::whereIn('name', [
                     'dashboard-menu',
                     'dashboard-view',
                     'profile-menu',
                     'profile-view',
-                    'employee-list',
                     'team-view',
                     'attendance-my-attendances',
                     'attendance-check-in',
