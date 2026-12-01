@@ -35,6 +35,10 @@ class AppServiceProvider extends ServiceProvider
     {
         // Implicitly grant "super-admin" role all permissions via Laravel Gate (also honored by Spatie Permission middleware)
         Gate::before(function ($user, string $ability) {
+            if ($ability === 'viewTelescope') {
+                return null;
+            }
+
             return method_exists($user, 'hasRole') && $user->hasRole('super-admin') ? true : null;
         });
     }
