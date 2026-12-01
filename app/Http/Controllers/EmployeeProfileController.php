@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Department;
+use App\Enums\EmploymentType;
+use App\Enums\JobStatus;
 use App\Enums\WorkLocation;
 use App\Helpers\ResponseHelper;
 use App\Http\Requests\EmployeeProfileStoreRequest;
@@ -85,16 +88,16 @@ class EmployeeProfileController extends Controller implements HasMiddleware
     public function getAllPaginated(Request $request): JsonResponse
     {
         $request = $request->validate([
-            'search' => 'nullable|string',
-            'status' => 'nullable|string',
-            'type' => 'nullable|string',
-            'employment_type' => 'nullable|string',
+            'search' => 'nullable|string|max:150',
+            'status' => 'nullable|string|in:'.implode(',', array_column(JobStatus::cases(), 'value')),
+            'type' => 'nullable|string|in:'.implode(',', array_column(EmploymentType::cases(), 'value')),
+            'employment_type' => 'nullable|string|in:'.implode(',', array_column(EmploymentType::cases(), 'value')),
             'work_location' => 'nullable|string|in:'.implode(',', array_column(WorkLocation::cases(), 'value')),
-            'project_id' => 'nullable|integer',
-            'department' => 'nullable|string',
-            'store_id' => 'nullable|integer',
-            'vendor_name' => 'nullable|string',
-            'row_per_page' => 'required|integer|min:1',
+            'project_id' => 'nullable|integer|min:1',
+            'department' => 'nullable|string|in:'.implode(',', array_column(Department::cases(), 'value')),
+            'store_id' => 'nullable|integer|min:1',
+            'vendor_name' => 'nullable|string|max:120',
+            'row_per_page' => 'required|integer|min:1|max:100',
         ]);
 
         try {

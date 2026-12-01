@@ -39,12 +39,22 @@ class AttendanceController extends Controller implements HasMiddleware
      */
     public function index(Request $request)
     {
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:150',
+            'date' => 'nullable|date',
+            'status' => 'nullable|string|in:present,late,absent,half_day,sick_leave,annual_leave,sick,permission,on_leave',
+            'store_id' => 'nullable|integer|min:1',
+            'limit' => 'nullable|integer|min:1|max:500',
+        ]);
+
         try {
             $attendances = $this->attendanceRepository->getAll(
-                $request->search,
-                $request->date,
-                $request->limit,
-                true
+                $validated['search'] ?? null,
+                $validated['date'] ?? null,
+                isset($validated['limit']) ? (int) $validated['limit'] : null,
+                true,
+                $validated['status'] ?? null,
+                isset($validated['store_id']) ? (int) $validated['store_id'] : null
             );
 
             return ResponseHelper::jsonResponse(true, 'Attendances Retrieved Successfully', AttendanceResource::collection($attendances), 200);
@@ -55,15 +65,21 @@ class AttendanceController extends Controller implements HasMiddleware
 
     public function getAllPaginated(Request $request)
     {
-        $request = $request->validate([
-            'search' => 'nullable|string',
-            'row_per_page' => 'required|integer',
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:150',
+            'date' => 'nullable|date',
+            'status' => 'nullable|string|in:present,late,absent,half_day,sick_leave,annual_leave,sick,permission,on_leave',
+            'store_id' => 'nullable|integer|min:1',
+            'row_per_page' => 'required|integer|min:1|max:100',
         ]);
 
         try {
             $attendances = $this->attendanceRepository->getAllPaginated(
-                $request['search'] ?? null,
-                $request['row_per_page']
+                $validated['search'] ?? null,
+                (int) $validated['row_per_page'],
+                $validated['date'] ?? null,
+                $validated['status'] ?? null,
+                isset($validated['store_id']) ? (int) $validated['store_id'] : null
             );
 
             return ResponseHelper::jsonResponse(true, 'Attendances Retrieved Successfully', PaginateResource::make($attendances, AttendanceResource::class), 200);

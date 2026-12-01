@@ -8,12 +8,17 @@ interface AttendanceRepositoryInterface
         ?string $search,
         ?string $date,
         ?int $limit,
-        bool $execute
+        bool $execute,
+        ?string $status = null,
+        ?int $storeId = null
     );
 
     public function getAllPaginated(
         ?string $search,
-        int $rowPerPage
+        int $rowPerPage,
+        ?string $date = null,
+        ?string $status = null,
+        ?int $storeId = null
     );
 
     public function getMyAttendances();

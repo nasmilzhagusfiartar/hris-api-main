@@ -37,11 +37,22 @@ class LeaveRequestController extends Controller implements HasMiddleware
      */
     public function index(Request $request)
     {
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:150',
+            'status' => 'nullable|string|in:pending,approved,rejected',
+            'leave_type' => 'nullable|string|in:'.implode(',', array_column(\App\Enums\LeaveType::cases(), 'value')),
+            'store_id' => 'nullable|integer|min:1',
+            'limit' => 'nullable|integer|min:1|max:500',
+        ]);
+
         try {
             $leaveRequests = $this->leaveRequestRepository->getAll(
-                $request->search,
-                $request->limit,
-                true
+                $validated['search'] ?? null,
+                isset($validated['limit']) ? (int) $validated['limit'] : null,
+                true,
+                $validated['status'] ?? null,
+                $validated['leave_type'] ?? null,
+                isset($validated['store_id']) ? (int) $validated['store_id'] : null
             );
 
             return ResponseHelper::jsonResponse(true, 'Leave Requests Retrieved Successfully', LeaveRequestResource::collection($leaveRequests), 200);
@@ -52,15 +63,21 @@ class LeaveRequestController extends Controller implements HasMiddleware
 
     public function getAllPaginated(Request $request)
     {
-        $request = $request->validate([
-            'search' => 'nullable|string',
-            'row_per_page' => 'required|integer',
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:150',
+            'status' => 'nullable|string|in:pending,approved,rejected',
+            'leave_type' => 'nullable|string|in:'.implode(',', array_column(\App\Enums\LeaveType::cases(), 'value')),
+            'store_id' => 'nullable|integer|min:1',
+            'row_per_page' => 'required|integer|min:1|max:100',
         ]);
 
         try {
             $leaveRequests = $this->leaveRequestRepository->getAllPaginated(
-                $request['search'] ?? null,
-                $request['row_per_page']
+                $validated['search'] ?? null,
+                (int) $validated['row_per_page'],
+                $validated['status'] ?? null,
+                $validated['leave_type'] ?? null,
+                isset($validated['store_id']) ? (int) $validated['store_id'] : null
             );
 
             return ResponseHelper::jsonResponse(true, 'Leave Requests Retrieved Successfully', PaginateResource::make($leaveRequests, LeaveRequestResource::class), 200);

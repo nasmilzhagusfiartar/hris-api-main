@@ -37,7 +37,9 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         ?string $search,
         ?string $date,
         ?int $limit,
-        bool $execute
+        bool $execute,
+        ?string $status = null,
+        ?int $storeId = null
     ): Builder|Collection {
         $excludedIds = $this->getSecurityEmployeeIds();
         $authUser = Auth::user();
@@ -51,6 +53,19 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 $q->whereHas('employee.jobInformation', function ($jq) use ($managedStoreIds) {
                     $jq->whereIn('store_id', $managedStoreIds);
                 });
+            })
+            ->when($storeId !== null, function ($q) use ($storeId, $managedStoreIds) {
+                if ($managedStoreIds !== null && ! in_array($storeId, $managedStoreIds, true)) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->whereHas('employee.jobInformation', function ($jq) use ($storeId) {
+                    $jq->where('store_id', $storeId);
+                });
+            })
+            ->when($status !== null && $status !== '', function ($q) use ($status) {
+                $q->where('status', $status);
             })
             ->where(function ($query) use ($search, $date) {
                 if ($search) {
@@ -80,13 +95,18 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
     public function getAllPaginated(
         ?string $search,
-        int $rowPerPage
+        int $rowPerPage,
+        ?string $date = null,
+        ?string $status = null,
+        ?int $storeId = null
     ): LengthAwarePaginator {
         $query = $this->getAll(
             $search,
-            null, // date
+            $date,
             null, // limit
-            false
+            false,
+            $status,
+            $storeId
         );
 
         return $query->paginate($rowPerPage);

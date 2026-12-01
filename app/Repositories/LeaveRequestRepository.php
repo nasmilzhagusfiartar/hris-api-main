@@ -19,7 +19,10 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     public function getAll(
         ?string $search,
         ?int $limit,
-        bool $execute
+        bool $execute,
+        ?string $status = null,
+        ?string $leaveType = null,
+        ?int $storeId = null
     ) {
         $authUser = Auth::user();
         $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
@@ -32,6 +35,22 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
                 $q->whereHas('employee.jobInformation', function ($jq) use ($managedStoreIds) {
                     $jq->whereIn('store_id', $managedStoreIds);
                 });
+            })
+            ->when($storeId !== null, function ($q) use ($storeId, $managedStoreIds) {
+                if ($managedStoreIds !== null && ! in_array($storeId, $managedStoreIds, true)) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->whereHas('employee.jobInformation', function ($jq) use ($storeId) {
+                    $jq->where('store_id', $storeId);
+                });
+            })
+            ->when($status !== null && $status !== '', function ($q) use ($status) {
+                $q->where('status', $status);
+            })
+            ->when($leaveType !== null && $leaveType !== '', function ($q) use ($leaveType) {
+                $q->where('leave_type', $leaveType);
             })
             ->where(function ($query) use ($search) {
                 if ($search) {
@@ -53,12 +72,18 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
 
     public function getAllPaginated(
         ?string $search,
-        int $rowPerPage
+        int $rowPerPage,
+        ?string $status = null,
+        ?string $leaveType = null,
+        ?int $storeId = null
     ) {
         $query = $this->getAll(
             $search,
             null,
-            false
+            false,
+            $status,
+            $leaveType,
+            $storeId
         );
 
         return $query->paginate($rowPerPage);
