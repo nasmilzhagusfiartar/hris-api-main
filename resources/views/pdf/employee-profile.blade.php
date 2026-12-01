@@ -305,11 +305,43 @@
             </td>
         </tr>
         <tr>
-            <td class="info-label">Address</td>
+            <td class="info-label">NPWP</td>
+            <td class="info-value">{{ $npwpDisplay ?? '-' }}</td>
+            <td class="info-label">Tax Status (PTKP)</td>
+            <td class="info-value">{{ $employee->tax_status ?: '-' }}</td>
+        </tr>
+        <tr>
+            <td class="info-label">BPJS Health</td>
+            <td class="info-value">{{ $bpjsHealthDisplay ?? '-' }}</td>
+            <td class="info-label">BPJS Employment</td>
+            <td class="info-value">{{ $bpjsEmploymentDisplay ?? '-' }}</td>
+        </tr>
+        <tr>
+            <td class="info-label">Marital Status</td>
+            <td class="info-value">{{ $employee->marital_status ? ucfirst((string) $employee->marital_status) : '-' }} ({{ (int) ($employee->number_of_dependents ?? 0) }} dep.)</td>
+            <td class="info-label">Nationality</td>
+            <td class="info-value">{{ $employee->nationality ?: 'Indonesia' }}</td>
+        </tr>
+        @if($canViewReligionBlood ?? false)
+            <tr>
+                <td class="info-label">Religion</td>
+                <td class="info-value">{{ $employee->religion ?: '-' }}</td>
+                <td class="info-label">Blood Type</td>
+                <td class="info-value">{{ $employee->blood_type ?: '-' }}</td>
+            </tr>
+        @endif
+        <tr>
+            <td class="info-label">ID Card Address</td>
             <td class="info-value" colspan="3">
                 {{ implode(', ', array_filter([$employee->address, $employee->city, $employee->postal_code])) ?: '-' }}
             </td>
         </tr>
+        @if($employee->domicile_address)
+            <tr>
+                <td class="info-label">Domicile Address</td>
+                <td class="info-value" colspan="3">{{ $employee->domicile_address }}</td>
+            </tr>
+        @endif
     </table>
 
     <!-- 2. Job Information -->
@@ -413,6 +445,59 @@
         </table>
     @else
         <p class="muted">No prior work experience recorded.</p>
+    @endif
+
+    <!-- 5. Family Members & Certifications -->
+    @if($employee->familyMembers && $employee->familyMembers->count() > 0)
+        <div class="section-title">Family Members</div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width: 30%;">Name</th>
+                    <th style="width: 18%;">Relationship</th>
+                    <th style="width: 18%;">Date of Birth</th>
+                    <th style="width: 22%;">Occupation</th>
+                    <th style="width: 12%;">Dependent</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($employee->familyMembers as $fam)
+                    <tr>
+                        <td>{{ $fam->name }}</td>
+                        <td>{{ ucfirst((string) $fam->relationship) }}</td>
+                        <td>{{ $fam->date_of_birth ? $fam->date_of_birth->format('d M Y') : '-' }}</td>
+                        <td>{{ $fam->occupation ?: '-' }}</td>
+                        <td>{{ $fam->is_dependent ? 'Yes' : 'No' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @if($employee->certifications && $employee->certifications->count() > 0)
+        <div class="section-title">Certifications</div>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width: 28%;">Certification</th>
+                    <th style="width: 24%;">Issuer</th>
+                    <th style="width: 16%;">Issued</th>
+                    <th style="width: 16%;">Expiry</th>
+                    <th style="width: 16%;">Cert. Number</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($employee->certifications as $cert)
+                    <tr>
+                        <td>{{ $cert->name }}</td>
+                        <td>{{ $cert->issuer }}</td>
+                        <td>{{ $cert->issued_date ? $cert->issued_date->format('d M Y') : '-' }}</td>
+                        <td>{{ $cert->expiry_date ? $cert->expiry_date->format('d M Y') : 'No Expiry' }}</td>
+                        <td>{{ $cert->certificate_number ?: '-' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
     @endif
 
     <!-- 5. Emergency Contacts -->

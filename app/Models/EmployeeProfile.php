@@ -49,18 +49,52 @@ class EmployeeProfile extends Model
         });
     }
 
+    public const MARITAL_STATUSES = ['single', 'married', 'divorced', 'widowed'];
+
+    public const BLOOD_TYPES = ['A', 'B', 'AB', 'O'];
+
+    public static function computeTaxStatus(?string $maritalStatus, int $dependents = 0): ?string
+    {
+        if ($maritalStatus === null || trim($maritalStatus) === '') {
+            return null;
+        }
+
+        $status = strtolower(trim($maritalStatus));
+        $clamped = max(0, min(3, $dependents));
+
+        if ($status === 'married') {
+            return "K/{$clamped}";
+        }
+
+        if (in_array($status, ['single', 'divorced', 'widowed'], true)) {
+            return "TK/{$clamped}";
+        }
+
+        return null;
+    }
+
     protected $fillable = [
         'user_id',
         'code',
         'identity_number',
+        'npwp',
+        'bpjs_health_number',
+        'bpjs_employment_number',
         'phone',
         'date_of_birth',
         'gender',
+        'marital_status',
+        'number_of_dependents',
+        'tax_status',
         'hobby',
         'place_of_birth',
         'address',
+        'domicile_address',
         'city',
         'postal_code',
+        'nationality',
+        'religion',
+        'blood_type',
         'preferred_language',
         'additional_notes',
     ];
@@ -69,6 +103,7 @@ class EmployeeProfile extends Model
     {
         return [
             'date_of_birth' => 'date',
+            'number_of_dependents' => 'integer',
         ];
     }
 
@@ -118,6 +153,18 @@ class EmployeeProfile extends Model
     {
         return $this->hasMany(EmployeeWorkExperience::class, 'employee_id')
             ->orderByDesc('start_month_year');
+    }
+
+    public function familyMembers()
+    {
+        return $this->hasMany(EmployeeFamilyMember::class, 'employee_id')
+            ->orderBy('id');
+    }
+
+    public function certifications()
+    {
+        return $this->hasMany(EmployeeCertification::class, 'employee_id')
+            ->orderByDesc('issued_date');
     }
 
     public function teamMembers()

@@ -15,6 +15,7 @@ use App\Http\Resources\UserResource;
 use App\Interfaces\EmployeeProfileRepositoryInterface;
 use App\Models\EmployeeProfile;
 use App\Services\EmployeeProfilePdfService;
+use App\Services\MfaAuditLogger;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,12 +31,16 @@ class EmployeeProfileController extends Controller implements HasMiddleware
 
     private EmployeeProfilePdfService $pdfService;
 
+    private MfaAuditLogger $auditLogger;
+
     public function __construct(
         EmployeeProfileRepositoryInterface $employeeProfileRepository,
-        EmployeeProfilePdfService $pdfService
+        EmployeeProfilePdfService $pdfService,
+        MfaAuditLogger $auditLogger
     ) {
         $this->employeeProfileRepository = $employeeProfileRepository;
         $this->pdfService = $pdfService;
+        $this->auditLogger = $auditLogger;
     }
 
     public static function middleware()
@@ -379,6 +384,54 @@ class EmployeeProfileController extends Controller implements HasMiddleware
             ]);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Employee Profile Not Found', null, 404);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * Reveal full sensitive biodata (NIK, NPWP, BPJS, Bank Account) for super-admin/hr only, with audit log.
+     */
+    public function getSensitiveData(Request $request, string $id): JsonResponse
+    {
+        $actor = $request->user();
+        if (! $actor || ! $actor->hasAnyRole(['super-admin', 'hr'])) {
+            return ResponseHelper::jsonResponse(
+                false,
+                'Only Super Admin and HR are authorized to view full sensitive data.',
+                null,
+                403
+            );
+        }
+
+        try {
+            $employee = EmployeeProfile::with(['bankInformation'])->findOrFail($id);
+
+            $this->auditLogger->log(
+                'sensitive_data_viewed',
+                $actor,
+                $request,
+                [
+                    'employee_profile_id' => $employee->id,
+                    'employee_code' => $employee->code,
+                    'target_user_id' => $employee->user_id,
+                    'actor_id' => $actor->id,
+                    'actor_name' => $actor->name,
+                    'ip_address' => $request->ip() ?: '127.0.0.1',
+                    'viewed_at' => now('Asia/Jakarta')->toIso8601String(),
+                ],
+                200
+            );
+
+            return ResponseHelper::jsonResponse(true, 'Sensitive data retrieved successfully', [
+                'identity_number' => $employee->identity_number,
+                'npwp' => $employee->npwp,
+                'bpjs_health_number' => $employee->bpjs_health_number,
+                'bpjs_employment_number' => $employee->bpjs_employment_number,
+                'account_number' => $employee->bankInformation?->account_number,
+            ], 200);
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Employee Not Found', null, 404);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

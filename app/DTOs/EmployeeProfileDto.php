@@ -10,14 +10,24 @@ class EmployeeProfileDto
         public readonly string $user_id,
         public readonly string $code,
         public readonly string $identity_number,
+        public readonly ?string $npwp,
+        public readonly ?string $bpjs_health_number,
+        public readonly ?string $bpjs_employment_number,
         public readonly string $phone,
         public readonly string $date_of_birth,
         public readonly string $gender,
+        public readonly ?string $marital_status,
+        public readonly int $number_of_dependents,
+        public readonly ?string $tax_status,
         public readonly ?string $hobby,
         public readonly string $place_of_birth,
         public readonly string $address,
+        public readonly ?string $domicile_address,
         public readonly string $city,
         public readonly string $postal_code,
+        public readonly string $nationality,
+        public readonly ?string $religion,
+        public readonly ?string $blood_type,
         public readonly ?string $profile_photo,
         public readonly ?string $preferred_language,
         public readonly ?string $additional_notes,
@@ -47,14 +57,24 @@ class EmployeeProfileDto
             'user_id' => $this->user_id,
             'code' => $this->code,
             'identity_number' => $this->identity_number,
+            'npwp' => $this->npwp,
+            'bpjs_health_number' => $this->bpjs_health_number,
+            'bpjs_employment_number' => $this->bpjs_employment_number,
             'phone' => $this->phone,
             'date_of_birth' => $this->date_of_birth,
             'gender' => $this->gender,
+            'marital_status' => $this->marital_status,
+            'number_of_dependents' => $this->number_of_dependents,
+            'tax_status' => $this->tax_status,
             'hobby' => $this->hobby,
             'place_of_birth' => $this->place_of_birth,
             'address' => $this->address,
+            'domicile_address' => $this->domicile_address,
             'city' => $this->city,
             'postal_code' => $this->postal_code,
+            'nationality' => $this->nationality,
+            'religion' => $this->religion,
+            'blood_type' => $this->blood_type,
             'profile_photo' => $this->profile_photo,
             'preferred_language' => $this->preferred_language,
             'additional_notes' => $this->additional_notes,
@@ -81,18 +101,32 @@ class EmployeeProfileDto
 
     public static function fromArray(array $data): self
     {
+        $maritalStatus = isset($data['marital_status']) && $data['marital_status'] !== '' ? (string) $data['marital_status'] : null;
+        $dependents = max(0, min(3, (int) ($data['number_of_dependents'] ?? 0)));
+        $taxStatus = EmployeeProfile::computeTaxStatus($maritalStatus, $dependents);
+
         return new self(
             user_id: $data['user_id'],
             code: $data['code'],
             identity_number: $data['identity_number'],
+            npwp: isset($data['npwp']) && $data['npwp'] !== '' ? (string) $data['npwp'] : null,
+            bpjs_health_number: isset($data['bpjs_health_number']) && $data['bpjs_health_number'] !== '' ? (string) $data['bpjs_health_number'] : null,
+            bpjs_employment_number: isset($data['bpjs_employment_number']) && $data['bpjs_employment_number'] !== '' ? (string) $data['bpjs_employment_number'] : null,
             phone: $data['phone'],
             date_of_birth: $data['date_of_birth'],
             gender: $data['gender'],
+            marital_status: $maritalStatus,
+            number_of_dependents: $dependents,
+            tax_status: $taxStatus,
             hobby: $data['hobby'] ?? null,
             place_of_birth: $data['place_of_birth'],
             address: $data['address'],
+            domicile_address: isset($data['domicile_address']) && $data['domicile_address'] !== '' ? (string) $data['domicile_address'] : null,
             city: $data['city'],
             postal_code: $data['postal_code'],
+            nationality: isset($data['nationality']) && trim((string) $data['nationality']) !== '' ? trim((string) $data['nationality']) : 'Indonesia',
+            religion: isset($data['religion']) && $data['religion'] !== '' ? (string) $data['religion'] : null,
+            blood_type: isset($data['blood_type']) && $data['blood_type'] !== '' ? (string) $data['blood_type'] : null,
             profile_photo: $data['profile_photo'] ?? null,
             preferred_language: $data['preferred_language'] ?? null,
             additional_notes: $data['additional_notes'] ?? null,
@@ -119,25 +153,45 @@ class EmployeeProfileDto
 
     public static function fromArrayForUpdate(array $data, EmployeeProfile $existingProfile): self
     {
+        $maritalStatus = array_key_exists('marital_status', $data)
+            ? ($data['marital_status'] !== '' ? $data['marital_status'] : null)
+            : $existingProfile->marital_status;
+
+        $dependents = array_key_exists('number_of_dependents', $data)
+            ? max(0, min(3, (int) ($data['number_of_dependents'] ?? 0)))
+            : (int) ($existingProfile->number_of_dependents ?? 0);
+
+        $taxStatus = EmployeeProfile::computeTaxStatus($maritalStatus, $dependents);
+
         return new self(
             user_id: $data['user_id'] ?? $existingProfile->user_id,
             code: $data['code'] ?? $existingProfile->code ?? '',
             identity_number: $data['identity_number'] ?? $existingProfile->identity_number,
+            npwp: array_key_exists('npwp', $data) ? ($data['npwp'] !== '' ? $data['npwp'] : null) : $existingProfile->npwp,
+            bpjs_health_number: array_key_exists('bpjs_health_number', $data) ? ($data['bpjs_health_number'] !== '' ? $data['bpjs_health_number'] : null) : $existingProfile->bpjs_health_number,
+            bpjs_employment_number: array_key_exists('bpjs_employment_number', $data) ? ($data['bpjs_employment_number'] !== '' ? $data['bpjs_employment_number'] : null) : $existingProfile->bpjs_employment_number,
             phone: $data['phone'] ?? $existingProfile->phone,
-            date_of_birth: $data['date_of_birth'] ?? ($existingProfile->date_of_birth ? $existingProfile->date_of_birth->format('Y-m-d') : null),
+            date_of_birth: $data['date_of_birth'] ?? ($existingProfile->date_of_birth ? $existingProfile->date_of_birth->format('Y-m-d') : ''),
             gender: $data['gender'] ?? $existingProfile->gender,
+            marital_status: $maritalStatus,
+            number_of_dependents: $dependents,
+            tax_status: $taxStatus,
             hobby: $data['hobby'] ?? $existingProfile->hobby,
             place_of_birth: $data['place_of_birth'] ?? $existingProfile->place_of_birth,
             address: $data['address'] ?? $existingProfile->address,
+            domicile_address: array_key_exists('domicile_address', $data) ? ($data['domicile_address'] !== '' ? $data['domicile_address'] : null) : $existingProfile->domicile_address,
             city: $data['city'] ?? $existingProfile->city,
             postal_code: $data['postal_code'] ?? $existingProfile->postal_code,
+            nationality: array_key_exists('nationality', $data) && trim((string) $data['nationality']) !== '' ? trim((string) $data['nationality']) : ($existingProfile->nationality ?: 'Indonesia'),
+            religion: array_key_exists('religion', $data) ? ($data['religion'] !== '' ? $data['religion'] : null) : $existingProfile->religion,
+            blood_type: array_key_exists('blood_type', $data) ? ($data['blood_type'] !== '' ? $data['blood_type'] : null) : $existingProfile->blood_type,
             profile_photo: $data['profile_photo'] ?? $existingProfile->profile_photo,
             preferred_language: $data['preferred_language'] ?? $existingProfile->preferred_language,
             additional_notes: $data['additional_notes'] ?? $existingProfile->additional_notes,
             // Job Information
             job_title: $data['job_title'] ?? $existingProfile->jobInformation?->job_title ?? '',
             team_id: $data['team_id'] ?? $existingProfile->jobInformation?->team_id,
-            years_experience: $data['years_experience'] ?? $existingProfile->jobInformation?->years_experience ?? 0,
+            years_experience: (int) ($data['years_experience'] ?? $existingProfile->jobInformation?->years_experience ?? 0),
             status: $data['status'] ?? $existingProfile->jobInformation?->status ?? 'active',
             employment_type: $data['employment_type'] ?? $existingProfile->jobInformation?->employment_type ?? 'full_time',
             work_location: $data['work_location'] ?? $existingProfile->jobInformation?->work_location ?? 'office',

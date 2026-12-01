@@ -77,6 +77,7 @@ Route::prefix('v1')
             Route::get('employees/statistics', [EmployeeProfileController::class, 'getStatistics']);
             Route::get('employees/{id}/performance-statistics', [EmployeeProfileController::class, 'getPerformanceStatistics']);
             Route::get('employees/{id}/export-pdf', [EmployeeProfileController::class, 'exportPdf'])->middleware('throttle:10,1');
+            Route::get('employees/{id}/sensitive-data', [EmployeeProfileController::class, 'getSensitiveData'])->middleware('throttle:20,1');
             Route::get('employees/all/paginated', [EmployeeProfileController::class, 'getAllPaginated']);
             Route::apiResource('employees', EmployeeProfileController::class);
 

@@ -19,6 +19,39 @@ class EmployeeProfileUpdateRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        // Prevent masked values containing '*' from overwriting real sensitive values on update
+        $sensitiveFields = ['identity_number', 'npwp', 'bpjs_health_number', 'bpjs_employment_number', 'account_number'];
+        $input = $this->all();
+        $modified = false;
+        foreach ($sensitiveFields as $field) {
+            if (isset($input[$field]) && is_string($input[$field]) && str_contains($input[$field], '*')) {
+                unset($input[$field]);
+                $modified = true;
+            }
+        }
+        if ($modified) {
+            $this->replace($input);
+        }
+
+        if (is_string($this->input('npwp')) && trim($this->input('npwp')) !== '') {
+            $cleanNpwp = preg_replace('/[\.\-\s]/', '', $this->input('npwp'));
+            $this->merge(['npwp' => $cleanNpwp]);
+        }
+
+        if (is_array($this->input('family_members'))) {
+            $normalizedFamily = array_map(function ($member) {
+                if (! is_array($member)) {
+                    return $member;
+                }
+                $member['is_dependent'] = array_key_exists('is_dependent', $member)
+                    ? filter_var($member['is_dependent'], FILTER_VALIDATE_BOOLEAN)
+                    : false;
+
+                return $member;
+            }, $this->input('family_members'));
+            $this->merge(['family_members' => $normalizedFamily]);
+        }
+
         if (is_array($this->input('educations'))) {
             $normalized = array_map(function ($edu) {
                 if (! is_array($edu)) {
@@ -67,16 +100,43 @@ class EmployeeProfileUpdateRequest extends FormRequest
             // Employee Profile fields
             'code' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('employee_profiles', 'code')->ignore($employeeId)],
             'identity_number' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('employee_profiles', 'identity_number')->ignore($employeeId)],
+            'npwp' => ['nullable', 'string', 'regex:/^\d{15,16}$/'],
+            'bpjs_health_number' => ['nullable', 'string', 'max:30'],
+            'bpjs_employment_number' => ['nullable', 'string', 'max:30'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before:today'],
             'gender' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
+            'marital_status' => ['nullable', 'string', 'in:single,married,divorced,widowed'],
+            'number_of_dependents' => ['nullable', 'integer', 'min:0', 'max:3'],
             'hobby' => ['nullable', 'string', 'max:255'],
             'place_of_birth' => ['sometimes', 'required', 'string', 'max:100'],
             'address' => ['sometimes', 'required', 'string'],
+            'domicile_address' => ['nullable', 'string'],
             'city' => ['sometimes', 'required', 'string', 'max:100'],
             'postal_code' => ['sometimes', 'required', 'string', 'max:10'],
+            'nationality' => ['nullable', 'string', 'max:100'],
+            'religion' => ['nullable', 'string', 'max:50'],
+            'blood_type' => ['nullable', 'string', 'in:A,B,AB,O'],
             'preferred_language' => ['nullable', 'string', 'max:50'],
             'additional_notes' => ['nullable', 'string'],
+
+            // Family Members fields (optional array)
+            'family_members' => ['nullable', 'array'],
+            'family_members.*.id' => ['nullable', 'integer', 'exists:employee_family_members,id'],
+            'family_members.*.name' => ['required', 'string', 'max:255'],
+            'family_members.*.relationship' => ['required', 'string', 'in:spouse,child,parent,sibling'],
+            'family_members.*.date_of_birth' => ['nullable', 'date'],
+            'family_members.*.occupation' => ['nullable', 'string', 'max:255'],
+            'family_members.*.is_dependent' => ['nullable', 'boolean'],
+
+            // Certifications fields (optional array)
+            'certifications' => ['nullable', 'array'],
+            'certifications.*.id' => ['nullable', 'integer', 'exists:employee_certifications,id'],
+            'certifications.*.name' => ['required', 'string', 'max:255'],
+            'certifications.*.issuer' => ['required', 'string', 'max:255'],
+            'certifications.*.issued_date' => ['required', 'date'],
+            'certifications.*.expiry_date' => ['nullable', 'date', 'after_or_equal:certifications.*.issued_date'],
+            'certifications.*.certificate_number' => ['nullable', 'string', 'max:100'],
 
             // Job Information fields
             'job_title' => ['sometimes', 'required', 'string', 'max:255'],

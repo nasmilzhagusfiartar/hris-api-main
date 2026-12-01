@@ -18,6 +18,25 @@ class EmployeeProfileStoreRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        if (is_string($this->input('npwp')) && trim($this->input('npwp')) !== '') {
+            $cleanNpwp = preg_replace('/[\.\-\s]/', '', $this->input('npwp'));
+            $this->merge(['npwp' => $cleanNpwp]);
+        }
+
+        if (is_array($this->input('family_members'))) {
+            $normalizedFamily = array_map(function ($member) {
+                if (! is_array($member)) {
+                    return $member;
+                }
+                $member['is_dependent'] = array_key_exists('is_dependent', $member)
+                    ? filter_var($member['is_dependent'], FILTER_VALIDATE_BOOLEAN)
+                    : false;
+
+                return $member;
+            }, $this->input('family_members'));
+            $this->merge(['family_members' => $normalizedFamily]);
+        }
+
         if (is_array($this->input('educations'))) {
             $normalized = array_map(function ($edu) {
                 if (! is_array($edu)) {
@@ -62,16 +81,41 @@ class EmployeeProfileStoreRequest extends FormRequest
 
             // Employee Profile fields
             'identity_number' => ['required', 'string', 'max:20', 'unique:employee_profiles,identity_number'],
+            'npwp' => ['nullable', 'string', 'regex:/^\d{15,16}$/'],
+            'bpjs_health_number' => ['nullable', 'string', 'max:30'],
+            'bpjs_employment_number' => ['nullable', 'string', 'max:30'],
             'phone' => ['required', 'string', 'max:20'],
             'date_of_birth' => ['required', 'date', 'before:today'],
             'gender' => ['required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
+            'marital_status' => ['nullable', 'string', 'in:single,married,divorced,widowed'],
+            'number_of_dependents' => ['nullable', 'integer', 'min:0', 'max:3'],
             'hobby' => ['nullable', 'string', 'max:255'],
             'place_of_birth' => ['required', 'string', 'max:100'],
             'address' => ['required', 'string'],
+            'domicile_address' => ['nullable', 'string'],
             'city' => ['required', 'string', 'max:100'],
             'postal_code' => ['required', 'string', 'max:10'],
+            'nationality' => ['nullable', 'string', 'max:100'],
+            'religion' => ['nullable', 'string', 'max:50'],
+            'blood_type' => ['nullable', 'string', 'in:A,B,AB,O'],
             'preferred_language' => ['nullable', 'string', 'max:50'],
             'additional_notes' => ['nullable', 'string'],
+
+            // Family Members fields (optional array)
+            'family_members' => ['nullable', 'array'],
+            'family_members.*.name' => ['required', 'string', 'max:255'],
+            'family_members.*.relationship' => ['required', 'string', 'in:spouse,child,parent,sibling'],
+            'family_members.*.date_of_birth' => ['nullable', 'date'],
+            'family_members.*.occupation' => ['nullable', 'string', 'max:255'],
+            'family_members.*.is_dependent' => ['nullable', 'boolean'],
+
+            // Certifications fields (optional array)
+            'certifications' => ['nullable', 'array'],
+            'certifications.*.name' => ['required', 'string', 'max:255'],
+            'certifications.*.issuer' => ['required', 'string', 'max:255'],
+            'certifications.*.issued_date' => ['required', 'date'],
+            'certifications.*.expiry_date' => ['nullable', 'date', 'after_or_equal:certifications.*.issued_date'],
+            'certifications.*.certificate_number' => ['nullable', 'string', 'max:100'],
 
             // Job Information fields
             'job_title' => ['required', 'string', 'max:255'],

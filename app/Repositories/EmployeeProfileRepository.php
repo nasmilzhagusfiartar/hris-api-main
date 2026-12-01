@@ -12,7 +12,9 @@ use App\Interfaces\JobInformationRepositoryInterface;
 use App\Interfaces\UserRepositoryInterface;
 use App\Models\BankInformation;
 use App\Models\EmergencyContact;
+use App\Models\EmployeeCertification;
 use App\Models\EmployeeEducation;
+use App\Models\EmployeeFamilyMember;
 use App\Models\EmployeeProfile;
 use App\Models\EmployeeWorkExperience;
 use App\Models\JobInformation;
@@ -195,6 +197,8 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'emergencyContacts',
             'educations',
             'workExperiences',
+            'familyMembers',
+            'certifications',
         ])
             ->findOrFail($id);
 
@@ -224,6 +228,8 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'emergencyContacts',
             'educations',
             'workExperiences',
+            'familyMembers',
+            'certifications',
         ])
             ->where('user_id', $userId)
             ->firstOrFail();
@@ -244,12 +250,14 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
                     $this->createEmergencyContacts($data, $employee->id);
                     $this->createEducations($data, $employee->id);
                     $this->createWorkExperiences($data, $employee->id);
+                    $this->createFamilyMembers($data, $employee->id);
+                    $this->createCertifications($data, $employee->id);
                     $this->manageTeamMembership($employee->id, $data['team_id'] ?? null);
 
                     // Clear statistics cache
                     $this->clearEmployeeStatisticsCache();
 
-                    return $employee->load(['user', 'jobInformation.store', 'bankInformation', 'emergencyContacts', 'educations', 'workExperiences']);
+                    return $employee->load(['user', 'jobInformation.store', 'bankInformation', 'emergencyContacts', 'educations', 'workExperiences', 'familyMembers', 'certifications']);
                 });
             } catch (QueryException $e) {
                 if ($attempt < $maxAttempts && $this->isEmployeeCodeUniqueViolation($e)) {
@@ -278,12 +286,14 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             $this->updateEmergencyContacts($employee->id, $data);
             $this->updateEducations($employee->id, $data);
             $this->updateWorkExperiences($employee->id, $data);
+            $this->updateFamilyMembers($employee->id, $data);
+            $this->updateCertifications($employee->id, $data);
             $this->manageTeamMembership($employee->id, $data['team_id'] ?? null);
 
             // Clear statistics cache
             $this->clearEmployeeStatisticsCache();
 
-            return $employee->fresh(['user', 'user.roles', 'jobInformation.store', 'jobInformation.team', 'bankInformation', 'emergencyContacts', 'educations', 'workExperiences']);
+            return $employee->fresh(['user', 'user.roles', 'jobInformation.store', 'jobInformation.team', 'bankInformation', 'emergencyContacts', 'educations', 'workExperiences', 'familyMembers', 'certifications']);
         });
     }
 
@@ -525,6 +535,138 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             EmployeeWorkExperience::where('employee_id', $employeeId)
                 ->whereIn('id', $toDelete)
                 ->delete();
+        }
+    }
+
+    private function createFamilyMembers(array $data, int $employeeId): void
+    {
+        $items = $data['family_members'] ?? [];
+        if (! is_array($items)) {
+            return;
+        }
+
+        foreach ($items as $item) {
+            if (! is_array($item) || empty($item['name']) || empty($item['relationship'])) {
+                continue;
+            }
+
+            EmployeeFamilyMember::create([
+                'employee_id' => $employeeId,
+                'name' => trim((string) $item['name']),
+                'relationship' => trim((string) $item['relationship']),
+                'date_of_birth' => ! empty($item['date_of_birth']) ? $item['date_of_birth'] : null,
+                'occupation' => isset($item['occupation']) && trim((string) $item['occupation']) !== '' ? trim((string) $item['occupation']) : null,
+                'is_dependent' => ! empty($item['is_dependent']),
+            ]);
+        }
+    }
+
+    private function updateFamilyMembers(int $employeeId, array $data): void
+    {
+        if (! array_key_exists('family_members', $data)) {
+            return;
+        }
+
+        $items = is_array($data['family_members']) ? $data['family_members'] : [];
+        $existingIds = EmployeeFamilyMember::where('employee_id', $employeeId)->pluck('id')->toArray();
+        $keptIds = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item) || empty($item['name']) || empty($item['relationship'])) {
+                continue;
+            }
+
+            $payload = [
+                'employee_id' => $employeeId,
+                'name' => trim((string) $item['name']),
+                'relationship' => trim((string) $item['relationship']),
+                'date_of_birth' => ! empty($item['date_of_birth']) ? $item['date_of_birth'] : null,
+                'occupation' => isset($item['occupation']) && trim((string) $item['occupation']) !== '' ? trim((string) $item['occupation']) : null,
+                'is_dependent' => ! empty($item['is_dependent']),
+            ];
+
+            if (! empty($item['id'])) {
+                $existing = EmployeeFamilyMember::where('employee_id', $employeeId)->where('id', $item['id'])->first();
+                if ($existing) {
+                    $existing->update($payload);
+                    $keptIds[] = $existing->id;
+                    continue;
+                }
+            }
+
+            $created = EmployeeFamilyMember::create($payload);
+            $keptIds[] = $created->id;
+        }
+
+        $toDelete = array_diff($existingIds, $keptIds);
+        if (! empty($toDelete)) {
+            EmployeeFamilyMember::where('employee_id', $employeeId)->whereIn('id', $toDelete)->delete();
+        }
+    }
+
+    private function createCertifications(array $data, int $employeeId): void
+    {
+        $items = $data['certifications'] ?? [];
+        if (! is_array($items)) {
+            return;
+        }
+
+        foreach ($items as $item) {
+            if (! is_array($item) || empty($item['name']) || empty($item['issuer']) || empty($item['issued_date'])) {
+                continue;
+            }
+
+            EmployeeCertification::create([
+                'employee_id' => $employeeId,
+                'name' => trim((string) $item['name']),
+                'issuer' => trim((string) $item['issuer']),
+                'issued_date' => $item['issued_date'],
+                'expiry_date' => ! empty($item['expiry_date']) ? $item['expiry_date'] : null,
+                'certificate_number' => isset($item['certificate_number']) && trim((string) $item['certificate_number']) !== '' ? trim((string) $item['certificate_number']) : null,
+            ]);
+        }
+    }
+
+    private function updateCertifications(int $employeeId, array $data): void
+    {
+        if (! array_key_exists('certifications', $data)) {
+            return;
+        }
+
+        $items = is_array($data['certifications']) ? $data['certifications'] : [];
+        $existingIds = EmployeeCertification::where('employee_id', $employeeId)->pluck('id')->toArray();
+        $keptIds = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item) || empty($item['name']) || empty($item['issuer']) || empty($item['issued_date'])) {
+                continue;
+            }
+
+            $payload = [
+                'employee_id' => $employeeId,
+                'name' => trim((string) $item['name']),
+                'issuer' => trim((string) $item['issuer']),
+                'issued_date' => $item['issued_date'],
+                'expiry_date' => ! empty($item['expiry_date']) ? $item['expiry_date'] : null,
+                'certificate_number' => isset($item['certificate_number']) && trim((string) $item['certificate_number']) !== '' ? trim((string) $item['certificate_number']) : null,
+            ];
+
+            if (! empty($item['id'])) {
+                $existing = EmployeeCertification::where('employee_id', $employeeId)->where('id', $item['id'])->first();
+                if ($existing) {
+                    $existing->update($payload);
+                    $keptIds[] = $existing->id;
+                    continue;
+                }
+            }
+
+            $created = EmployeeCertification::create($payload);
+            $keptIds[] = $created->id;
+        }
+
+        $toDelete = array_diff($existingIds, $keptIds);
+        if (! empty($toDelete)) {
+            EmployeeCertification::where('employee_id', $employeeId)->whereIn('id', $toDelete)->delete();
         }
     }
 

@@ -76,6 +76,8 @@ class EmployeeProfilePdfService
             'teamMembers' => fn ($q) => $q->whereNull('left_at')->with('team.store'),
             'educations',
             'workExperiences',
+            'familyMembers',
+            'certifications',
             'emergencyContacts',
             'bankInformation',
         ]);
@@ -113,9 +115,23 @@ class EmployeeProfilePdfService
             ? ($employee->identity_number ?: '-')
             : self::maskSensitive($employee->identity_number);
 
+        $npwpDisplay = $showFullSensitive
+            ? ($employee->npwp ?: '-')
+            : self::maskSensitive($employee->npwp);
+
+        $bpjsHealthDisplay = $showFullSensitive
+            ? ($employee->bpjs_health_number ?: '-')
+            : self::maskSensitive($employee->bpjs_health_number);
+
+        $bpjsEmploymentDisplay = $showFullSensitive
+            ? ($employee->bpjs_employment_number ?: '-')
+            : self::maskSensitive($employee->bpjs_employment_number);
+
         $bankAccountDisplay = $showFullSensitive
             ? ($employee->bankInformation?->account_number ?: '-')
             : self::maskSensitive($employee->bankInformation?->account_number);
+
+        $canViewReligionBlood = $isSelfExport || $actor->hasAnyRole(['super-admin', 'hr']);
 
         $tenure = $this->formatTenure($job?->start_date, $job?->end_date);
         $photoDataUri = $this->resolveLocalPublicImageDataUri($employee->user?->profile_photo);
@@ -144,7 +160,11 @@ class EmployeeProfilePdfService
             'activeTeamNames' => $activeTeamNames,
             'photoDataUri' => $photoDataUri,
             'identityDisplay' => $identityDisplay,
+            'npwpDisplay' => $npwpDisplay,
+            'bpjsHealthDisplay' => $bpjsHealthDisplay,
+            'bpjsEmploymentDisplay' => $bpjsEmploymentDisplay,
             'bankAccountDisplay' => $bankAccountDisplay,
+            'canViewReligionBlood' => $canViewReligionBlood,
             'showFullSensitive' => $showFullSensitive,
             'includeSalary' => $includeSalary,
             'tenure' => $tenure,
