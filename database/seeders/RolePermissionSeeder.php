@@ -131,7 +131,15 @@ class RolePermissionSeeder extends Seeder
                 ->all();
             $manager->syncPermissions(Permission::whereIn('name', $managerPermissions)->get());
 
-            // 4. HR: HRIS modules + Stores CRUD + check-own for email breach + 6 HR Quick Actions
+            // 4. HR: HRIS modules + Stores CRUD + read-only Projects/Tasks + check-own for email breach + 6 HR Quick Actions
+            $hrExcludedProjectWrite = [
+                'project-create',
+                'project-edit',
+                'project-delete',
+                'task-create',
+                'task-edit',
+                'task-delete',
+            ];
             $hrPermissions = $this->permissionsByPrefixes([
                 'dashboard-',
                 'team-',
@@ -145,7 +153,7 @@ class RolePermissionSeeder extends Seeder
                 'report-',
                 'setting-',
                 'notification-',
-            ], array_merge($employeeSpecific, $restrictedCtiPermissions))
+            ], array_merge($employeeSpecific, $restrictedCtiPermissions, $hrExcludedProjectWrite))
                 ->pluck('name')
                 ->push(
                     'cti-menu',
@@ -179,6 +187,10 @@ class RolePermissionSeeder extends Seeder
                     'attendance-last-attendance',
                     'leave-request-menu',
                     'leave-request-list',
+                    'project-menu',
+                    'project-list',
+                    'project-statistic',
+                    'task-list',
                     'payroll-menu',
                     'payroll-list',
                     'payroll-create',

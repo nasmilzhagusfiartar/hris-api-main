@@ -2,138 +2,162 @@
 
 namespace App\Repositories;
 
-use App\Constants\CacheConstants;
 use App\DTOs\ProjectDto;
+use App\Enums\ProjectType;
+use App\Helpers\SafeUploadHelper;
 use App\Interfaces\ProjectRepositoryInterface;
 use App\Models\Project;
-use App\Models\TeamMember;
+use App\Models\ProjectMember;
+use App\Models\ProjectTask;
+use App\Services\ProjectAccessService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class ProjectRepository implements ProjectRepositoryInterface
 {
+    public function __construct(private ProjectAccessService $accessService) {}
+
     public function getAll(
         ?string $search,
         ?string $status,
         ?int $limit,
-        bool $execute
+        bool $execute,
+        ?int $storeId = null,
+        ?string $type = null,
+        ?string $startDate = null,
+        ?string $endDate = null
     ): Builder|Collection {
-        $query = Project::with(['projectLeader', 'projectLeader.user', 'projectLeader.jobInformation', 'teams', 'tasks'])
-            ->where(function ($query) use ($search, $status) {
-                if ($search) {
-                    $query->search($search);
-                }
-
-                if ($status) {
-                    $query->where('status', $status);
-                }
-            })
-            ->withCount('teams')
+        $query = Project::query()
+            ->accessibleBy(Auth::user())
+            ->with([
+                'store',
+                'projectLeader.user',
+                'projectLeader.jobInformation.store',
+                'activeMembers.employee.user',
+                'activeMembers.employee.jobInformation.store',
+                'tasks',
+            ])
+            ->withCount('activeMembers')
             ->withCount('tasks')
+            ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')])
+            ->when($search, fn (Builder $q) => $q->search($search))
+            ->when($status, fn (Builder $q) => $q->where('status', $status))
+            ->when($storeId, fn (Builder $q) => $q->where('store_id', $storeId))
+            ->when($type, fn (Builder $q) => $q->where('type', $type))
+            ->when($startDate, fn (Builder $q) => $q->whereDate('start_date', '>=', $startDate))
+            ->when($endDate, fn (Builder $q) => $q->whereDate('start_date', '<=', $endDate))
             ->orderByDesc('created_at');
-
-        if (Auth::user()->hasRole('employee')) {
-            $employeeId = Auth::user()->employeeProfile->id;
-
-            // Get team ID from JobInformation
-            $jobInfoTeamId = Auth::user()->employeeProfile->jobInformation->team_id ?? null;
-
-            // Get all team IDs that the employee is currently a member of (not left)
-            $teamMemberIds = TeamMember::where('employee_id', $employeeId)
-                ->whereNull('left_at')
-                ->pluck('team_id')
-                ->toArray();
-
-            // Combine team IDs from JobInformation and TeamMember
-            $teamIds = array_unique(array_filter(array_merge(
-                $jobInfoTeamId ? [$jobInfoTeamId] : [],
-                $teamMemberIds
-            )));
-
-            $query->where(function ($q) use ($employeeId, $teamIds) {
-                // Show projects where employee is the leader
-                $q->where('project_leader_id', $employeeId);
-
-                // OR show projects where employee's team is assigned
-                if (! empty($teamIds)) {
-                    $q->orWhereHas('teams', function ($teamQuery) use ($teamIds) {
-                        $teamQuery->whereIn('teams.id', $teamIds);
-                    });
-                }
-            });
-        }
 
         if ($limit) {
             $query->take($limit);
         }
 
-        if ($execute) {
-            return $query->get();
-        }
-
-        return $query;
+        return $execute ? $query->get() : $query;
     }
 
     public function getAllPaginated(
         ?string $search,
         ?string $status,
-        int $rowPerPage
+        int $rowPerPage,
+        ?int $storeId = null,
+        ?string $type = null,
+        ?string $startDate = null,
+        ?string $endDate = null
     ): LengthAwarePaginator {
-        $query = $this->getAll(
-            $search,
-            $status,
-            null,
-            false
-        );
-
-        return $query->paginate($rowPerPage);
+        return $this->getAll($search, $status, null, false, $storeId, $type, $startDate, $endDate)
+            ->paginate($rowPerPage);
     }
 
-    public function getById(
-        string $id
-    ): Project {
+    public function getById(string $id): Project
+    {
         return Project::with([
-            'projectLeader',
+            'store',
             'projectLeader.user',
-            'projectLeader.jobInformation',
-            'teams' => function ($query) {
-                $query->withCount('members');
-            },
-            'teams.leader',
-            'tasks',
-        ])
-            ->findOrFail($id);
+            'projectLeader.jobInformation.store',
+            'activeMembers.employee.user',
+            'activeMembers.employee.jobInformation.store',
+            'teams' => fn ($q) => $q->withCount('members'),
+            'tasks.assignee.user',
+        ])->findOrFail($id);
     }
 
     public function create(array $data): Project
     {
-        return DB::transaction(function () use ($data) {
+        $storeId = (int) $data['store_id'];
+        $leaderId = isset($data['project_leader_id']) && $data['project_leader_id'] !== '' ? (int) $data['project_leader_id'] : null;
+        $memberIds = array_values(array_unique(array_filter(array_map('intval', $data['member_ids'] ?? []))));
+
+        if ($leaderId) {
+            $this->accessService->assertEligibleEmployees($storeId, [$leaderId], 'project_leader_id');
+            if (! in_array($leaderId, $memberIds, true)) {
+                $memberIds[] = $leaderId;
+            }
+        }
+        $this->accessService->assertEligibleEmployees($storeId, $memberIds, 'member_ids');
+
+        return DB::transaction(function () use ($data, $leaderId, $memberIds) {
             $projectDto = ProjectDto::fromArray($data);
             $project = Project::create($projectDto->toArray());
 
             if (isset($data['photo'])) {
-                $photoPath = \App\Helpers\SafeUploadHelper::storeImage($data['photo'], 'project-photos', 'public');
+                $photoPath = SafeUploadHelper::storeImage($data['photo'], 'project-photos', 'public');
                 $project->update(['photo' => $photoPath]);
             }
 
-            $this->assignTeams($project->id, $data['teams'] ?? []);
+            $this->syncMembers($project->id, $memberIds, $leaderId);
 
-            $this->clearStatisticsCache();
+            // Optional checklist template tasks
+            $tasksToCreate = [];
+            if (! empty($data['checklist_tasks']) && is_array($data['checklist_tasks'])) {
+                $tasksToCreate = array_values(array_filter(array_map('trim', $data['checklist_tasks'])));
+            } elseif (! empty($data['use_checklist_template'])) {
+                $tasksToCreate = ProjectType::checklistTemplateFor((string) $project->type);
+            }
 
-            return $project;
+            foreach ($tasksToCreate as $taskTitle) {
+                ProjectTask::create([
+                    'project_id' => $project->id,
+                    'name' => $taskTitle,
+                    'priority' => 'medium',
+                    'status' => 'todo',
+                ]);
+            }
+
+            return $this->getById((string) $project->id);
         });
     }
 
     public function update(string $id, array $data): Project
     {
-        return DB::transaction(function () use ($id, $data) {
-            $project = $this->getById($id);
+        $project = $this->getById($id);
+        $targetStoreId = array_key_exists('store_id', $data) && $data['store_id'] !== ''
+            ? (int) $data['store_id']
+            : (int) $project->store_id;
 
+        $leaderId = array_key_exists('project_leader_id', $data)
+            ? ($data['project_leader_id'] !== '' && $data['project_leader_id'] !== null ? (int) $data['project_leader_id'] : null)
+            : $project->project_leader_id;
+
+        $hasMemberIds = array_key_exists('member_ids', $data);
+        $memberIds = $hasMemberIds
+            ? array_values(array_unique(array_filter(array_map('intval', $data['member_ids'] ?? []))))
+            : $project->activeMembers()->pluck('employee_id')->map(fn ($v) => (int) $v)->all();
+
+        if ($leaderId) {
+            $this->accessService->assertEligibleEmployees($targetStoreId, [$leaderId], 'project_leader_id');
+            if (! in_array($leaderId, $memberIds, true)) {
+                $memberIds[] = $leaderId;
+            }
+        }
+        if ($hasMemberIds || array_key_exists('store_id', $data)) {
+            $this->accessService->assertEligibleEmployees($targetStoreId, $memberIds, 'member_ids');
+        }
+
+        return DB::transaction(function () use ($project, $data, $leaderId, $memberIds, $hasMemberIds) {
             $projectDto = ProjectDto::fromArrayForUpdate($data, $project);
             $project->update($projectDto->toArray());
 
@@ -142,15 +166,15 @@ class ProjectRepository implements ProjectRepositoryInterface
                     Storage::disk('public')->delete($project->photo);
                 }
 
-                $photoPath = \App\Helpers\SafeUploadHelper::storeImage($data['photo'], 'project-photos', 'public');
+                $photoPath = SafeUploadHelper::storeImage($data['photo'], 'project-photos', 'public');
                 $project->update(['photo' => $photoPath]);
             }
 
-            $this->assignTeams($project->id, $data['teams'] ?? []);
+            if ($hasMemberIds || array_key_exists('project_leader_id', $data)) {
+                $this->syncMembers($project->id, $memberIds, $leaderId);
+            }
 
-            $this->clearStatisticsCache();
-
-            return $project;
+            return $this->getById((string) $project->id);
         });
     }
 
@@ -158,14 +182,7 @@ class ProjectRepository implements ProjectRepositoryInterface
     {
         return DB::transaction(function () use ($id) {
             $project = $this->getById($id);
-
-            if ($project->photo && Storage::disk('public')->exists($project->photo)) {
-                Storage::disk('public')->delete($project->photo);
-            }
-
             $project->delete();
-
-            $this->clearStatisticsCache();
 
             return $project;
         });
@@ -173,110 +190,91 @@ class ProjectRepository implements ProjectRepositoryInterface
 
     public function getStatistics(): array
     {
-        // Cache key for statistics
-        $cacheKey = CacheConstants::CACHE_KEY_PROJECT_STATISTICS.now()->format('Y-m-d-H');
+        $base = Project::query()->accessibleBy(Auth::user());
 
-        // Cache for 1 hour
-        return cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () {
-            // Get all project statistics in a single optimized query
-            $projectStats = Project::selectRaw('
-                COUNT(*) as total,
-                COUNT(CASE WHEN status = ? THEN 1 END) as active,
-                COUNT(CASE WHEN status = ? THEN 1 END) as completed,
-                COUNT(CASE WHEN status = ? THEN 1 END) as on_hold,
-                COUNT(CASE WHEN YEAR(created_at) = ? AND MONTH(created_at) = ? THEN 1 END) as added_this_month,
-                COUNT(CASE WHEN status = ? AND created_at <= ? THEN 1 END) as active_last_week
-            ', [
-                'active',
-                'completed',
-                'on_hold',
-                now()->year,
-                now()->month,
-                'active',
-                now()->subWeek()->endOfWeek(),
-            ])->first();
+        $total = (clone $base)->count();
+        $planned = (clone $base)->where('status', 'planned')->count();
+        $ongoing = (clone $base)->where('status', 'ongoing')->count();
+        $completed = (clone $base)->where('status', 'completed')->count();
+        $cancelled = (clone $base)->where('status', 'cancelled')->count();
 
-            // Get task statistics in a single optimized query
-            $taskStats = DB::table('project_tasks')
-                ->selectRaw('
-                    COUNT(*) as total_tasks,
-                    COUNT(CASE WHEN status = ? THEN 1 END) as completed_tasks,
-                    COUNT(CASE WHEN status = ? THEN 1 END) as in_progress_tasks,
-                    COUNT(CASE WHEN YEAR(created_at) = ? AND MONTH(created_at) = ? THEN 1 END) as tasks_this_month
-                ', [
-                    'done',
-                    'in_progress',
-                    now()->year,
-                    now()->month,
-                ])->first();
+        return [
+            'total' => $total,
+            'planned' => $planned,
+            'ongoing' => $ongoing,
+            'active' => $planned + $ongoing,
+            'completed' => $completed,
+            'cancelled' => $cancelled,
+        ];
+    }
 
-            $totalProjects = $projectStats->total;
-            $activeProjects = $projectStats->active;
-            $activeProjectsLastWeek = $projectStats->active_last_week;
-            $projectsThisMonth = $projectStats->added_this_month;
+    public function getUpcoming(int $days = 30): Collection
+    {
+        $today = now('Asia/Jakarta')->toDateString();
+        $until = now('Asia/Jakarta')->addDays($days)->toDateString();
 
-            // Calculate changes
-            $activeProjectsChange = $activeProjects - $activeProjectsLastWeek;
+        return Project::query()
+            ->accessibleBy(Auth::user())
+            ->with(['store', 'projectLeader.user'])
+            ->withCount('activeMembers')
+            ->withCount('tasks')
+            ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')])
+            ->whereIn('status', ['planned', 'ongoing'])
+            ->where(function (Builder $q) use ($today, $until) {
+                $q->whereBetween('start_date', [$today, $until])
+                    ->orWhere(function (Builder $ongoing) use ($today) {
+                        $ongoing->where('status', 'ongoing')
+                            ->where(function (Builder $ed) use ($today) {
+                                $ed->whereNull('end_date')->orWhereDate('end_date', '>=', $today);
+                            });
+                    });
+            })
+            ->orderBy('start_date')
+            ->limit(10)
+            ->get();
+    }
 
-            // Calculate completion rate
-            $completionRate = $taskStats->total_tasks > 0
-                ? round(($taskStats->completed_tasks / $taskStats->total_tasks) * 100)
-                : 0;
+    /**
+     * Sync active project_members; automatically ensures project_leader_id has role = 'PIC'.
+     *
+     * @param  list<int>  $memberIds
+     */
+    private function syncMembers(int $projectId, array $memberIds, ?int $leaderId): void
+    {
+        $now = now();
+        $targetIds = array_values(array_unique(array_filter(array_merge($memberIds, $leaderId ? [$leaderId] : []))));
 
-            // Monthly project trend for last 6 months from real database records
-            $trendMonths = [];
-            $trendCounts = [];
-            for ($i = 5; $i >= 0; $i--) {
-                $monthDate = now()->subMonths($i);
-                $trendMonths[] = $monthDate->format('M Y');
-                $trendCounts[] = (int) DB::table('projects')
-                    ->whereNull('deleted_at')
-                    ->whereYear('created_at', $monthDate->year)
-                    ->whereMonth('created_at', $monthDate->month)
-                    ->count();
+        // Mark removed members as left_at = now()
+        ProjectMember::where('project_id', $projectId)
+            ->whereNull('left_at')
+            ->when(! empty($targetIds), fn ($q) => $q->whereNotIn('employee_id', $targetIds))
+            ->update(['left_at' => $now]);
+
+        foreach ($targetIds as $empId) {
+            $role = ($leaderId !== null && $empId === $leaderId) ? 'PIC' : 'member';
+            $existing = ProjectMember::withTrashed()
+                ->where('project_id', $projectId)
+                ->where('employee_id', $empId)
+                ->first();
+
+            if ($existing) {
+                if ($existing->trashed()) {
+                    $existing->restore();
+                }
+                $existing->update([
+                    'role' => $role,
+                    'left_at' => null,
+                    'joined_at' => $existing->joined_at ?? $now,
+                ]);
+            } else {
+                ProjectMember::create([
+                    'project_id' => $projectId,
+                    'employee_id' => $empId,
+                    'role' => $role,
+                    'joined_at' => $now,
+                    'left_at' => null,
+                ]);
             }
-
-            return [
-                'total' => $totalProjects,
-                'active' => $activeProjects,
-                'completed' => $projectStats->completed ?? 0,
-                'on_hold' => $projectStats->on_hold ?? 0,
-                'added_this_month' => $projectsThisMonth,
-                'active_change' => $activeProjectsChange,
-                'total_tasks' => $taskStats->total_tasks ?? 0,
-                'completed_tasks' => $taskStats->completed_tasks ?? 0,
-                'in_progress_tasks' => $taskStats->in_progress_tasks ?? 0,
-                'tasks_this_month' => $taskStats->tasks_this_month ?? 0,
-                'completion_rate' => $completionRate,
-                'monthly_trend' => [
-                    'months' => $trendMonths,
-                    'counts' => $trendCounts,
-                ],
-            ];
-        });
-    }
-
-    private function assignTeams(int $projectId, array $teamIds): void
-    {
-        $project = Project::findOrFail($projectId);
-
-        if (empty($teamIds)) {
-            $project->teams()->sync([]);
-
-            return;
         }
-
-        $syncPayload = [];
-        foreach ($teamIds as $teamId) {
-            $syncPayload[$teamId] = ['assigned_at' => now()];
-        }
-
-        $project->teams()->sync($syncPayload);
-    }
-
-    private function clearStatisticsCache(): void
-    {
-        $cacheKey = CacheConstants::CACHE_KEY_PROJECT_STATISTICS.now()->format('Y-m-d-H');
-        cache()->forget($cacheKey);
     }
 }

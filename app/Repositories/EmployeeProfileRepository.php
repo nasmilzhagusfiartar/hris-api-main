@@ -981,13 +981,13 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             ? round(($attendanceCount / $workingDaysThisMonth) * 100, 1)
             : 0;
 
-        // Projects count (active projects assigned to this employee via teams)
-        $projectsCount = DB::table('team_members')
-            ->join('teams', 'team_members.team_id', '=', 'teams.id')
-            ->join('project_teams', 'teams.id', '=', 'project_teams.team_id')
-            ->join('projects', 'project_teams.project_id', '=', 'projects.id')
-            ->where('team_members.employee_id', $employeeId)
-            ->where('projects.status', 'active')
+        // Projects count (active projects assigned to this employee via project_members)
+        $projectsCount = DB::table('project_members')
+            ->join('projects', 'project_members.project_id', '=', 'projects.id')
+            ->where('project_members.employee_id', $employeeId)
+            ->whereNull('project_members.left_at')
+            ->whereNull('projects.deleted_at')
+            ->whereIn('projects.status', ['planned', 'ongoing'])
             ->distinct()
             ->count('projects.id');
 
@@ -1059,17 +1059,16 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
     {
         $userId = auth()->user()->id;
 
-        $employee = EmployeeProfile::with('jobInformation.team')
-            ->where('user_id', $userId)
-            ->firstOrFail();
+        $employee = EmployeeProfile::where('user_id', $userId)->firstOrFail();
 
-        if (! $employee->jobInformation || ! $employee->jobInformation->team) {
-            throw new \Exception('You are not assigned to any team');
-        }
-
-        return $employee->jobInformation->team
-            ->projects()
-            ->with(['teams', 'projectLeader.user', 'projectLeader.jobInformation', 'tasks'])
+        return \App\Models\Project::query()
+            ->where(function ($q) use ($employee) {
+                $q->where('project_leader_id', $employee->id)
+                    ->orWhereHas('activeMembers', function ($mq) use ($employee) {
+                        $mq->where('employee_id', $employee->id);
+                    });
+            })
+            ->with(['store', 'projectLeader.user', 'projectLeader.jobInformation', 'activeMembers.employee.user', 'tasks'])
             ->orderBy('created_at', 'desc')
             ->get();
     }

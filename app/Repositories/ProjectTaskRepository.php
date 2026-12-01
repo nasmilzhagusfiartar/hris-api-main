@@ -8,6 +8,7 @@ use App\Models\ProjectTask;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 
 class ProjectTaskRepository implements ProjectTaskRepositoryInterface
 {
@@ -18,9 +19,12 @@ class ProjectTaskRepository implements ProjectTaskRepositoryInterface
         bool $execute
     ): Builder|Collection {
         $query = ProjectTask::with(['project', 'assignee.user'])
+            ->whereHas('project', function (Builder $pq) {
+                $pq->accessibleBy(Auth::user());
+            })
             ->where(function ($query) use ($search, $projectId) {
                 if ($search) {
-                    $query->search($search);
+                    $query->where('name', 'like', '%'.$search.'%');
                 }
                 if ($projectId) {
                     $query->where('project_id', $projectId);

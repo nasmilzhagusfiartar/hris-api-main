@@ -4,23 +4,24 @@ namespace App\Enums;
 
 enum ProjectStatus: string
 {
-    case DRAFT = 'draft';
-    case PLANNING = 'planning';
-    case ACTIVE = 'active';
-    case ON_HOLD = 'on_hold';
+    case PLANNED = 'planned';
+    case ONGOING = 'ongoing';
     case COMPLETED = 'completed';
     case CANCELLED = 'cancelled';
 
     public function label(): string
     {
         return match ($this) {
-            self::DRAFT => 'Draft',
-            self::PLANNING => 'Planning',
-            self::ACTIVE => 'Active',
-            self::ON_HOLD => 'On Hold',
+            self::PLANNED => 'Planned',
+            self::ONGOING => 'Ongoing',
             self::COMPLETED => 'Completed',
             self::CANCELLED => 'Cancelled',
         };
+    }
+
+    public function isReadOnly(): bool
+    {
+        return in_array($this, [self::COMPLETED, self::CANCELLED], true);
     }
 
     public function toArray(): array

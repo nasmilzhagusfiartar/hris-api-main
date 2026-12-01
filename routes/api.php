@@ -82,6 +82,8 @@ Route::prefix('v1')
             Route::apiResource('employees', EmployeeProfileController::class);
 
             Route::get('projects/statistics', [ProjectController::class, 'getStatistics']);
+            Route::get('projects/upcoming', [ProjectController::class, 'upcoming']);
+            Route::get('projects/eligible-members', [ProjectController::class, 'eligibleMembers']);
             Route::get('projects/all/paginated', [ProjectController::class, 'getAllPaginated']);
             Route::apiResource('projects', ProjectController::class);
 
@@ -123,6 +125,8 @@ Route::prefix('v1')
             Route::get('options/leave-types', [OptionController::class, 'getLeaveTypes']);
             Route::get('options/work-locations', [OptionController::class, 'getWorkLocations']);
             Route::get('options/skill-levels', [OptionController::class, 'getSkillLevels']);
+            Route::get('options/project-types', [OptionController::class, 'getProjectTypes']);
+            Route::get('options/project-statuses', [OptionController::class, 'getProjectStatuses']);
 
             // Dashboard & Global Search routes
             Route::get('search', [SearchController::class, 'search']);

@@ -214,10 +214,11 @@ class ImageUploadSecurityTest extends TestCase
 
         foreach ([$this->fakeSvg(), $this->fakePhpDisguisedAsJpg()] as $file) {
             $this->post('/api/v1/projects', [
+                'store_id' => $this->headOffice->id,
                 'name' => 'Sec Project',
-                'type' => 'web_development',
+                'type' => 'event_exhibition',
                 'priority' => 'high',
-                'status' => 'active',
+                'status' => 'ongoing',
                 'start_date' => now()->toDateString(),
                 'end_date' => now()->addMonth()->toDateString(),
                 'project_leader_id' => $leader->id,
@@ -228,10 +229,11 @@ class ImageUploadSecurityTest extends TestCase
         }
 
         $project = Project::create([
+            'store_id' => $this->headOffice->id,
             'name' => 'Existing Sec Project',
-            'type' => 'web_development',
+            'type' => 'event_exhibition',
             'priority' => 'medium',
-            'status' => 'active',
+            'status' => 'ongoing',
             'start_date' => now()->toDateString(),
             'end_date' => now()->addMonth()->toDateString(),
             'project_leader_id' => $leader->id,

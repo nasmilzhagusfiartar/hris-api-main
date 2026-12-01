@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Constants\CacheConstants;
 use App\Models\EmployeeProfile;
+use App\Models\ProjectMember;
 use App\Models\Team;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -49,8 +50,52 @@ class UserAccountLifecycleService
         );
 
         $this->removeFromTeamsAndUnassignLead($user, $reason, $meta);
+        $this->removeFromActiveProjects($user, $reason, $meta);
 
         return true;
+    }
+
+    /**
+     * End active project memberships (planned/ongoing) when an employee is deactivated/resigned.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function removeFromActiveProjects(User $user, string $reason, array $meta = []): void
+    {
+        $profileId = $meta['employee_profile_id']
+            ?? EmployeeProfile::withTrashed()->where('user_id', $user->id)->value('id');
+
+        if (! $profileId) {
+            return;
+        }
+
+        $activeProjectMemberships = ProjectMember::query()
+            ->where('employee_id', $profileId)
+            ->whereNull('left_at')
+            ->whereHas('project', function ($q) {
+                $q->whereIn('status', ['planned', 'ongoing']);
+            })
+            ->with('project:id,name')
+            ->get();
+
+        foreach ($activeProjectMemberships as $membership) {
+            $membership->update(['left_at' => now()]);
+
+            $this->auditLogger->log(
+                'project_member_removed',
+                auth()->user(),
+                request(),
+                [
+                    'project_id' => $membership->project_id,
+                    'project_name' => $membership->project?->name,
+                    'employee_profile_id' => $profileId,
+                    'target_user_id' => $user->id,
+                    'target_email' => $user->email,
+                    'reason' => $reason,
+                ],
+                200
+            );
+        }
     }
 
     /**

@@ -181,4 +181,24 @@ class OptionController extends Controller
             );
         }
     }
+
+    public function getProjectTypes()
+    {
+        return ResponseHelper::jsonResponse(
+            true,
+            'Project type options retrieved successfully',
+            array_map(fn (\App\Enums\ProjectType $c) => $c->toArray(), \App\Enums\ProjectType::cases()),
+            200
+        );
+    }
+
+    public function getProjectStatuses()
+    {
+        return ResponseHelper::jsonResponse(
+            true,
+            'Project status options retrieved successfully',
+            array_map(fn (\App\Enums\ProjectStatus $c) => $c->toArray(), \App\Enums\ProjectStatus::cases()),
+            200
+        );
+    }
 }

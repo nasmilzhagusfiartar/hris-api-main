@@ -8,22 +8,24 @@ use App\Http\Requests\ProjectTaskUpdateRequest;
 use App\Http\Resources\PaginateResource;
 use App\Http\Resources\ProjectTaskResource;
 use App\Interfaces\ProjectTaskRepositoryInterface;
+use App\Models\Project;
+use App\Models\ProjectTask;
+use App\Services\ProjectAccessService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
 class ProjectTaskController extends Controller implements HasMiddleware
 {
-    private ProjectTaskRepositoryInterface $projectTaskRepository;
+    public function __construct(
+        private ProjectTaskRepositoryInterface $projectTaskRepository,
+        private ProjectAccessService $accessService
+    ) {}
 
-    public function __construct(ProjectTaskRepositoryInterface $projectTaskRepository)
-    {
-        $this->projectTaskRepository = $projectTaskRepository;
-    }
-
-    public static function middleware()
+    public static function middleware(): array
     {
         return [
             new Middleware(PermissionMiddleware::using(['task-list|task-create|task-edit|task-delete']), only: ['index', 'getAllPaginated', 'getByProject', 'getByProjectPaginated', 'show']),
@@ -33,16 +35,13 @@ class ProjectTaskController extends Controller implements HasMiddleware
         ];
     }
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request)
     {
         try {
             $tasks = $this->projectTaskRepository->getAll(
                 $request->search,
-                $request->project_id,
-                $request->limit,
+                $request->project_id ? (int) $request->project_id : null,
+                $request->limit ? (int) $request->limit : null,
                 true
             );
 
@@ -54,17 +53,17 @@ class ProjectTaskController extends Controller implements HasMiddleware
 
     public function getAllPaginated(Request $request)
     {
-        $request = $request->validate([
+        $validated = $request->validate([
             'search' => 'nullable|string',
             'project_id' => 'nullable|integer',
-            'row_per_page' => 'required|integer',
+            'row_per_page' => 'required|integer|min:1',
         ]);
 
         try {
             $tasks = $this->projectTaskRepository->getAllPaginated(
-                $request['search'] ?? null,
-                $request['project_id'] ?? null,
-                $request['row_per_page']
+                $validated['search'] ?? null,
+                isset($validated['project_id']) ? (int) $validated['project_id'] : null,
+                (int) $validated['row_per_page']
             );
 
             return ResponseHelper::jsonResponse(true, 'Tasks Retrieved Successfully', PaginateResource::make($tasks, ProjectTaskResource::class), 200);
@@ -76,37 +75,64 @@ class ProjectTaskController extends Controller implements HasMiddleware
     public function getByProject(Request $request, int $projectId)
     {
         try {
+            $project = Project::findOrFail($projectId);
+            if (! $this->accessService->canViewProject($request->user(), $project)) {
+                return ResponseHelper::jsonResponse(false, 'Forbidden', null, 403);
+            }
+
             $tasks = $this->projectTaskRepository->getByProjectId($projectId);
 
             return ResponseHelper::jsonResponse(true, 'Project Tasks Retrieved Successfully', ProjectTaskResource::collection($tasks), 200);
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(ProjectTaskStoreRequest $request)
     {
-        $request = $request->validated();
+        $validated = $request->validated();
 
         try {
-            $task = $this->projectTaskRepository->create($request);
+            $project = Project::findOrFail((int) $validated['project_id']);
+            $user = $request->user();
+
+            if (! $this->accessService->canManageProjectTasks($user, $project)) {
+                $msg = $project->isReadOnlyStatus()
+                    ? 'Tasks cannot be added because this project is completed or cancelled.'
+                    : 'You do not have permission to create tasks for this project.';
+
+                return ResponseHelper::jsonResponse(false, $msg, null, 403);
+            }
+
+            if (! empty($validated['assignee_id'])) {
+                if (! $this->accessService->isActiveProjectMember($project, (int) $validated['assignee_id'])) {
+                    throw ValidationException::withMessages([
+                        'assignee_id' => ['Task assignee must be an active member of this project.'],
+                    ]);
+                }
+            }
+
+            $task = $this->projectTaskRepository->create($validated);
 
             return ResponseHelper::jsonResponse(true, 'Task Created Successfully', new ProjectTaskResource($task), 201);
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    public function show(Request $request, string $id)
     {
         try {
             $task = $this->projectTaskRepository->getById($id);
+            if (! $task->project || ! $this->accessService->canViewProject($request->user(), $task->project)) {
+                return ResponseHelper::jsonResponse(false, 'Forbidden', null, 403);
+            }
 
             return ResponseHelper::jsonResponse(true, 'Task Retrieved Successfully', new ProjectTaskResource($task), 200);
         } catch (ModelNotFoundException $e) {
@@ -116,17 +142,49 @@ class ProjectTaskController extends Controller implements HasMiddleware
         }
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(ProjectTaskUpdateRequest $request, string $id)
     {
-        $request = $request->validated();
+        $validated = $request->validated();
+        $user = $request->user();
 
         try {
-            $task = $this->projectTaskRepository->update($id, $request);
+            $existing = ProjectTask::with('project')->findOrFail($id);
+            $project = $existing->project;
+
+            if (! $project) {
+                return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
+            }
+
+            $canManage = $this->accessService->canManageProjectTasks($user, $project);
+            $canUpdateOwnStatus = $this->accessService->canUpdateOwnTaskStatus($user, $project, $existing);
+
+            if (! $canManage && ! $canUpdateOwnStatus) {
+                $msg = $project->isReadOnlyStatus()
+                    ? 'Tasks cannot be modified because this project is completed or cancelled.'
+                    : 'You do not have permission to update this task.';
+
+                return ResponseHelper::jsonResponse(false, $msg, null, 403);
+            }
+
+            // Regular project member (assignee) may only update status of their own task
+            if (! $canManage) {
+                $nonStatusKeys = array_diff(array_keys($validated), ['status']);
+                if (! empty($nonStatusKeys)) {
+                    return ResponseHelper::jsonResponse(false, 'You can only update the status of tasks assigned to you.', null, 403);
+                }
+            } elseif (! empty($validated['assignee_id'])) {
+                if (! $this->accessService->isActiveProjectMember($project, (int) $validated['assignee_id'])) {
+                    throw ValidationException::withMessages([
+                        'assignee_id' => ['Task assignee must be an active member of this project.'],
+                    ]);
+                }
+            }
+
+            $task = $this->projectTaskRepository->update($id, $validated);
 
             return ResponseHelper::jsonResponse(true, 'Task Updated Successfully', new ProjectTaskResource($task), 200);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Task Not Found', null, 404);
         } catch (\Throwable $e) {
@@ -134,12 +192,20 @@ class ProjectTaskController extends Controller implements HasMiddleware
         }
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
         try {
+            $existing = ProjectTask::with('project')->findOrFail($id);
+            $project = $existing->project;
+
+            if (! $project || ! $this->accessService->canManageProjectTasks($request->user(), $project)) {
+                $msg = $project && $project->isReadOnlyStatus()
+                    ? 'Tasks cannot be deleted because this project is completed or cancelled.'
+                    : 'You do not have permission to delete this task.';
+
+                return ResponseHelper::jsonResponse(false, $msg, null, 403);
+            }
+
             $this->projectTaskRepository->delete($id);
 
             return ResponseHelper::jsonResponse(true, 'Task Deleted Successfully', null, 200);
