@@ -150,13 +150,23 @@ class ReportRepository implements ReportRepositoryInterface
             });
         }
 
-        if (! empty($filters['department'])) {
-            $dept = strtolower(trim((string) $filters['department']));
-            $query->where(function (Builder $q) use ($dept) {
-                $q->whereHas('jobInformation', fn (Builder $jq) => $jq->whereRaw('LOWER(department) = ?', [$dept]))
-                    ->orWhereHas('jobInformation.team', fn (Builder $tq) => $tq->whereRaw('LOWER(department) = ?', [$dept]))
-                    ->orWhereHas('teams', fn (Builder $tq) => $tq->whereRaw('LOWER(teams.department) = ?', [$dept]));
-            });
+        if (! empty($filters['department_id'])) {
+            $deptId = (int) $filters['department_id'];
+            $query->whereHas('jobInformation', fn (Builder $jq) => $jq->where('department_id', $deptId));
+        } elseif (! empty($filters['department'])) {
+            $deptVal = trim((string) $filters['department']);
+            if (ctype_digit($deptVal)) {
+                $deptId = (int) $deptVal;
+                $query->whereHas('jobInformation', fn (Builder $jq) => $jq->where('department_id', $deptId));
+            } else {
+                $dept = strtolower($deptVal);
+                $query->where(function (Builder $q) use ($dept) {
+                    $q->whereHas('jobInformation', fn (Builder $jq) => $jq->whereRaw('LOWER(department) = ?', [$dept]))
+                        ->orWhereHas('jobInformation.departmentModel', fn (Builder $dq) => $dq->whereRaw('LOWER(code) = ?', [$dept])->orWhereRaw('LOWER(name) = ?', [$dept]))
+                        ->orWhereHas('jobInformation.team', fn (Builder $tq) => $tq->whereRaw('LOWER(department) = ?', [$dept]))
+                        ->orWhereHas('teams', fn (Builder $tq) => $tq->whereRaw('LOWER(teams.department) = ?', [$dept]));
+                });
+            }
         }
 
         if (! empty($filters['store_id'])) {
@@ -446,6 +456,7 @@ class ReportRepository implements ReportRepositoryInterface
                 'payroll',
                 'employee.user',
                 'employee.jobInformation.store',
+                'employee.jobInformation.departmentModel',
                 'employee.jobInformation.team',
                 'employee.teams',
             ])
@@ -494,10 +505,10 @@ class ReportRepository implements ReportRepositoryInterface
             $team = $ji?->team ?: $emp?->teams?->first();
 
             $locationName = $ji?->store?->name ?: 'Head Office';
-            $deptRaw = $ji?->department ?: $team?->department;
+            $deptRaw = $ji?->departmentModel?->name ?: ($ji?->department ?: $team?->department);
             $deptName = is_object($deptRaw) && isset($deptRaw->value)
                 ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? ucfirst((string) $deptRaw) : 'Unassigned');
+                : ($deptRaw ? (string) $deptRaw : 'Unassigned');
 
             $baseSalary = round((float) ($detail->original_salary ?? 0), 2);
             $netSalary = round((float) ($detail->final_salary ?? 0), 2);

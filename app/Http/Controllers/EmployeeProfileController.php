@@ -74,7 +74,7 @@ class EmployeeProfileController extends Controller implements HasMiddleware
                 $request->project_id,
                 $request->limit,
                 true,
-                $request->department,
+                $request->department_id ? (string) $request->department_id : $request->department,
                 $request->store_id,
                 $request->vendor_name
             );
@@ -94,7 +94,8 @@ class EmployeeProfileController extends Controller implements HasMiddleware
             'employment_type' => 'nullable|string|in:'.implode(',', array_column(EmploymentType::cases(), 'value')),
             'work_location' => 'nullable|string|in:'.implode(',', array_column(WorkLocation::cases(), 'value')),
             'project_id' => 'nullable|integer|min:1',
-            'department' => 'nullable|string|in:'.implode(',', array_column(Department::cases(), 'value')),
+            'department_id' => 'nullable|integer|min:1',
+            'department' => 'nullable|string|max:100',
             'store_id' => 'nullable|integer|min:1',
             'vendor_name' => 'nullable|string|max:120',
             'row_per_page' => 'required|integer|min:1|max:100',
@@ -108,7 +109,7 @@ class EmployeeProfileController extends Controller implements HasMiddleware
                 $request['work_location'] ?? null,
                 $request['project_id'] ?? null,
                 $request['row_per_page'],
-                $request['department'] ?? null,
+                isset($request['department_id']) ? (string) $request['department_id'] : ($request['department'] ?? null),
                 isset($request['store_id']) ? (string) $request['store_id'] : null,
                 $request['vendor_name'] ?? null
             );

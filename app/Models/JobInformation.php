@@ -55,6 +55,7 @@ class JobInformation extends Model
         'job_title',
         'team_id',
         'department',
+        'department_id',
         'store_id',
         'years_experience',
         'status',
@@ -89,5 +90,10 @@ class JobInformation extends Model
     public function store()
     {
         return $this->belongsTo(Store::class, 'store_id');
+    }
+
+    public function departmentModel()
+    {
+        return $this->belongsTo(Department::class, 'department_id')->withTrashed();
     }
 }

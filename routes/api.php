@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BrandScanController;
 use App\Http\Controllers\BreachCheckController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeProfileController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\MfaController;
@@ -68,6 +69,9 @@ Route::prefix('v1')
             // Stores CRUD routes (super-admin, admin, hr)
             Route::get('stores/all/paginated', [StoreController::class, 'getAllPaginated']);
             Route::apiResource('stores', StoreController::class);
+
+            Route::patch('departments/{id}/toggle-active', [DepartmentController::class, 'toggleActive']);
+            Route::apiResource('departments', DepartmentController::class);
 
             Route::get('my-profile', [EmployeeProfileController::class, 'getMyProfile']);
             Route::get('my-profile/export-pdf', [EmployeeProfileController::class, 'exportMyProfilePdf'])->middleware('throttle:10,1');

@@ -113,8 +113,9 @@ class RolePermissionSeeder extends Seeder
             // 3. Manager: All HRIS management permissions EXCEPT full CTI, Audit User, Stores CRUD, & Payroll; only check-own for email breach
             $allQuickActions = Permission::where('name', 'like', 'quick-action.%')->pluck('name')->all();
             $storePermissions = ['store-menu', 'store-list', 'store-create', 'store-edit', 'store-delete'];
+            $departmentPermissions = ['department-list', 'department-create', 'department-edit', 'department-delete'];
             $payrollPermissions = Permission::where('name', 'like', 'payroll-%')->pluck('name')->all();
-            $managerExcluded = array_merge($employeeSpecific, $restrictedCtiPermissions, $allQuickActions, $storePermissions, $payrollPermissions);
+            $managerExcluded = array_merge($employeeSpecific, $restrictedCtiPermissions, $allQuickActions, $storePermissions, $departmentPermissions, $payrollPermissions);
             $managerPermissions = $this->permissionsAllExcept($managerExcluded)
                 ->pluck('name')
                 ->push(
@@ -146,6 +147,7 @@ class RolePermissionSeeder extends Seeder
                 'team-',
                 'employee-',
                 'store-',
+                'department-',
                 'project-',
                 'task-',
                 'attendance-',

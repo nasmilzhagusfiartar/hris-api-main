@@ -41,11 +41,23 @@ class JobInformationResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $deptModel = $this->relationLoaded('departmentModel')
+            ? $this->departmentModel
+            : ($this->department_id ? $this->departmentModel()->first() : null);
+
         return [
             'id' => $this->id,
             'job_title' => $this->job_title,
             'team' => new TeamResource($this->whenLoaded('team')),
-            'department' => $this->department,
+            'department_id' => $this->department_id,
+            'department_name' => $deptModel?->name ?? $this->department,
+            'department_detail' => $deptModel ? [
+                'id' => $deptModel->id,
+                'code' => $deptModel->code,
+                'name' => $deptModel->name,
+                'is_active' => (bool) $deptModel->is_active,
+            ] : null,
+            'department' => $deptModel?->name ?? $this->department,
             'store_id' => $this->store_id,
             'store' => $this->whenLoaded('store', function () {
                 return $this->store ? [

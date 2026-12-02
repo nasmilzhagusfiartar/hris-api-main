@@ -2,6 +2,7 @@
 
 namespace App\DTOs;
 
+use App\Models\Department;
 use App\Models\JobInformation;
 
 class JobInformationDto
@@ -11,6 +12,7 @@ class JobInformationDto
         public readonly string $job_title,
         public readonly ?string $team_id,
         public readonly ?string $department,
+        public readonly ?int $department_id,
         public readonly ?int $store_id,
         public readonly int $years_experience,
         public readonly string $status,
@@ -30,6 +32,7 @@ class JobInformationDto
             'job_title' => $this->job_title,
             'team_id' => $this->team_id,
             'department' => $this->department,
+            'department_id' => $this->department_id,
             'store_id' => $this->store_id,
             'years_experience' => $this->years_experience,
             'status' => $this->status,
@@ -43,13 +46,42 @@ class JobInformationDto
         ];
     }
 
+    private static function resolveDepartmentPair(mixed $departmentId, mixed $departmentLegacy): array
+    {
+        $resolvedId = ($departmentId !== null && $departmentId !== '') ? (int) $departmentId : null;
+        $resolvedLegacy = ($departmentLegacy !== null && $departmentLegacy !== '') ? (string) $departmentLegacy : null;
+
+        if ($resolvedId !== null) {
+            $dept = Department::withTrashed()->find($resolvedId);
+            if ($dept && $resolvedLegacy === null) {
+                $resolvedLegacy = strtolower($dept->code);
+            }
+        } elseif ($resolvedLegacy !== null) {
+            $dept = Department::withTrashed()
+                ->whereRaw('LOWER(code) = ?', [strtolower($resolvedLegacy)])
+                ->orWhereRaw('LOWER(name) = ?', [strtolower($resolvedLegacy)])
+                ->first();
+            if ($dept) {
+                $resolvedId = $dept->id;
+            }
+        }
+
+        return [$resolvedId, $resolvedLegacy];
+    }
+
     public static function fromArray(array $data): self
     {
+        [$departmentId, $departmentLegacy] = self::resolveDepartmentPair(
+            $data['department_id'] ?? null,
+            $data['department'] ?? null
+        );
+
         return new self(
             employee_id: (string) $data['employee_id'],
             job_title: $data['job_title'],
             team_id: isset($data['team_id']) && $data['team_id'] !== '' ? (string) $data['team_id'] : null,
-            department: isset($data['department']) && $data['department'] !== '' ? (string) $data['department'] : null,
+            department: $departmentLegacy,
+            department_id: $departmentId,
             store_id: isset($data['store_id']) && $data['store_id'] !== '' ? (int) $data['store_id'] : null,
             years_experience: (int) $data['years_experience'],
             status: $data['status'],
@@ -74,15 +106,27 @@ class JobInformationDto
             $endDate = null;
         }
 
+        $hasDeptId = array_key_exists('department_id', $data);
+        $hasDeptLegacy = array_key_exists('department', $data);
+
+        if ($hasDeptId || $hasDeptLegacy) {
+            [$departmentId, $departmentLegacy] = self::resolveDepartmentPair(
+                $hasDeptId ? $data['department_id'] : null,
+                $hasDeptLegacy ? $data['department'] : null
+            );
+        } else {
+            $departmentId = $existingJob->department_id;
+            $departmentLegacy = $existingJob->department;
+        }
+
         return new self(
             employee_id: (string) ($data['employee_id'] ?? $existingJob->employee_id),
             job_title: $data['job_title'] ?? $existingJob->job_title,
             team_id: array_key_exists('team_id', $data)
                 ? ($data['team_id'] !== '' && $data['team_id'] !== null ? (string) $data['team_id'] : null)
                 : ($existingJob->team_id ? (string) $existingJob->team_id : null),
-            department: array_key_exists('department', $data)
-                ? ($data['department'] !== '' ? $data['department'] : null)
-                : $existingJob->department,
+            department: $departmentLegacy,
+            department_id: $departmentId,
             store_id: array_key_exists('store_id', $data)
                 ? ($data['store_id'] !== '' && $data['store_id'] !== null ? (int) $data['store_id'] : null)
                 : $existingJob->store_id,

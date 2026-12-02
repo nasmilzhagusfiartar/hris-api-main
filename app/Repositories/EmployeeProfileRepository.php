@@ -120,10 +120,17 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
         }
 
         if ($department) {
-            $query->where(function ($q) use ($department) {
-                $q->whereHas('jobInformation', fn ($jq) => $jq->where('department', $department))
-                    ->orWhereHas('jobInformation.team', fn ($tq) => $tq->where('department', $department));
-            });
+            if (ctype_digit((string) $department)) {
+                $deptId = (int) $department;
+                $query->whereHas('jobInformation', fn ($jq) => $jq->where('department_id', $deptId));
+            } else {
+                $deptLower = strtolower(trim((string) $department));
+                $query->where(function ($q) use ($deptLower) {
+                    $q->whereHas('jobInformation', fn ($jq) => $jq->whereRaw('LOWER(department) = ?', [$deptLower]))
+                        ->orWhereHas('jobInformation.departmentModel', fn ($dq) => $dq->whereRaw('LOWER(code) = ?', [$deptLower])->orWhereRaw('LOWER(name) = ?', [$deptLower]))
+                        ->orWhereHas('jobInformation.team', fn ($tq) => $tq->whereRaw('LOWER(department) = ?', [$deptLower]));
+                });
+            }
         }
 
         if ($storeId) {

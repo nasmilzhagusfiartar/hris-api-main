@@ -44,6 +44,13 @@ class PermissionSeeder extends Seeder
             'delete',
         ],
 
+        'department' => [
+            'list',
+            'create',
+            'edit',
+            'delete',
+        ],
+
         'project' => [
             'menu',
             'statistic',
