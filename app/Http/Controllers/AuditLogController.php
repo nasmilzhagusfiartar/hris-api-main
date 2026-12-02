@@ -31,7 +31,7 @@ class AuditLogController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'search' => 'nullable|string|max:150',
-            'activity_type' => 'nullable|string|in:all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed',
+            'activity_type' => 'nullable|string|in:all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
             'row_per_page' => 'nullable|integer|min:5|max:100',

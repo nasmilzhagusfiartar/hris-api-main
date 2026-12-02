@@ -89,6 +89,11 @@ class PermissionSeeder extends Seeder
             'statistics',
         ],
 
+        'payroll-report' => [
+            'view',
+            'export',
+        ],
+
         'cti' => [
             'menu',
             'breach-check',

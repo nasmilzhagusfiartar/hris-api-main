@@ -100,7 +100,8 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Leave Requests (Approval) | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | My Leave Requests | Own | Own | – | – | – | Own | Own (non-vendor) |
 | Payroll Management | Penuh | Penuh | – | Penuh | – | – | – |
-| Reports | Penuh | Penuh | Penuh | Penuh | Scope (non-payroll) | – | – |
+| Reports: Rekap Gaji (Read-Only & Export) | Penuh | Penuh | Read + Export | Read + Export | – | – | – |
+| Reports (Non-Payroll) | Penuh | Penuh | Penuh | Penuh | Scope | – | – |
 | CTI: Brand Protection | Penuh | Penuh | – | – | – | Penuh | – |
 | CTI: Email Breach | Check-Any | Check-Any | Check-Own | Check-Own | Check-Own | Check-Any | Check-Own |
 | CTI: Audit User Logs | Read | Read | – | – | – | Read | – |

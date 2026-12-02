@@ -162,6 +162,8 @@ Route::prefix('v1')
             Route::get('reports/attendance', [ReportController::class, 'attendance']);
             Route::get('reports/attendance/export-excel', [ReportController::class, 'exportAttendanceExcel']);
             Route::get('reports/payroll', [ReportController::class, 'payroll']);
+            Route::get('reports/payroll/export', [ReportController::class, 'exportPayroll'])
+                ->middleware('throttle:10,1');
             Route::get('reports/employees', [ReportController::class, 'employees']);
             Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
 

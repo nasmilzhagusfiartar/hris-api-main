@@ -381,14 +381,209 @@ class ReportRepository implements ReportRepositoryInterface
     public function getPayrollReport(array $filters = [], ?User $user = null): array
     {
         [$startDate, $endDate] = $this->resolveDateRange($filters);
-        $employees = $this->buildScopedEmployeesQuery($filters, $user)->get();
+
+        // Exclude vendor employees explicitly from payroll recap
+        $employeesQuery = $this->buildScopedEmployeesQuery($filters, $user)
+            ->whereDoesntHave('jobInformation', function (Builder $jq) {
+                $jq->whereRaw("LOWER(employment_type) = 'vendor'");
+            });
+        $employees = $employeesQuery->get();
         $employeeIds = $employees->pluck('id')->all();
 
-        $details = empty($employeeIds)
+        // Available payroll periods formatted as 16–15 (e.g., "16 Okt – 15 Nov 2026")
+        $monthNamesId = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+        $formatPeriodLabel = static function (\App\Models\Payroll $p) use ($monthNamesId): string {
+            if ($p->period_start && $p->period_end) {
+                $ps = Carbon::parse($p->period_start);
+                $pe = Carbon::parse($p->period_end);
+                $startStr = $ps->day.' '.$monthNamesId[$ps->month].($ps->year !== $pe->year ? ' '.$ps->year : '');
+                $endStr = $pe->day.' '.$monthNamesId[$pe->month].' '.$pe->year;
+
+                return "{$startStr} – {$endStr}";
+            }
+            $sm = Carbon::parse($p->salary_month);
+            $ps = $sm->copy()->subMonthNoOverflow()->day(16);
+            $pe = $sm->copy()->day(15);
+            $startStr = $ps->day.' '.$monthNamesId[$ps->month].($ps->year !== $pe->year ? ' '.$ps->year : '');
+            $endStr = $pe->day.' '.$monthNamesId[$pe->month].' '.$pe->year;
+
+            return "{$startStr} – {$endStr}";
+        };
+
+        $allPayrolls = \App\Models\Payroll::query()
+            ->orderByDesc('salary_month')
+            ->get();
+
+        $availablePeriods = $allPayrolls->map(fn ($p) => [
+            'id' => $p->id,
+            'salary_month' => Carbon::parse($p->salary_month)->format('Y-m'),
+            'label' => $formatPeriodLabel($p),
+            'period_start' => $p->period_start ? Carbon::parse($p->period_start)->toDateString() : null,
+            'period_end' => $p->period_end ? Carbon::parse($p->period_end)->toDateString() : null,
+            'status' => $p->status,
+        ])->values()->all();
+
+        // Determine target payroll(s)
+        $selectedPayroll = null;
+        if (! empty($filters['payroll_id'])) {
+            $selectedPayroll = $allPayrolls->firstWhere('id', (int) $filters['payroll_id']);
+        } elseif (! empty($filters['salary_month'])) {
+            $targetYm = trim((string) $filters['salary_month']);
+            $selectedPayroll = $allPayrolls->first(
+                fn ($p) => Carbon::parse($p->salary_month)->format('Y-m') === $targetYm
+            );
+        } elseif ($allPayrolls->isNotEmpty() && empty($filters['all_periods'])) {
+            $selectedPayroll = $allPayrolls->first();
+        }
+
+        // Details query for the selected period (or date range if none)
+        $detailsQuery = PayrollDetail::query()
+            ->with([
+                'payroll',
+                'employee.user',
+                'employee.jobInformation.store',
+                'employee.jobInformation.team',
+                'employee.teams',
+            ])
+            ->whereDoesntHave('employee.jobInformation', function (Builder $jq) {
+                $jq->whereRaw("LOWER(employment_type) = 'vendor'");
+            });
+
+        if (empty($employeeIds)) {
+            $detailsQuery->whereRaw('1 = 0');
+        } else {
+            $detailsQuery->whereIn('employee_id', $employeeIds);
+        }
+
+        if ($selectedPayroll) {
+            $detailsQuery->where('payroll_id', $selectedPayroll->id);
+        } else {
+            $detailsQuery->whereHas('payroll', function (Builder $q) use ($startDate, $endDate) {
+                $q->whereBetween('salary_month', [
+                    $startDate->copy()->startOfMonth()->toDateString(),
+                    $endDate->copy()->endOfMonth()->toDateString(),
+                ]);
+            });
+        }
+
+        if (! empty($filters['status'])) {
+            $statusFilter = strtolower(trim((string) $filters['status']));
+            $detailsQuery->whereHas('payroll', function (Builder $q) use ($statusFilter) {
+                $q->whereRaw('LOWER(status) = ?', [$statusFilter]);
+            });
+        }
+
+        $details = $detailsQuery->get();
+
+        // Build per-employee recap rows (NO bank account numbers)
+        $employeeRows = [];
+        $locationMap = [];
+        $deptMap = [];
+
+        $totalBase = 0.0;
+        $totalDeductions = 0.0;
+        $totalNet = 0.0;
+
+        foreach ($details as $detail) {
+            $emp = $detail->employee;
+            $ji = $emp?->jobInformation;
+            $team = $ji?->team ?: $emp?->teams?->first();
+
+            $locationName = $ji?->store?->name ?: 'Head Office';
+            $deptRaw = $ji?->department ?: $team?->department;
+            $deptName = is_object($deptRaw) && isset($deptRaw->value)
+                ? ucfirst((string) $deptRaw->value)
+                : ($deptRaw ? ucfirst((string) $deptRaw) : 'Unassigned');
+
+            $baseSalary = round((float) ($detail->original_salary ?? 0), 2);
+            $netSalary = round((float) ($detail->final_salary ?? 0), 2);
+            $deductions = $detail->deduction_amount !== null
+                ? round((float) $detail->deduction_amount, 2)
+                : round(max(0, $baseSalary - $netSalary), 2);
+            $status = $detail->payroll?->status ?? 'pending';
+
+            $totalBase += $baseSalary;
+            $totalDeductions += $deductions;
+            $totalNet += $netSalary;
+
+            $employeeRows[] = [
+                'id' => $detail->id,
+                'employee_id' => $emp?->id,
+                'code' => $emp?->code ?? '-',
+                'name' => $emp?->user?->name ?? 'N/A',
+                'location' => $locationName,
+                'department' => $deptName,
+                'job_title' => $ji?->job_title ?? '-',
+                'base_salary' => $baseSalary,
+                'working_days' => (int) ($detail->working_days ?: 0),
+                'attended_days' => (int) ($detail->attended_days ?? 0),
+                'absent_days' => (int) ($detail->absent_days ?? 0),
+                'deductions' => $deductions,
+                'net_salary' => $netSalary,
+                'status' => $status,
+            ];
+
+            if (! isset($locationMap[$locationName])) {
+                $locationMap[$locationName] = [
+                    'location' => $locationName,
+                    'employees_count' => 0,
+                    'total_base_salary' => 0.0,
+                    'total_deductions' => 0.0,
+                    'total_net_salary' => 0.0,
+                ];
+            }
+            $locationMap[$locationName]['employees_count']++;
+            $locationMap[$locationName]['total_base_salary'] += $baseSalary;
+            $locationMap[$locationName]['total_deductions'] += $deductions;
+            $locationMap[$locationName]['total_net_salary'] += $netSalary;
+
+            if (! isset($deptMap[$deptName])) {
+                $deptMap[$deptName] = [
+                    'department' => $deptName,
+                    'employees_count' => 0,
+                    'total_base_salary' => 0.0,
+                    'total_deductions' => 0.0,
+                    'total_net_salary' => 0.0,
+                    'amount' => 0.0,
+                ];
+            }
+            $deptMap[$deptName]['employees_count']++;
+            $deptMap[$deptName]['total_base_salary'] += $baseSalary;
+            $deptMap[$deptName]['total_deductions'] += $deductions;
+            $deptMap[$deptName]['total_net_salary'] += $netSalary;
+            $deptMap[$deptName]['amount'] += $netSalary;
+        }
+
+        usort($employeeRows, fn ($a, $b) => strcmp($a['name'], $b['name']));
+
+        $byLocation = array_values(array_map(function ($row) {
+            $row['total_base_salary'] = round($row['total_base_salary'], 2);
+            $row['total_deductions'] = round($row['total_deductions'], 2);
+            $row['total_net_salary'] = round($row['total_net_salary'], 2);
+
+            return $row;
+        }, $locationMap));
+
+        $byDepartment = array_values(array_map(function ($row) {
+            $row['total_base_salary'] = round($row['total_base_salary'], 2);
+            $row['total_deductions'] = round($row['total_deductions'], 2);
+            $row['total_net_salary'] = round($row['total_net_salary'], 2);
+            $row['amount'] = round($row['amount'], 2);
+
+            return $row;
+        }, $deptMap));
+
+        // Monthly trend across range
+        $trendDetails = empty($employeeIds)
             ? collect()
             : PayrollDetail::query()
-                ->with(['payroll', 'employee.jobInformation.team', 'employee.teams'])
+                ->with('payroll')
                 ->whereIn('employee_id', $employeeIds)
+                ->whereDoesntHave('employee.jobInformation', fn (Builder $jq) => $jq->whereRaw("LOWER(employment_type) = 'vendor'"))
                 ->whereHas('payroll', function (Builder $q) use ($startDate, $endDate) {
                     $q->whereBetween('salary_month', [
                         $startDate->copy()->startOfMonth()->toDateString(),
@@ -399,64 +594,54 @@ class ReportRepository implements ReportRepositoryInterface
 
         $categories = [];
         $amounts = [];
-
         $cursor = $startDate->copy()->startOfMonth();
         $endMonth = $endDate->copy()->endOfMonth();
-
         while ($cursor->lte($endMonth)) {
             $monthKey = $cursor->format('Y-m');
             $categories[] = $cursor->format('M Y');
-
-            $monthSum = $details->filter(function ($d) use ($monthKey) {
+            $monthSum = $trendDetails->filter(function ($d) use ($monthKey) {
                 return $d->payroll && Carbon::parse($d->payroll->salary_month)->format('Y-m') === $monthKey;
             })->sum('final_salary');
-
             $amounts[] = round((float) $monthSum, 2);
             $cursor->addMonth();
         }
 
-        $deptAmounts = [];
-        foreach ($details as $detail) {
-            $emp = $detail->employee;
-            $team = $emp?->jobInformation?->team ?: $emp?->teams?->first();
-            $deptRaw = $team?->department;
-            $deptName = is_object($deptRaw) && isset($deptRaw->value)
-                ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? ucfirst((string) $deptRaw) : 'Unassigned');
-
-            $deptAmounts[$deptName] = ($deptAmounts[$deptName] ?? 0) + (float) $detail->final_salary;
-        }
-
-        // Fallback to monthly_salary from jobInformation if no payroll records exist in range (excluding vendor employees)
-        if (empty($deptAmounts)) {
-            foreach ($employees as $emp) {
-                if (strtolower((string) ($emp->jobInformation?->employment_type ?? '')) === 'vendor') {
-                    continue;
-                }
-                $team = $emp->jobInformation?->team ?: $emp->teams->first();
-                $deptRaw = $emp->jobInformation?->department ?: $team?->department;
-                $deptName = is_object($deptRaw) && isset($deptRaw->value)
-                    ? ucfirst((string) $deptRaw->value)
-                    : ($deptRaw ? ucfirst((string) $deptRaw) : 'Unassigned');
-
-                $deptAmounts[$deptName] = ($deptAmounts[$deptName] ?? 0) + (float) ($emp->jobInformation?->monthly_salary ?? 0);
-            }
-        }
-
-        $byDepartment = [];
-        foreach ($deptAmounts as $dept => $amt) {
-            $byDepartment[] = [
-                'department' => $dept,
-                'amount' => round($amt, 2),
+        $totalCount = count($employeeRows);
+        $activePeriod = $selectedPayroll
+            ? [
+                'id' => $selectedPayroll->id,
+                'salary_month' => Carbon::parse($selectedPayroll->salary_month)->format('Y-m'),
+                'label' => $formatPeriodLabel($selectedPayroll),
+                'period_start' => $selectedPayroll->period_start ? Carbon::parse($selectedPayroll->period_start)->toDateString() : null,
+                'period_end' => $selectedPayroll->period_end ? Carbon::parse($selectedPayroll->period_end)->toDateString() : null,
+                'status' => $selectedPayroll->status,
+            ]
+            : [
+                'id' => null,
+                'salary_month' => now('Asia/Jakarta')->format('Y-m'),
+                'label' => $startDate->format('d M Y').' – '.$endDate->format('d M Y'),
+                'period_start' => $startDate->toDateString(),
+                'period_end' => $endDate->toDateString(),
+                'status' => null,
             ];
-        }
 
         return [
+            'available_periods' => $availablePeriods,
+            'active_period' => $activePeriod,
+            'summary' => [
+                'total_employees_paid' => $totalCount,
+                'total_base_salary' => round($totalBase, 2),
+                'total_deductions' => round($totalDeductions, 2),
+                'total_net_salary' => round($totalNet, 2),
+                'average_net_salary' => $totalCount > 0 ? round($totalNet / $totalCount, 2) : 0.0,
+            ],
+            'employees' => $employeeRows,
+            'by_location' => $byLocation,
+            'by_department' => $byDepartment,
             'trend' => [
                 'categories' => $categories,
                 'amount' => $amounts,
             ],
-            'by_department' => $byDepartment,
         ];
     }
 

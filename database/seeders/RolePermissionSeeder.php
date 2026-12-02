@@ -159,6 +159,8 @@ class RolePermissionSeeder extends Seeder
                 ->push(
                     'cti-menu',
                     'cti.email-breach.check-own',
+                    'payroll-report-view',
+                    'payroll-report-export',
                     // HR Quick Actions (6 shortcuts)
                     'quick-action.hr.employee-create',
                     'quick-action.hr.employee-list',
@@ -199,6 +201,8 @@ class RolePermissionSeeder extends Seeder
                     'payroll-delete',
                     'payroll-process',
                     'payroll-statistics',
+                    'payroll-report-view',
+                    'payroll-report-export',
                     'report-menu',
                     'report-view',
                     'report-export',
