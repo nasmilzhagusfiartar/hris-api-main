@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('brand-scans:fail-stale')->everyFiveMinutes();
+Schedule::command('brand-scans:run-scheduled')->dailyAt('02:00');

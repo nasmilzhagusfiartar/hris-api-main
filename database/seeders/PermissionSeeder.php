@@ -143,6 +143,7 @@ class PermissionSeeder extends Seeder
         // Granular CTI & Audit Log permissions
         $granularPermissions = [
             'cti.brand-protection.view',
+            'cti.domain.manage',
             'cti.email-breach.check-any',
             'cti.email-breach.check-own',
             'audit-log.view',

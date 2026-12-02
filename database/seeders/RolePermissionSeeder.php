@@ -73,15 +73,17 @@ class RolePermissionSeeder extends Seeder
                 'quick-action.security.breach-check-all',
                 'quick-action.security.audit-user',
                 'quick-action.security.failed-logins',
+                'cti.domain.manage',
             ];
             $adminPermissions = $this->permissionsAllExcept($adminExcludedQuickActions);
-            $superAdmin->syncPermissions($adminPermissions);
+            $superAdmin->syncPermissions(Permission::all());
             $admin->syncPermissions($adminPermissions);
 
             // 2. Security: Full CTI + Audit User + Personal Profile/Leave self-service (NO Attendance, NO HRIS management)
             $security->syncPermissions(
                 Permission::whereIn('name', [
                     'cti.brand-protection.view',
+                    'cti.domain.manage',
                     'cti.email-breach.check-any',
                     'audit-log.view',
                     'cti-menu',

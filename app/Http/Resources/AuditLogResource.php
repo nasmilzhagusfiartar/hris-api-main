@@ -236,6 +236,36 @@ class AuditLogResource extends JsonResource
                     'description' => 'Exported audit log report ('.strtoupper((string) ($meta['format'] ?? 'file')).', '.($meta['total_rows'] ?? 0).' rows)',
                     'module' => 'Audit User',
                 ],
+                'monitored_domain_created' => [
+                    'type' => 'monitored_domain_created',
+                    'label' => 'Monitored Domain Added',
+                    'description' => 'Added monitored domain '.($meta['domain'] ?? ''),
+                    'module' => 'Brand Protection',
+                ],
+                'monitored_domain_updated' => [
+                    'type' => 'monitored_domain_updated',
+                    'label' => 'Monitored Domain Updated',
+                    'description' => 'Updated monitored domain '.($meta['domain'] ?? ''),
+                    'module' => 'Brand Protection',
+                ],
+                'monitored_domain_activated' => [
+                    'type' => 'monitored_domain_activated',
+                    'label' => 'Monitored Domain Activated',
+                    'description' => 'Activated monitored domain '.($meta['domain'] ?? ''),
+                    'module' => 'Brand Protection',
+                ],
+                'monitored_domain_deactivated' => [
+                    'type' => 'monitored_domain_deactivated',
+                    'label' => 'Monitored Domain Deactivated',
+                    'description' => 'Deactivated monitored domain '.($meta['domain'] ?? ''),
+                    'module' => 'Brand Protection',
+                ],
+                'monitored_domain_deleted' => [
+                    'type' => 'monitored_domain_deleted',
+                    'label' => 'Monitored Domain Deleted',
+                    'description' => 'Removed monitored domain '.($meta['domain'] ?? ''),
+                    'module' => 'Brand Protection',
+                ],
                 'department_created' => [
                     'type' => 'department_created',
                     'label' => 'Department Created',

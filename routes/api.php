@@ -10,6 +10,7 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeProfileController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\MfaController;
+use App\Http\Controllers\MonitoredDomainController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OptionController;
 use App\Http\Controllers\PayrollController;
@@ -152,6 +153,12 @@ Route::prefix('v1')
             Route::post('cti/breach-checks', [BreachCheckController::class, 'check']);
             Route::post('cti/breach-checks/check-all', [BreachCheckController::class, 'checkAll']);
             Route::get('cti/breach-checks/all/paginated', [BreachCheckController::class, 'getAllPaginated']);
+
+            Route::get('cti/monitored-domains', [MonitoredDomainController::class, 'index']);
+            Route::post('cti/monitored-domains', [MonitoredDomainController::class, 'store']);
+            Route::put('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'update']);
+            Route::patch('cti/monitored-domains/{id}/toggle-active', [MonitoredDomainController::class, 'toggleActive']);
+            Route::delete('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'destroy']);
 
             Route::post('cti/brand-scans', [BrandScanController::class, 'store']);
             Route::get('cti/brand-scans/latest', [BrandScanController::class, 'latest']);

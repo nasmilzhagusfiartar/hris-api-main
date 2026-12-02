@@ -25,7 +25,7 @@ class AuditLogController extends Controller implements HasMiddleware
 {
     public const MAX_EXPORT_ROWS = 5000;
 
-    private const ALLOWED_ACTIVITIES = 'all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported';
+    private const ALLOWED_ACTIVITIES = 'all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported,monitored_domain_created,monitored_domain_updated,monitored_domain_activated,monitored_domain_deactivated,monitored_domain_deleted';
 
     private const SENSITIVE_EVENT_TYPES = [
         'sensitive_data_viewed',
@@ -563,6 +563,11 @@ class AuditLogController extends Controller implements HasMiddleware
             case 'department_deactivated':
             case 'department_deleted':
             case 'audit_log_exported':
+            case 'monitored_domain_created':
+            case 'monitored_domain_updated':
+            case 'monitored_domain_activated':
+            case 'monitored_domain_deactivated':
+            case 'monitored_domain_deleted':
                 $mfaEventExpr = $this->jsonVal('$.mfa_event');
                 $query->whereRaw("{$mfaEventExpr} = ?", [$activityType]);
                 break;
