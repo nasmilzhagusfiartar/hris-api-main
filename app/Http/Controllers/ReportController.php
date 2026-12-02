@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\AttendanceReportExport;
+use App\Exports\GenericReportExport;
 use App\Exports\PayrollRecapExport;
 use App\Helpers\ResponseHelper;
 use App\Interfaces\ReportRepositoryInterface;
@@ -30,7 +31,11 @@ class ReportController extends Controller implements HasMiddleware
         return [
             new Middleware(
                 PermissionMiddleware::using(['report-view']),
-                only: ['overview', 'attendance', 'employees', 'activityLog', 'exportAttendanceExcel']
+                only: ['overview', 'attendance', 'employees', 'activityLog']
+            ),
+            new Middleware(
+                PermissionMiddleware::using(['report-export']),
+                only: ['exportOverview', 'exportAttendance', 'exportAttendanceExcel', 'exportEmployees']
             ),
             new Middleware(
                 PermissionMiddleware::using(['payroll-report-view']),
@@ -41,6 +46,250 @@ class ReportController extends Controller implements HasMiddleware
                 only: ['exportPayroll']
             ),
         ];
+    }
+
+    /**
+     * Build standard export metadata and log report_exported to Audit Log.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function buildExportMetaAndLog(Request $request, string $reportType, string $format, array $filters, string $filename): array
+    {
+        $actor = $request->user();
+        $actor?->loadMissing('roles');
+        $company = $this->settingRepository->getCompanySettings();
+        $nowWib = Carbon::now('Asia/Jakarta');
+
+        $actorRoles = $actor ? $actor->roles->pluck('name')->values()->all() : [];
+        $actorRoleLabel = ! empty($actorRoles)
+            ? implode(', ', array_map(fn (string $r) => strtoupper($r) === 'HR' ? 'HR' : ucwords(str_replace('-', ' ', $r)), $actorRoles))
+            : 'User';
+
+        $periodLabel = match ($filters['period'] ?? 'last_6_months') {
+            'last_3_months' => 'Last 3 Months',
+            'this_year' => 'This Year',
+            default => 'Last 6 Months',
+        };
+        if (! empty($filters['start_date']) || ! empty($filters['end_date'])) {
+            $periodLabel = ($filters['start_date'] ?? '...').' s/d '.($filters['end_date'] ?? '...');
+        }
+
+        $filterParts = [];
+        foreach (['store_id' => 'Store #', 'department_id' => 'Dept #', 'department' => 'Dept: ', 'employment_type' => 'Type: ', 'vendor_name' => 'Vendor: '] as $k => $prefix) {
+            if (! empty($filters[$k])) {
+                $filterParts[] = $prefix.$filters[$k];
+            }
+        }
+
+        $meta = [
+            'company_name' => $company['company_name'] ?? 'PT Hero Intiputra',
+            'actor_name' => $actor?->name ?? 'User',
+            'actor_role' => $actorRoleLabel,
+            'generated_at_wib' => $nowWib->format('d M Y, H:i').' WIB',
+            'period_label' => $periodLabel,
+            'filter_summary' => implode(', ', $filterParts),
+        ];
+
+        $this->auditLogger->log('report_exported', $actor, $request, [
+            'report_type' => $reportType,
+            'format' => $format,
+            'filters' => array_filter($filters, fn ($v) => $v !== null && $v !== ''),
+            'filename' => $filename,
+            'exported_at' => $nowWib->toIso8601String(),
+        ], 200);
+
+        return $meta;
+    }
+
+    public function exportOverview(Request $request)
+    {
+        $validated = $request->validate([
+            'format' => 'nullable|string|in:pdf,xlsx',
+            'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
+        ]);
+
+        try {
+            $format = $validated['format'] ?? 'pdf';
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $filename = 'report-overview-'.$nowWib->format('Ymd-Hi').'.'.$format;
+            $meta = $this->buildExportMetaAndLog($request, 'overview', $format, $validated, $filename);
+
+            $overview = $this->reportRepository->getOverview(Auth::user());
+            $rows = [
+                ['Total Employees', (string) ($overview['total_employees'] ?? 0)],
+                ['Attendance Rate (%)', (string) ($overview['attendance_rate'] ?? 0).'%'],
+                ['Total Payroll (Rp)', 'Rp '.number_format((float) ($overview['total_payroll'] ?? 0), 0, ',', '.')],
+                ['Active Projects', (string) ($overview['active_projects'] ?? 0)],
+            ];
+
+            if ($format === 'xlsx') {
+                return Excel::download(
+                    new GenericReportExport('Overview Report', ['Metric', 'Value'], $rows, $meta),
+                    $filename
+                );
+            }
+
+            $pdf = Pdf::loadView('pdf.report-generic', [
+                'title' => 'HRIS Overview Report',
+                'meta' => $meta,
+                'sections' => [
+                    [
+                        'title' => 'Executive Summary Metrics',
+                        'headings' => ['Metric', 'Value'],
+                        'rows' => $rows,
+                    ],
+                ],
+            ])->setOption('isRemoteEnabled', false)->setPaper('a4', 'landscape');
+
+            return response($pdf->output(), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    public function exportAttendance(Request $request)
+    {
+        $validated = $request->validate([
+            'format' => 'nullable|string|in:pdf,xlsx',
+            'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+            'team_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer|min:1',
+            'department' => 'nullable|string|max:100',
+            'store_id' => 'nullable|integer',
+            'employment_type' => 'nullable|string|max:50',
+            'vendor_name' => 'nullable|string|max:255',
+            'employee_id' => 'nullable|integer',
+        ]);
+
+        try {
+            $format = $validated['format'] ?? 'pdf';
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $filename = 'report-attendance-'.$nowWib->format('Ymd-Hi').'.'.$format;
+            $meta = $this->buildExportMetaAndLog($request, 'attendance', $format, $validated, $filename);
+
+            $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
+
+            if ($format === 'xlsx') {
+                return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? []), $filename);
+            }
+
+            $deptRows = collect($report['by_department'] ?? [])
+                ->map(fn ($d) => [$d['department'] ?? '-', ($d['rate'] ?? 0).'%'])
+                ->values()
+                ->all();
+
+            $empRows = collect($report['employees_summary'] ?? [])
+                ->map(fn ($e) => [
+                    $e['employee_code'] ?? '-',
+                    $e['name'] ?? '-',
+                    $e['department'] ?? '-',
+                    (string) ($e['present'] ?? 0),
+                    (string) ($e['late'] ?? 0),
+                    (string) ($e['permission'] ?? 0),
+                    (string) ($e['sick'] ?? 0),
+                    (string) ($e['absent'] ?? 0),
+                    ($e['attendance_rate'] ?? 0).'%',
+                ])
+                ->values()
+                ->all();
+
+            $pdf = Pdf::loadView('pdf.report-generic', [
+                'title' => 'Attendance Summary Report',
+                'meta' => $meta,
+                'sections' => [
+                    [
+                        'title' => 'Attendance Rate by Department',
+                        'headings' => ['Department', 'Attendance Rate (%)'],
+                        'rows' => $deptRows,
+                    ],
+                    [
+                        'title' => 'Employee Attendance Breakdown',
+                        'headings' => ['Code', 'Employee', 'Department', 'Present', 'Late', 'Leave', 'Sick', 'Absent', 'Rate'],
+                        'rows' => $empRows,
+                    ],
+                ],
+            ])->setOption('isRemoteEnabled', false)->setPaper('a4', 'landscape');
+
+            return response($pdf->output(), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    public function exportEmployees(Request $request)
+    {
+        $validated = $request->validate([
+            'format' => 'nullable|string|in:pdf,xlsx',
+            'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
+            'team_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer|min:1',
+            'department' => 'nullable|string|max:100',
+            'store_id' => 'nullable|integer',
+            'employment_type' => 'nullable|string|max:50',
+            'vendor_name' => 'nullable|string|max:255',
+        ]);
+
+        try {
+            $format = $validated['format'] ?? 'pdf';
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $filename = 'report-employees-'.$nowWib->format('Ymd-Hi').'.'.$format;
+            $meta = $this->buildExportMetaAndLog($request, 'employees', $format, $validated, $filename);
+
+            $report = $this->reportRepository->getEmployeeReport($validated, Auth::user());
+
+            $deptRows = collect($report['by_department'] ?? [])
+                ->map(fn ($d) => [$d['department'] ?? '-', (string) ($d['total'] ?? 0)])
+                ->values()
+                ->all();
+
+            $typeRows = collect($report['by_employment_type'] ?? [])
+                ->map(fn ($t) => [$t['type'] ?? '-', (string) ($t['total'] ?? 0)])
+                ->values()
+                ->all();
+
+            if ($format === 'xlsx') {
+                return Excel::download(
+                    new GenericReportExport('Employees Report', ['Department', 'Total Employees'], $deptRows, $meta),
+                    $filename
+                );
+            }
+
+            $pdf = Pdf::loadView('pdf.report-generic', [
+                'title' => 'Employees Distribution Report',
+                'meta' => $meta,
+                'sections' => [
+                    [
+                        'title' => 'Employees by Department',
+                        'headings' => ['Department', 'Total Employees'],
+                        'rows' => $deptRows,
+                    ],
+                    [
+                        'title' => 'Employees by Employment Type',
+                        'headings' => ['Employment Type', 'Total Employees'],
+                        'rows' => $typeRows,
+                    ],
+                ],
+            ])->setOption('isRemoteEnabled', false)->setPaper('a4', 'landscape');
+
+            return response($pdf->output(), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
     }
 
     public function overview()
@@ -94,7 +343,8 @@ class ReportController extends Controller implements HasMiddleware
         ]);
 
         $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
-        $filename = 'attendance-report-' . now()->format('Y-m-d') . '.xlsx';
+        $filename = 'attendance-report-'.Carbon::now('Asia/Jakarta')->format('Ymd-Hi').'.xlsx';
+        $this->buildExportMetaAndLog($request, 'attendance', 'xlsx', $validated, $filename);
 
         return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? []), $filename);
     }

@@ -230,6 +230,12 @@ class AuditLogResource extends JsonResource
                     'description' => 'Exported payroll report ('.strtoupper((string) ($meta['format'] ?? 'file')).')',
                     'module' => 'Reports',
                 ],
+                'report_exported' => [
+                    'type' => 'report_exported',
+                    'label' => 'Report Exported',
+                    'description' => 'Exported '.($meta['report_type'] ?? 'HRIS').' report ('.strtoupper((string) ($meta['format'] ?? 'file')).')',
+                    'module' => 'Reports',
+                ],
                 'audit_log_exported' => [
                     'type' => 'audit_log_exported',
                     'label' => 'Audit Log Exported',

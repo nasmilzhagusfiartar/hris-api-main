@@ -176,12 +176,19 @@ Route::prefix('v1')
 
             // Reports routes
             Route::get('reports/overview', [ReportController::class, 'overview']);
+            Route::get('reports/overview/export', [ReportController::class, 'exportOverview'])
+                ->middleware('throttle:10,1');
             Route::get('reports/attendance', [ReportController::class, 'attendance']);
-            Route::get('reports/attendance/export-excel', [ReportController::class, 'exportAttendanceExcel']);
+            Route::get('reports/attendance/export', [ReportController::class, 'exportAttendance'])
+                ->middleware('throttle:10,1');
+            Route::get('reports/attendance/export-excel', [ReportController::class, 'exportAttendanceExcel'])
+                ->middleware('throttle:10,1');
             Route::get('reports/payroll', [ReportController::class, 'payroll']);
             Route::get('reports/payroll/export', [ReportController::class, 'exportPayroll'])
                 ->middleware('throttle:10,1');
             Route::get('reports/employees', [ReportController::class, 'employees']);
+            Route::get('reports/employees/export', [ReportController::class, 'exportEmployees'])
+                ->middleware('throttle:10,1');
             Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
 
             // Settings routes
