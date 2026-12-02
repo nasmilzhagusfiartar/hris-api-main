@@ -16,7 +16,7 @@
 | Gagal lalu Diperbaiki (Diperbaiki) | 9 |
 | Menunggu Keputusan Bisnis | 0 |
 
-- **Status Pengujian Otomatis Backend (`php artisan test`)**: 91 passed (950 assertions), 0 failed.
+- **Status Pengujian Otomatis Backend (`php artisan test`)**: 102 passed (1051 assertions), 0 failed.
 - **Status Build Produksi Frontend (`npm run build`)**: Berhasil tanpa error.
 - **Error HTTP 500 pada Matriks Live 7 Role × 21 Endpoint**: **0** (setelah perbaikan `AttendanceRepository` & `LeaveRequestRepository`).
 
@@ -90,6 +90,7 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 |---|---|---|---|---|---|---|---|
 | Dashboard Statistics | Penuh | Penuh | Penuh | Finance | Scope | Security | Own |
 | Locations (Stores / HO) | Penuh | Penuh | Penuh | Read | Scope (My Store) | – | – |
+| Departments (Master Data) | Penuh | Penuh | Penuh | – | – | – | – |
 | Teams | Penuh | Penuh | Penuh | – | Scope | – | Own (My Team) |
 | Employees | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | Export PDF Employee | Penuh | Penuh | Penuh | – | Scope | – | Own |
@@ -104,7 +105,7 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Reports (Non-Payroll) | Penuh | Penuh | Penuh | Penuh | Scope | – | – |
 | CTI: Brand Protection | Penuh | Penuh | – | – | – | Penuh | – |
 | CTI: Email Breach | Check-Any | Check-Any | Check-Own | Check-Own | Check-Own | Check-Any | Check-Own |
-| CTI: Audit User Logs | Read | Read | – | – | – | Read | – |
+| CTI: Audit User Logs | Read + Export | Read + Export | – | – | – | Read + Export | – |
 | RBAC (Roles & Permissions) | Penuh | – | – | – | – | – | – |
 | Reset MFA User Lain | Penuh | Non-Admin | – | – | – | – | – |
 | Settings (Company) | Penuh | Penuh | – | – | – | – | – |
