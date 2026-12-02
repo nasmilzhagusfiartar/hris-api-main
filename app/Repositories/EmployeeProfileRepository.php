@@ -1013,43 +1013,53 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
         ];
     }
 
-    public function getMyTeam(): Team
+    public function getMyTeam(): ?Team
     {
-        $userId = auth()->user()->id;
+        $userId = auth()->user()?->id;
+        if (! $userId) {
+            return null;
+        }
 
         $employee = EmployeeProfile::with([
             'jobInformation.team.leader',
+            'jobInformation.team.store',
         ])
             ->where('user_id', $userId)
-            ->firstOrFail();
+            ->first();
 
-        if (! $employee->jobInformation || ! $employee->jobInformation->team) {
-            throw new \Exception('You are not assigned to any team');
+        if (! $employee || ! $employee->jobInformation || ! $employee->jobInformation->team) {
+            return null;
         }
 
         $team = $employee->jobInformation->team;
-        $team->loadCount('members');
+        $team->loadCount(['members' => function ($query) {
+            $query->whereNull('left_at');
+        }]);
 
         return $team;
     }
 
     public function getMyTeamMembers(): Collection
     {
-        $userId = auth()->user()->id;
+        $userId = auth()->user()?->id;
+        if (! $userId) {
+            return new Collection;
+        }
 
         $employee = EmployeeProfile::with('jobInformation.team')
             ->where('user_id', $userId)
-            ->firstOrFail();
+            ->first();
 
-        if (! $employee->jobInformation || ! $employee->jobInformation->team) {
-            throw new \Exception('You are not assigned to any team');
+        if (! $employee || ! $employee->jobInformation || ! $employee->jobInformation->team) {
+            return new Collection;
         }
 
         return $employee->jobInformation->team
             ->members()
+            ->whereNull('left_at')
             ->with([
                 'employee.user',
-                'employee.jobInformation',
+                'employee.jobInformation.store',
             ])
             ->orderBy('joined_at', 'desc')
             ->get();
@@ -1057,11 +1067,18 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
 
     public function getMyTeamProjects(): Collection
     {
-        $userId = auth()->user()->id;
+        $userId = auth()->user()?->id;
+        if (! $userId) {
+            return new Collection;
+        }
 
-        $employee = EmployeeProfile::where('user_id', $userId)->firstOrFail();
+        $employee = EmployeeProfile::where('user_id', $userId)->first();
+        if (! $employee) {
+            return new Collection;
+        }
 
         return \App\Models\Project::query()
+            ->whereIn('status', ['planned', 'ongoing'])
             ->where(function ($q) use ($employee) {
                 $q->where('project_leader_id', $employee->id)
                     ->orWhereHas('activeMembers', function ($mq) use ($employee) {
@@ -1069,7 +1086,7 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
                     });
             })
             ->with(['store', 'projectLeader.user', 'projectLeader.jobInformation', 'activeMembers.employee.user', 'tasks'])
-            ->orderBy('created_at', 'desc')
+            ->orderBy('start_date')
             ->get();
     }
 }
