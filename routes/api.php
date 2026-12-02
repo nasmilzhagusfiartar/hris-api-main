@@ -111,6 +111,9 @@ Route::prefix('v1')
             Route::post('leave-requests/reject/{id}', [LeaveRequestController::class, 'reject']);
 
             // Payroll routes
+            Route::get('my-payslips', [PayrollController::class, 'getMyPayslips']);
+            Route::get('my-payslips/{id}', [PayrollController::class, 'getMyPayslip']);
+            Route::get('my-payslips/{id}/download', [PayrollController::class, 'downloadMyPayslip'])->middleware('throttle:10,1');
             Route::get('payrolls/statistics', [PayrollController::class, 'getStatistics']);
             Route::get('payrolls/all/paginated', [PayrollController::class, 'getAllPaginated']);
             Route::post('payrolls/generate', [PayrollController::class, 'generate']);

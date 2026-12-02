@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Payslip — {{ $periodLabel }}</title>
+    <style>
+        @page { size: A4 portrait; margin: 18mm 14mm 20mm 14mm; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #1f2937; margin: 0; }
+        .watermark {
+            position: fixed;
+            top: 42%;
+            left: 15%;
+            width: 70%;
+            text-align: center;
+            font-size: 56px;
+            font-weight: bold;
+            color: rgba(220, 38, 38, 0.07);
+            transform: rotate(-30deg);
+            z-index: -1;
+            letter-spacing: 8px;
+        }
+        .header { border-bottom: 2px solid #0c1c3c; padding-bottom: 10px; margin-bottom: 16px; }
+        .title { font-size: 18px; font-weight: bold; color: #0c1c3c; margin: 0 0 4px 0; }
+        .subtitle { font-size: 10px; color: #4b5563; margin: 0; }
+        .info-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+        .info-table td { padding: 4px 6px; font-size: 10px; vertical-align: top; }
+        .info-label { color: #6b7280; width: 22%; }
+        .info-value { font-weight: bold; color: #111827; width: 28%; }
+        .section-title { font-size: 11px; font-weight: bold; color: #0c1c3c; margin: 14px 0 6px 0; text-transform: uppercase; letter-spacing: 0.5px; }
+        table.summary { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+        table.summary th { background: #0c1c3c; color: #ffffff; text-align: left; padding: 7px 8px; font-size: 10px; }
+        table.summary td { border-bottom: 1px solid #e5e7eb; padding: 7px 8px; font-size: 10px; }
+        .text-right { text-align: right; }
+        .net-row td { background: #eff6ff; font-weight: bold; font-size: 12px; color: #0c1c3c; border-top: 2px solid #0c1c3c; }
+        .footer {
+            position: fixed;
+            bottom: -12mm;
+            left: 0;
+            right: 0;
+            border-top: 1px solid #d1d5db;
+            padding-top: 4px;
+            font-size: 8px;
+            color: #6b7280;
+        }
+    </style>
+</head>
+<body>
+    <div class="watermark">CONFIDENTIAL</div>
+
+    <div class="header">
+        <h1 class="title">SALARY PAYSLIP</h1>
+        <p class="subtitle">HIP HRIS &bull; Period: {{ $periodLabel }} ({{ $periodRange }})</p>
+    </div>
+
+    <table class="info-table">
+        <tr>
+            <td class="info-label">Employee Name</td>
+            <td class="info-value">{{ $employeeName }}</td>
+            <td class="info-label">Employee Code</td>
+            <td class="info-value">{{ $employeeCode }}</td>
+        </tr>
+        <tr>
+            <td class="info-label">Email</td>
+            <td class="info-value">{{ $employeeEmail }}</td>
+            <td class="info-label">Job Title</td>
+            <td class="info-value">{{ $jobTitle }}</td>
+        </tr>
+        <tr>
+            <td class="info-label">Status</td>
+            <td class="info-value">{{ strtoupper($status) }}</td>
+            <td class="info-label">Payment Date</td>
+            <td class="info-value">{{ $paymentDate }}</td>
+        </tr>
+    </table>
+
+    <div class="section-title">Attendance Summary</div>
+    <table class="summary">
+        <thead>
+            <tr>
+                <th>Working Days</th>
+                <th>Attended</th>
+                <th>Late</th>
+                <th>Sick</th>
+                <th>Permission</th>
+                <th>Leave</th>
+                <th>Absent</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>{{ $workingDays }}</td>
+                <td>{{ $attendedDays }}</td>
+                <td>{{ $lateDays }}</td>
+                <td>{{ $sickDays }}</td>
+                <td>{{ $permissionDays }}</td>
+                <td>{{ $leaveDays }}</td>
+                <td>{{ $absentDays }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="section-title">Salary Breakdown</div>
+    <table class="summary">
+        <thead>
+            <tr>
+                <th>Description</th>
+                <th class="text-right">Amount (IDR)</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Base / Gross Salary</td>
+                <td class="text-right">Rp {{ number_format($grossSalary, 0, ',', '.') }}</td>
+            </tr>
+            <tr>
+                <td>Attendance / Other Deductions</td>
+                <td class="text-right">- Rp {{ number_format($totalDeductions, 0, ',', '.') }}</td>
+            </tr>
+            <tr class="net-row">
+                <td>Net Take-Home Pay</td>
+                <td class="text-right">Rp {{ number_format($netSalary, 0, ',', '.') }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    @if(!empty($notes))
+        <p style="font-size: 9px; color: #4b5563;"><strong>Notes:</strong> {{ $notes }}</p>
+    @endif
+
+    <div class="footer">
+        Generated by {{ $generatedBy }} ({{ $generatedRole }}) on {{ $generatedAt }} &bull; CONFIDENTIAL
+    </div>
+</body>
+</html>

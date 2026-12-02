@@ -161,13 +161,14 @@ class RetailStoresAndVendorSalesTest extends TestCase
         $regularUser = $this->createUserWithProfile('employee', 'full_time', $store->id, null, 'sales');
         $vendorUser = $this->createUserWithProfile('employee', 'vendor', $store->id, 'Hasbro Indonesia', 'sales');
 
-        // Both employees have attendance in current month
+        // Both employees have attendance on a previous day (not today, so today's check-in can be tested)
+        $pastDay = now()->day > 1 ? now()->subDay() : now()->addDay();
         foreach ([$regularUser, $vendorUser] as $u) {
             Attendance::create([
                 'employee_id' => $u->employeeProfile->id,
-                'date' => now()->startOfMonth()->addDay()->toDateString(),
-                'check_in' => now()->startOfMonth()->addDay()->setTime(9, 0),
-                'check_out' => now()->startOfMonth()->addDay()->setTime(17, 0),
+                'date' => $pastDay->toDateString(),
+                'check_in' => $pastDay->copy()->setTime(9, 0),
+                'check_out' => $pastDay->copy()->setTime(17, 0),
                 'status' => 'present',
             ]);
         }

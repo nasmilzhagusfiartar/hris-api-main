@@ -186,15 +186,20 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
         return Attendance::with(['employee.user'])
             ->where('employee_id', $employeeId)
-            ->where('date', now()->format('Y-m-d'))
+            ->whereDate('date', now()->toDateString())
             ->first();
     }
 
     public function checkIn(array $data): Attendance
     {
         return DB::transaction(function () use ($data) {
-            $existingAttendance = Attendance::where('employee_id', Auth::user()->employeeProfile->id)
-                ->where('date', now()->format('Y-m-d'))
+            $employeeId = Auth::user()?->employeeProfile?->id;
+            if (! $employeeId) {
+                throw new \Exception('No employee profile associated with this account');
+            }
+
+            $existingAttendance = Attendance::where('employee_id', $employeeId)
+                ->whereDate('date', now()->toDateString())
                 ->first();
 
             if ($existingAttendance) {
@@ -202,7 +207,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
             }
 
             $attendanceData = array_merge($data, [
-                'date' => Carbon::now(),
+                'date' => Carbon::now()->toDateString(),
                 'check_in' => Carbon::now(),
                 'status' => 'present',
             ]);
@@ -218,8 +223,13 @@ class AttendanceRepository implements AttendanceRepositoryInterface
     public function checkOut(array $data): Attendance
     {
         return DB::transaction(function () use ($data) {
-            $attendance = Attendance::where('employee_id', Auth::user()->employeeProfile->id)
-                ->where('date', now()->format('Y-m-d'))
+            $employeeId = Auth::user()?->employeeProfile?->id;
+            if (! $employeeId) {
+                throw new \Exception('No employee profile associated with this account');
+            }
+
+            $attendance = Attendance::where('employee_id', $employeeId)
+                ->whereDate('date', now()->toDateString())
                 ->whereNull('check_out')
                 ->first();
 

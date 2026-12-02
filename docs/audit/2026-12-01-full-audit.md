@@ -16,7 +16,7 @@
 | Gagal lalu Diperbaiki (Diperbaiki) | 9 |
 | Menunggu Keputusan Bisnis | 0 |
 
-- **Status Pengujian Otomatis Backend (`php artisan test`)**: 107 passed (1107 assertions), 0 failed.
+- **Status Pengujian Otomatis Backend (`php artisan test`)**: 114 passed (1313 assertions), 0 failed.
 - **Status Build Produksi Frontend (`npm run build`)**: Berhasil tanpa error.
 - **Error HTTP 500 pada Matriks Live 7 Role × 21 Endpoint**: **0** (setelah perbaikan `AttendanceRepository` & `LeaveRequestRepository`).
 
@@ -91,16 +91,17 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Dashboard Statistics | Penuh | Penuh | Penuh | Finance | Scope | Security | Own |
 | Locations (Stores / HO) | Penuh | Penuh | Penuh | Read | Scope (My Store) | – | – |
 | Departments (Master Data) | Penuh | Penuh | Penuh | – | – | – | – |
-| Teams | Penuh | Penuh | Penuh | – | Scope | – | Own (My Team) |
+| Teams | Penuh | Penuh | Penuh | Own (My Team) | Scope + Own (My Team) | Own (My Team) | Own (My Team) |
 | Employees | Penuh | Penuh | Penuh | Read | Scope | – | – |
-| Export PDF Employee | Penuh | Penuh | Penuh | – | Scope | – | Own |
+| Export PDF Employee | Penuh | Penuh | Penuh | Own (My Profile) | Scope + Own | Own (My Profile) | Own (My Profile) |
 | Projects & Events | Penuh | Penuh | Read (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
 | Project Tasks | Penuh | Penuh | Read | Read | Scope (terkunci jika selesai) | – | Own Status Only |
 | Attendance (Admin Recap) | Penuh | Penuh | Penuh | Read | Scope | – | – |
-| Clock In/Out & My Attendance | Own | Own | – | Own | – | – | Own |
+| Clock In/Out & My Attendance | Own* | Own | Own | Own | Own | – | Own (internal & vendor) |
 | Leave Requests (Approval) | Penuh | Penuh | Penuh | Read | Scope | – | – |
-| My Leave Requests | Own | Own | – | – | – | Own | Own (non-vendor) |
+| My Leave Requests | Own* | Own | Own | Own | Own | Own | Own (non-vendor) |
 | Payroll Management | Penuh | Penuh | – | Penuh | – | – | – |
+| My Payslips | Own* | Own | Own | Own | Own | Own | Own (non-vendor) |
 | Reports: Rekap Gaji (Read-Only & Export) | Penuh | Penuh | Read + Export | Read + Export | – | – | – |
 | Reports (Non-Payroll) | Penuh | Penuh | Penuh | Penuh | Scope | – | – |
 | CTI: Brand Protection | Penuh | Penuh | – | – | – | Penuh | – |
@@ -112,3 +113,5 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Settings (Company) | Penuh | Penuh | – | – | – | – | – |
 | Settings (Personal & Password) | Own | Own | Own | Own | Own | Own | Own |
 | Notifications & My Profile | Own | Own | Own | Own | Own | Own | Own |
+
+> *Catatan `super-admin`*: jika akun `super-admin` tidak terhubung ke `EmployeeProfile`, menu self-service disembunyikan di sidebar dan endpoint self-service mengembalikan empty state / validasi `422` dengan aman (tanpa error `500`).
