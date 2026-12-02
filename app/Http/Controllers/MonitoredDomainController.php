@@ -29,9 +29,62 @@ class MonitoredDomainController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['cti.brand-protection.view|cti.domain.manage']), only: ['index', 'show']),
-            new Middleware(PermissionMiddleware::using(['cti.domain.manage']), only: ['store', 'update', 'toggleActive', 'destroy']),
+            new Middleware(PermissionMiddleware::using(['cti.brand-protection.view|cti.domain.manage']), only: ['options']),
+            new Middleware(PermissionMiddleware::using(['cti.domain.manage']), only: ['index', 'show', 'store', 'update', 'toggleActive', 'destroy']),
         ];
+    }
+
+    /**
+     * Lightweight active domain options for Brand Protection views (dropdown, SSL/DNS monitor).
+     */
+    public function options(): JsonResponse
+    {
+        try {
+            $domains = MonitoredDomain::active()
+                ->orderByDesc('is_primary')
+                ->orderBy('domain')
+                ->get(['id', 'domain', 'label', 'is_primary']);
+
+            return ResponseHelper::jsonResponse(
+                true,
+                'Monitored domain options retrieved successfully',
+                $domains->map(fn (MonitoredDomain $d) => [
+                    'id' => $d->id,
+                    'domain' => $d->domain,
+                    'label' => $d->label,
+                    'is_primary' => (bool) $d->is_primary,
+                ])->values(),
+                200
+            );
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    public function show(string $id): JsonResponse
+    {
+        try {
+            $domain = MonitoredDomain::with('creator')->findOrFail($id);
+            $domain->latest_scan = BrandScan::query()
+                ->whereRaw('LOWER(domain) = ?', [strtolower($domain->domain)])
+                ->orderByDesc('id')
+                ->first();
+            $domain->has_running_scan = BrandScan::query()
+                ->whereRaw('LOWER(domain) = ?', [strtolower($domain->domain)])
+                ->whereIn('status', ['pending', 'running'])
+                ->exists();
+
+            return ResponseHelper::jsonResponse(
+                true,
+                'Monitored domain retrieved successfully',
+                new MonitoredDomainResource($domain),
+                200
+            );
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Monitored domain not found', null, 404);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
     }
 
     public function index(Request $request): JsonResponse

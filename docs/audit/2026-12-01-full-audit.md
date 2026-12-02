@@ -104,7 +104,7 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Reports: Rekap Gaji (Read-Only & Export) | Penuh | Penuh | Read + Export | Read + Export | – | – | – |
 | Reports (Non-Payroll) | Penuh | Penuh | Penuh | Penuh | Scope | – | – |
 | CTI: Brand Protection | Penuh | Penuh | – | – | – | Penuh | – |
-| CTI: Monitored Domains | Penuh | Read | – | – | – | Penuh | – |
+| CTI: Monitored Domains | Penuh | – (hanya endpoint `/options`) | – | – | – | Penuh | – |
 | CTI: Email Breach | Check-Any | Check-Any | Check-Own | Check-Own | Check-Own | Check-Any | Check-Own |
 | CTI: Audit User Logs | Read + Export | Read + Export | – | – | – | Read + Export | – |
 | RBAC (Roles & Permissions) | Penuh | – | – | – | – | – | – |

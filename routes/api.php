@@ -154,7 +154,9 @@ Route::prefix('v1')
             Route::post('cti/breach-checks/check-all', [BreachCheckController::class, 'checkAll']);
             Route::get('cti/breach-checks/all/paginated', [BreachCheckController::class, 'getAllPaginated']);
 
+            Route::get('cti/monitored-domains/options', [MonitoredDomainController::class, 'options']);
             Route::get('cti/monitored-domains', [MonitoredDomainController::class, 'index']);
+            Route::get('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'show']);
             Route::post('cti/monitored-domains', [MonitoredDomainController::class, 'store']);
             Route::put('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'update']);
             Route::patch('cti/monitored-domains/{id}/toggle-active', [MonitoredDomainController::class, 'toggleActive']);

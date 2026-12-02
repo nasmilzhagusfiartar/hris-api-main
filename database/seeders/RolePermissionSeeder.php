@@ -37,6 +37,7 @@ class RolePermissionSeeder extends Seeder
             // Full CTI permissions reserved for Admin & Security only
             $restrictedCtiPermissions = [
                 'cti.brand-protection.view',
+                'cti.domain.manage',
                 'cti.email-breach.check-any',
                 'audit-log.view',
                 'mfa.reset-user',

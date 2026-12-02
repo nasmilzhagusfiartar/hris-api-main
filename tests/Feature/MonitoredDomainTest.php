@@ -62,33 +62,62 @@ class MonitoredDomainTest extends TestCase
 
     public function test_role_permissions_for_monitored_domains_crud(): void
     {
+        $superAdmin = $this->makeUser('super-admin');
         $security = $this->makeUser('security');
         $admin = $this->makeUser('admin');
         $hr = $this->makeUser('hr');
+        $finance = $this->makeUser('finance');
+        $manager = $this->makeUser('manager');
         $employee = $this->makeUser('employee');
 
-        // HR & Employee blocked from viewing and managing
-        foreach ([$hr, $employee] as $blocked) {
+        $existing = MonitoredDomain::where('domain', 'herointiputra.com')->firstOrFail();
+
+        // Admin, HR, Finance, Manager, Employee ALL get 403 on list, detail, and CRUD
+        foreach ([$admin, $hr, $finance, $manager, $employee] as $blocked) {
             Sanctum::actingAs($blocked);
-            $this->getJson('/api/v1/cti/monitored-domains')->assertStatus(403);
+            $roleName = $blocked->getRoleNames()->join(',');
+            $this->assertSame(
+                403,
+                $this->getJson('/api/v1/cti/monitored-domains')->status(),
+                "Role {$roleName} should get 403 on GET list (perms: ".$blocked->getAllPermissions()->pluck('name')->filter(fn ($p) => str_contains($p, 'cti'))->join(',').')'
+            );
+            $this->getJson("/api/v1/cti/monitored-domains/{$existing->id}")->assertStatus(403);
             $this->postJson('/api/v1/cti/monitored-domains', [
                 'domain' => 'newbrand.id',
                 'label' => 'New Brand',
             ])->assertStatus(403);
+            $this->putJson("/api/v1/cti/monitored-domains/{$existing->id}", [
+                'domain' => 'herointiputra.com',
+                'label' => 'Hacked',
+            ])->assertStatus(403);
+            $this->patchJson("/api/v1/cti/monitored-domains/{$existing->id}/toggle-active")->assertStatus(403);
+            $this->deleteJson("/api/v1/cti/monitored-domains/{$existing->id}")->assertStatus(403);
         }
 
-        // Admin has cti.brand-protection.view (can view) but NOT cti.domain.manage (403 on write)
-        Sanctum::actingAs($admin);
-        $this->getJson('/api/v1/cti/monitored-domains')
-            ->assertStatus(200)
-            ->assertJsonCount(3, 'data');
-        $this->postJson('/api/v1/cti/monitored-domains', [
-            'domain' => 'newbrand.id',
-            'label' => 'New Brand',
-        ])->assertStatus(403);
+        // Options endpoint: 200 for admin, security, super-admin; 403 for hr, finance, manager, employee
+        foreach ([$admin, $security, $superAdmin] as $canViewOptions) {
+            Sanctum::actingAs($canViewOptions);
+            $this->getJson('/api/v1/cti/monitored-domains/options')
+                ->assertStatus(200)
+                ->assertJsonCount(3, 'data')
+                ->assertJsonStructure(['data' => [['id', 'domain']]]);
+        }
+
+        foreach ([$hr, $finance, $manager, $employee] as $cannotViewOptions) {
+            Sanctum::actingAs($cannotViewOptions);
+            $this->getJson('/api/v1/cti/monitored-domains/options')->assertStatus(403);
+        }
+
+        // Super Admin can access list & detail
+        Sanctum::actingAs($superAdmin);
+        $this->getJson('/api/v1/cti/monitored-domains')->assertStatus(200)->assertJsonCount(3, 'data');
+        $this->getJson("/api/v1/cti/monitored-domains/{$existing->id}")->assertStatus(200);
 
         // Security can full CRUD
         Sanctum::actingAs($security);
+        $this->getJson('/api/v1/cti/monitored-domains')->assertStatus(200)->assertJsonCount(3, 'data');
+        $this->getJson("/api/v1/cti/monitored-domains/{$existing->id}")->assertStatus(200);
+
         $createRes = $this->postJson('/api/v1/cti/monitored-domains', [
             'domain' => 'NewBrand.ID',
             'label' => 'New Brand Store',
