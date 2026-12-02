@@ -160,6 +160,10 @@ Route::prefix('v1')
             Route::get('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'getUrlscan']);
 
             Route::get('cti/audit-logs', [AuditLogController::class, 'index']);
+            Route::get('cti/audit-logs/export', [AuditLogController::class, 'export'])
+                ->middleware('throttle:10,1');
+            Route::get('audit-logs/export', [AuditLogController::class, 'export'])
+                ->middleware('throttle:10,1');
 
             // Reports routes
             Route::get('reports/overview', [ReportController::class, 'overview']);

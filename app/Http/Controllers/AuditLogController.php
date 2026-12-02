@@ -2,28 +2,54 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\AuditLogExport;
 use App\Helpers\ResponseHelper;
 use App\Helpers\UserAgentParser;
 use App\Http\Resources\AuditLogResource;
 use App\Http\Resources\PaginateResource;
 use App\Models\User;
+use App\Services\MfaAuditLogger;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
 class AuditLogController extends Controller implements HasMiddleware
 {
+    public const MAX_EXPORT_ROWS = 5000;
+
+    private const ALLOWED_ACTIVITIES = 'all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported';
+
+    private const SENSITIVE_EVENT_TYPES = [
+        'sensitive_data_viewed',
+        'employee_exported',
+        'payroll_report_exported',
+        'audit_log_exported',
+        'account_deactivated',
+        'account_reactivated',
+        'mfa_disabled',
+        'mfa_reset',
+        'mfa_locked',
+    ];
+
+    public function __construct(
+        private MfaAuditLogger $auditLogger
+    ) {}
+
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['audit-log.view']), only: ['index']),
+            new Middleware(PermissionMiddleware::using(['audit-log.view']), only: ['index', 'export']),
         ];
     }
+
     /**
      * Get paginated audit user & session activity logs (read-only).
      */
@@ -31,7 +57,11 @@ class AuditLogController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'search' => 'nullable|string|max:150',
-            'activity_type' => 'nullable|string|in:all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported',
+            'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
+            'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
+            'user_id' => 'nullable|integer|min:1',
+            'user' => 'nullable|string|max:150',
+            'module' => 'nullable|string|max:100',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
             'row_per_page' => 'nullable|integer|min:5|max:100',
@@ -40,122 +70,14 @@ class AuditLogController extends Controller implements HasMiddleware
 
         try {
             $perPage = (int) ($validated['row_per_page'] ?? 15);
-            $search = isset($validated['search']) ? trim($validated['search']) : '';
-            $activityType = $validated['activity_type'] ?? 'all';
-            $startDate = $validated['start_date'] ?? null;
-            $endDate = $validated['end_date'] ?? null;
+            $query = $this->buildFilteredQuery($validated);
 
-            $query = $this->buildBaseQuery();
-
-            // Apply date range filter (Asia/Jakarta WIB -> UTC in telescope_entries)
-            if ($startDate) {
-                $startUtc = Carbon::parse($startDate, 'Asia/Jakarta')->startOfDay()->setTimezone('UTC');
-                $query->where('created_at', '>=', $startUtc->format('Y-m-d H:i:s'));
-            }
-            if ($endDate) {
-                $endUtc = Carbon::parse($endDate, 'Asia/Jakarta')->endOfDay()->setTimezone('UTC');
-                $query->where('created_at', '<=', $endUtc->format('Y-m-d H:i:s'));
-            }
-
-            // Apply search filter (User name, User email, Payload email, IP address, URI)
-            if ($search !== '') {
-                $like = '%'.$search.'%';
-
-                // Also find matching user IDs by name/email in users table
-                $matchingUserIds = User::query()
-                    ->where('name', 'like', $like)
-                    ->orWhere('email', 'like', $like)
-                    ->pluck('id')
-                    ->all();
-
-                $query->where(function (Builder $q) use ($like, $matchingUserIds) {
-                    $q->whereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(content, '$.user.name'))) LIKE LOWER(?)", [$like])
-                        ->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(content, '$.user.email'))) LIKE LOWER(?)", [$like])
-                        ->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(content, '$.payload.email'))) LIKE LOWER(?)", [$like])
-                        ->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(content, '$.ip_address'))) LIKE LOWER(?)", [$like])
-                        ->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(content, '$.uri'))) LIKE LOWER(?)", [$like]);
-
-                    if (! empty($matchingUserIds)) {
-                        $placeholders = implode(',', array_fill(0, count($matchingUserIds), '?'));
-                        $q->orWhereRaw(
-                            "CAST(JSON_UNQUOTE(JSON_EXTRACT(content, '$.user.id')) AS UNSIGNED) IN ({$placeholders})",
-                            $matchingUserIds
-                        );
-                    }
-                });
-            }
-
-            // Apply activity type filter
-            if ($activityType && $activityType !== 'all') {
-                $this->applyActivityFilter($query, $activityType);
-            }
-
-            // Order newest first
             $paginator = $query
                 ->orderByDesc('sequence')
                 ->paginate($perPage);
 
-            // Enrich current page items with User details (name, email, roles, profile_photo)
             $items = collect($paginator->items());
-            $userIds = [];
-            $emails = [];
-
-            foreach ($items as $item) {
-                $decoded = json_decode((string) $item->content, true) ?: [];
-                $item->content = $decoded;
-
-                if (! empty($decoded['user']['id'])) {
-                    $userIds[] = (int) $decoded['user']['id'];
-                }
-                if (! empty($decoded['user']['email'])) {
-                    $emails[] = strtolower((string) $decoded['user']['email']);
-                }
-                if (! empty($decoded['payload']['email']) && is_string($decoded['payload']['email'])) {
-                    $emails[] = strtolower($decoded['payload']['email']);
-                }
-            }
-
-            $usersById = [];
-            $usersByEmail = [];
-
-            if (! empty($userIds) || ! empty($emails)) {
-                $users = User::with('roles')
-                    ->where(function ($q) use ($userIds, $emails) {
-                        if (! empty($userIds)) {
-                            $q->whereIn('id', array_unique($userIds));
-                        }
-                        if (! empty($emails)) {
-                            $q->orWhereIn('email', array_unique($emails));
-                        }
-                    })
-                    ->get();
-
-                foreach ($users as $u) {
-                    $formatted = [
-                        'id' => $u->id,
-                        'name' => $u->name,
-                        'email' => $u->email,
-                        'profile_photo' => $u->profile_photo,
-                        'roles' => $u->roles->pluck('name')->values()->all(),
-                    ];
-                    $usersById[$u->id] = $formatted;
-                    $usersByEmail[strtolower($u->email)] = $formatted;
-                }
-            }
-
-            foreach ($items as $item) {
-                $decoded = $item->content;
-                $uid = isset($decoded['user']['id']) ? (int) $decoded['user']['id'] : null;
-                $uEmail = strtolower((string) ($decoded['user']['email'] ?? $decoded['payload']['email'] ?? ''));
-
-                if ($uid && isset($usersById[$uid])) {
-                    $item->enriched_user = $usersById[$uid];
-                } elseif ($uEmail !== '' && isset($usersByEmail[$uEmail])) {
-                    $item->enriched_user = $usersByEmail[$uEmail];
-                } else {
-                    $item->enriched_user = null;
-                }
-            }
+            $this->enrichItems($items);
 
             $paginatedData = PaginateResource::make($paginator, AuditLogResource::class)->toArray($request);
 
@@ -192,15 +114,371 @@ class AuditLogController extends Controller implements HasMiddleware
     }
 
     /**
+     * Export filtered audit logs to PDF or Excel (XLSX).
+     */
+    public function export(Request $request)
+    {
+        $validated = $request->validate([
+            'format' => 'nullable|string|in:pdf,xlsx',
+            'search' => 'nullable|string|max:150',
+            'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
+            'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
+            'user_id' => 'nullable|integer|min:1',
+            'user' => 'nullable|string|max:150',
+            'module' => 'nullable|string|max:100',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
+        ]);
+
+        try {
+            $format = $validated['format'] ?? 'pdf';
+            $moduleFilter = isset($validated['module']) ? trim((string) $validated['module']) : '';
+
+            $query = $this->buildFilteredQuery($validated);
+            $totalCount = (clone $query)->count();
+
+            if ($totalCount > self::MAX_EXPORT_ROWS) {
+                return ResponseHelper::jsonResponse(
+                    false,
+                    'Jumlah data melebihi batas maksimal export ('.number_format(self::MAX_EXPORT_ROWS).' baris). Ditemukan '.number_format($totalCount).' baris. Silakan persempit rentang tanggal atau filter terlebih dahulu.',
+                    [
+                        'total_rows' => $totalCount,
+                        'max_rows' => self::MAX_EXPORT_ROWS,
+                    ],
+                    422
+                );
+            }
+
+            $items = $query
+                ->orderByDesc('sequence')
+                ->limit(self::MAX_EXPORT_ROWS)
+                ->get();
+
+            $this->enrichItems($items);
+
+            $rows = $items
+                ->map(fn ($item) => (new AuditLogResource($item))->toArray($request))
+                ->values();
+
+            if ($moduleFilter !== '') {
+                $needle = strtolower($moduleFilter);
+                $rows = $rows->filter(function (array $row) use ($needle) {
+                    return str_contains(strtolower((string) ($row['activity']['module'] ?? '')), $needle);
+                })->values();
+            }
+
+            $rowsArray = $rows->all();
+            $summary = $this->buildExportSummary($rowsArray);
+
+            /** @var User|null $actor */
+            $actor = Auth::user()?->load('roles');
+            $actorRole = $actor?->roles?->pluck('name')->first() ?? 'User';
+            $actorRoleLabel = strtolower((string) $actorRole) === 'hr'
+                ? 'HR'
+                : ucwords(str_replace('-', ' ', (string) $actorRole));
+
+            $generatedAtWib = Carbon::now('Asia/Jakarta')->format('d M Y, H:i').' WIB';
+
+            $startDate = $validated['start_date'] ?? null;
+            $endDate = $validated['end_date'] ?? null;
+            $periodLabel = match (true) {
+                $startDate && $endDate => "{$startDate} s/d {$endDate}",
+                (bool) $startDate => "Mulai {$startDate}",
+                (bool) $endDate => "Sampai {$endDate}",
+                default => 'Semua Tanggal',
+            };
+
+            $filterParts = [];
+            $activityType = $validated['activity_type'] ?? ($validated['action'] ?? null);
+            if ($activityType && $activityType !== 'all') {
+                $filterParts[] = 'Action: '.$activityType;
+            }
+            if (! empty($validated['search'])) {
+                $filterParts[] = 'Search: '.trim((string) $validated['search']);
+            }
+            if (! empty($validated['user_id'])) {
+                $filterParts[] = 'User ID: '.$validated['user_id'];
+            } elseif (! empty($validated['user'])) {
+                $filterParts[] = 'User: '.trim((string) $validated['user']);
+            }
+            if ($moduleFilter !== '') {
+                $filterParts[] = 'Module: '.$moduleFilter;
+            }
+
+            $meta = [
+                'company_name' => 'PT Hero Intiputra',
+                'period_label' => $periodLabel,
+                'filters_label' => empty($filterParts) ? 'Tidak ada filter tambahan' : implode(' | ', $filterParts),
+                'actor_name' => $actor?->name ?? 'System',
+                'actor_role' => $actorRoleLabel,
+                'generated_at_wib' => $generatedAtWib,
+            ];
+
+            // Record export event in Audit Log
+            $this->auditLogger->log('audit_log_exported', $actor, $request, [
+                'format' => $format,
+                'total_rows' => count($rowsArray),
+                'filters' => array_filter([
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
+                    'activity_type' => $activityType,
+                    'search' => $validated['search'] ?? null,
+                    'user_id' => $validated['user_id'] ?? null,
+                    'user' => $validated['user'] ?? null,
+                    'module' => $moduleFilter !== '' ? $moduleFilter : null,
+                ], fn ($v) => $v !== null && $v !== ''),
+            ]);
+
+            $timestamp = Carbon::now('Asia/Jakarta')->format('Ymd-Hi');
+
+            if ($format === 'xlsx') {
+                return Excel::download(
+                    new AuditLogExport($rowsArray, $summary, $meta),
+                    "audit-log-report-{$timestamp}.xlsx"
+                );
+            }
+
+            $pdf = Pdf::loadView('pdf.audit-log-report', [
+                'rows' => $rowsArray,
+                'summary' => $summary,
+                'meta' => $meta,
+            ])
+                ->setOption('isRemoteEnabled', false)
+                ->setPaper('a4', 'landscape');
+
+            return $pdf->download("audit-log-report-{$timestamp}.pdf");
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * Build filtered query shared by index() and export().
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function buildFilteredQuery(array $validated): Builder
+    {
+        $search = isset($validated['search']) ? trim((string) $validated['search']) : '';
+        $activityType = $validated['activity_type'] ?? ($validated['action'] ?? 'all');
+        $startDate = $validated['start_date'] ?? null;
+        $endDate = $validated['end_date'] ?? null;
+        $userId = isset($validated['user_id']) ? (int) $validated['user_id'] : null;
+        $userFilter = isset($validated['user']) ? trim((string) $validated['user']) : '';
+
+        $query = $this->buildBaseQuery();
+
+        if ($startDate) {
+            $startUtc = Carbon::parse($startDate, 'Asia/Jakarta')->startOfDay()->setTimezone('UTC');
+            $query->where('created_at', '>=', $startUtc->format('Y-m-d H:i:s'));
+        }
+        if ($endDate) {
+            $endUtc = Carbon::parse($endDate, 'Asia/Jakarta')->endOfDay()->setTimezone('UTC');
+            $query->where('created_at', '<=', $endUtc->format('Y-m-d H:i:s'));
+        }
+
+        if ($userId) {
+            $userIdExpr = $this->jsonInt('$.user.id');
+            $query->whereRaw("{$userIdExpr} = ?", [$userId]);
+        } elseif ($userFilter !== '') {
+            $likeUser = '%'.$userFilter.'%';
+            $matchingIds = User::query()
+                ->where('name', 'like', $likeUser)
+                ->orWhere('email', 'like', $likeUser)
+                ->pluck('id')
+                ->all();
+
+            $nameExpr = $this->jsonVal('$.user.name');
+            $emailExpr = $this->jsonVal('$.user.email');
+            $payloadEmailExpr = $this->jsonVal('$.payload.email');
+            $userIdExpr = $this->jsonInt('$.user.id');
+
+            $query->where(function (Builder $q) use ($likeUser, $matchingIds, $nameExpr, $emailExpr, $payloadEmailExpr, $userIdExpr) {
+                $q->whereRaw("LOWER({$nameExpr}) LIKE LOWER(?)", [$likeUser])
+                    ->orWhereRaw("LOWER({$emailExpr}) LIKE LOWER(?)", [$likeUser])
+                    ->orWhereRaw("LOWER({$payloadEmailExpr}) LIKE LOWER(?)", [$likeUser]);
+
+                if (! empty($matchingIds)) {
+                    $placeholders = implode(',', array_fill(0, count($matchingIds), '?'));
+                    $q->orWhereRaw("{$userIdExpr} IN ({$placeholders})", $matchingIds);
+                }
+            });
+        }
+
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+
+            $matchingUserIds = User::query()
+                ->where('name', 'like', $like)
+                ->orWhere('email', 'like', $like)
+                ->pluck('id')
+                ->all();
+
+            $nameExpr = $this->jsonVal('$.user.name');
+            $emailExpr = $this->jsonVal('$.user.email');
+            $payloadEmailExpr = $this->jsonVal('$.payload.email');
+            $ipExpr = $this->jsonVal('$.ip_address');
+            $uriExpr = $this->jsonVal('$.uri');
+            $userIdExpr = $this->jsonInt('$.user.id');
+
+            $query->where(function (Builder $q) use ($like, $matchingUserIds, $nameExpr, $emailExpr, $payloadEmailExpr, $ipExpr, $uriExpr, $userIdExpr) {
+                $q->whereRaw("LOWER({$nameExpr}) LIKE LOWER(?)", [$like])
+                    ->orWhereRaw("LOWER({$emailExpr}) LIKE LOWER(?)", [$like])
+                    ->orWhereRaw("LOWER({$payloadEmailExpr}) LIKE LOWER(?)", [$like])
+                    ->orWhereRaw("LOWER({$ipExpr}) LIKE LOWER(?)", [$like])
+                    ->orWhereRaw("LOWER({$uriExpr}) LIKE LOWER(?)", [$like]);
+
+                if (! empty($matchingUserIds)) {
+                    $placeholders = implode(',', array_fill(0, count($matchingUserIds), '?'));
+                    $q->orWhereRaw("{$userIdExpr} IN ({$placeholders})", $matchingUserIds);
+                }
+            });
+        }
+
+        if ($activityType && $activityType !== 'all') {
+            $this->applyActivityFilter($query, $activityType);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Decode JSON content and attach enriched user details in bulk.
+     */
+    private function enrichItems(Collection $items): void
+    {
+        $userIds = [];
+        $emails = [];
+
+        foreach ($items as $item) {
+            $decoded = is_array($item->content)
+                ? $item->content
+                : (json_decode((string) $item->content, true) ?: []);
+            $item->content = $decoded;
+
+            if (! empty($decoded['user']['id'])) {
+                $userIds[] = (int) $decoded['user']['id'];
+            }
+            if (! empty($decoded['user']['email'])) {
+                $emails[] = strtolower((string) $decoded['user']['email']);
+            }
+            if (! empty($decoded['payload']['email']) && is_string($decoded['payload']['email'])) {
+                $emails[] = strtolower($decoded['payload']['email']);
+            }
+        }
+
+        $usersById = [];
+        $usersByEmail = [];
+
+        if (! empty($userIds) || ! empty($emails)) {
+            $users = User::with('roles')
+                ->where(function ($q) use ($userIds, $emails) {
+                    if (! empty($userIds)) {
+                        $q->whereIn('id', array_unique($userIds));
+                    }
+                    if (! empty($emails)) {
+                        $q->orWhereIn('email', array_unique($emails));
+                    }
+                })
+                ->get();
+
+            foreach ($users as $u) {
+                $formatted = [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'email' => $u->email,
+                    'profile_photo' => $u->profile_photo,
+                    'roles' => $u->roles->pluck('name')->values()->all(),
+                ];
+                $usersById[$u->id] = $formatted;
+                $usersByEmail[strtolower($u->email)] = $formatted;
+            }
+        }
+
+        foreach ($items as $item) {
+            $decoded = $item->content;
+            $uid = isset($decoded['user']['id']) ? (int) $decoded['user']['id'] : null;
+            $uEmail = strtolower((string) ($decoded['user']['email'] ?? $decoded['payload']['email'] ?? ''));
+
+            if ($uid && isset($usersById[$uid])) {
+                $item->enriched_user = $usersById[$uid];
+            } elseif ($uEmail !== '' && isset($usersByEmail[$uEmail])) {
+                $item->enriched_user = $usersByEmail[$uEmail];
+            } else {
+                $item->enriched_user = null;
+            }
+        }
+    }
+
+    /**
+     * Build summary counters for exported audit report.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<string, mixed>
+     */
+    private function buildExportSummary(array $rows): array
+    {
+        $loginSuccess = 0;
+        $loginFailed = 0;
+        $mfaEvents = 0;
+        $sensitiveEvents = 0;
+        $byActivity = [];
+
+        foreach ($rows as $row) {
+            $type = (string) ($row['activity']['type'] ?? 'other');
+            $label = (string) ($row['activity']['label'] ?? 'Other');
+
+            if ($type === 'login') {
+                $loginSuccess++;
+            } elseif ($type === 'failed_login') {
+                $loginFailed++;
+            }
+
+            if (str_starts_with($type, 'mfa_')) {
+                $mfaEvents++;
+            }
+
+            if (in_array($type, self::SENSITIVE_EVENT_TYPES, true)) {
+                $sensitiveEvents++;
+            }
+
+            $byActivity[$label] = ($byActivity[$label] ?? 0) + 1;
+        }
+
+        arsort($byActivity);
+
+        return [
+            'total_events' => count($rows),
+            'login_success' => $loginSuccess,
+            'login_failed' => $loginFailed,
+            'mfa_events' => $mfaEvents,
+            'sensitive_events' => $sensitiveEvents,
+            'by_activity' => $byActivity,
+        ];
+    }
+
+    /**
      * Cross-DB JSON string extraction expression (supports MySQL and SQLite).
      */
     private function jsonVal(string $path): string
     {
         if (DB::getDriverName() === 'sqlite') {
-            return "json_extract(content, '{$path}')";
+            return "COALESCE(json_extract(content, '{$path}'), '')";
         }
 
-        return "JSON_UNQUOTE(JSON_EXTRACT(content, '{$path}'))";
+        return "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(content, '{$path}')), '')";
+    }
+
+    /**
+     * Cross-DB JSON integer extraction expression.
+     */
+    private function jsonInt(string $path): string
+    {
+        if (DB::getDriverName() === 'sqlite') {
+            return "CAST(json_extract(content, '{$path}') AS INTEGER)";
+        }
+
+        return "CAST(JSON_UNQUOTE(JSON_EXTRACT(content, '{$path}')) AS UNSIGNED)";
     }
 
     /**
@@ -210,12 +488,16 @@ class AuditLogController extends Controller implements HasMiddleware
     {
         $methodExpr = $this->jsonVal('$.method');
         $uriExpr = $this->jsonVal('$.uri');
+        $mfaEventExpr = $this->jsonVal('$.mfa_event');
 
         return DB::table('telescope_entries')
             ->where('type', 'request')
             ->whereRaw("{$methodExpr} != 'OPTIONS'")
             ->whereRaw("{$uriExpr} NOT LIKE '%/api/v1/health%'")
-            ->whereRaw("{$uriExpr} NOT LIKE '%/cti/audit-logs%'");
+            ->where(function (Builder $q) use ($uriExpr, $mfaEventExpr) {
+                $q->whereRaw("{$uriExpr} NOT LIKE '%/cti/audit-logs%'")
+                    ->orWhereRaw("{$mfaEventExpr} = 'audit_log_exported'");
+            });
     }
 
     /**
@@ -225,9 +507,7 @@ class AuditLogController extends Controller implements HasMiddleware
     {
         $methodExpr = $this->jsonVal('$.method');
         $uriExpr = $this->jsonVal('$.uri');
-        $statusExpr = DB::getDriverName() === 'sqlite'
-            ? "CAST(json_extract(content, '$.response_status') AS INTEGER)"
-            : "CAST(JSON_UNQUOTE(JSON_EXTRACT(content, '$.response_status')) AS UNSIGNED)";
+        $statusExpr = $this->jsonInt('$.response_status');
 
         switch ($activityType) {
             case 'failed_login':
@@ -276,10 +556,16 @@ class AuditLogController extends Controller implements HasMiddleware
             case 'employee_exported':
             case 'sensitive_data_viewed':
             case 'project_member_removed':
+            case 'payroll_report_exported':
+            case 'department_created':
+            case 'department_updated':
+            case 'department_activated':
+            case 'department_deactivated':
+            case 'department_deleted':
+            case 'audit_log_exported':
                 $mfaEventExpr = $this->jsonVal('$.mfa_event');
                 $query->whereRaw("{$mfaEventExpr} = ?", [$activityType]);
                 break;
         }
     }
 }
-
