@@ -31,8 +31,8 @@ class ReportRepository implements ReportRepositoryInterface
             return [];
         }
 
-        // Admin, HR, Finance can see all company data
-        if ($user->hasAnyRole(['admin', 'hr', 'finance'])) {
+        // Super Admin, Admin, HR, Finance can see all company data
+        if ($user->hasAnyRole(['super-admin', 'admin', 'hr', 'finance'])) {
             return null;
         }
 
@@ -129,7 +129,7 @@ class ReportRepository implements ReportRepositoryInterface
         $scopedIds = $this->getScopedEmployeeIds($user);
 
         $query = EmployeeProfile::query()
-            ->with(['user', 'jobInformation.team', 'teams'])
+            ->with(['user', 'jobInformation.team', 'jobInformation.departmentModel', 'teams'])
             ->whereDoesntHave('user.roles', function (Builder $rq) {
                 $rq->where('name', 'security');
             });
@@ -297,10 +297,10 @@ class ReportRepository implements ReportRepositoryInterface
             $rate = $totalRec > 0 ? round((($present + $late) / $totalRec) * 100, 1) : 0.0;
 
             $team = $emp->jobInformation?->team ?: $emp->teams->first();
-            $deptRaw = $team?->department;
+            $deptRaw = $emp->jobInformation?->departmentModel?->name ?: $team?->department;
             $deptName = is_object($deptRaw) && isset($deptRaw->value)
                 ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? ucfirst((string) $deptRaw) : 'Unassigned');
+                : ($deptRaw ? (string) $deptRaw : 'Unassigned');
             $teamName = $team?->name ?? 'Unassigned';
 
             $employeesSummary[] = [
@@ -665,10 +665,10 @@ class ReportRepository implements ReportRepositoryInterface
 
         foreach ($employees as $emp) {
             $team = $emp->jobInformation?->team ?: $emp->teams->first();
-            $deptRaw = $team?->department;
+            $deptRaw = $emp->jobInformation?->departmentModel?->name ?: $team?->department;
             $deptName = is_object($deptRaw) && isset($deptRaw->value)
                 ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? ucfirst((string) $deptRaw) : 'Unassigned');
+                : ($deptRaw ? (string) $deptRaw : 'Unassigned');
 
             $deptCounts[$deptName] = ($deptCounts[$deptName] ?? 0) + 1;
 

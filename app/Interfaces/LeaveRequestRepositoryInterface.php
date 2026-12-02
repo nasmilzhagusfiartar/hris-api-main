@@ -10,7 +10,8 @@ interface LeaveRequestRepositoryInterface
         bool $execute,
         ?string $status = null,
         ?string $leaveType = null,
-        ?int $storeId = null
+        ?int $storeId = null,
+        ?int $departmentId = null
     );
 
     public function getAllPaginated(
@@ -18,7 +19,8 @@ interface LeaveRequestRepositoryInterface
         int $rowPerPage,
         ?string $status = null,
         ?string $leaveType = null,
-        ?int $storeId = null
+        ?int $storeId = null,
+        ?int $departmentId = null
     );
 
     public function getById(

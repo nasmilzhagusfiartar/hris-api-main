@@ -40,6 +40,7 @@ class PayrollExport implements FromCollection, ShouldAutoSize, WithEvents, WithH
             ->with([
                 'employee.user',
                 'employee.jobInformation.team',
+                'employee.jobInformation.departmentModel',
                 'employee.bankInformation',
             ])
             ->orderBy('final_salary', 'desc')
@@ -84,7 +85,9 @@ class PayrollExport implements FromCollection, ShouldAutoSize, WithEvents, WithH
             $detail->employee->user->name ?? 'N/A',
             $detail->employee->code ?? $detail->employee->id,
             $detail->employee->jobInformation->job_title ?? 'N/A',
-            $detail->employee->jobInformation->team->name ?? 'N/A',
+            $detail->employee->jobInformation->departmentModel->name
+                ?? $detail->employee->jobInformation->team->name
+                ?? 'N/A',
             $detail->employee->bankInformation->bank_name ?? 'N/A',
             $detail->employee->bankInformation->account_number ?? 'N/A',
             $detail->employee->bankInformation->account_holder_name ?? 'N/A',

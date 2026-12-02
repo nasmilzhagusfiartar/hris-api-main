@@ -106,12 +106,21 @@ class PayrollController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'per_page' => 'nullable|integer|min:10|max:100',
-            'page' => 'nullable|integer',
+            'page' => 'nullable|integer|min:1',
+            'search' => 'nullable|string|max:150',
+            'department_id' => 'nullable|integer|exists:departments,id',
+            'position' => 'nullable|string|max:150',
         ]);
 
         try {
-            $perPage = $validated['per_page'] ?? 50;
-            $details = $this->payrollRepository->getPayrollDetailsPaginated($id, $perPage);
+            $perPage = (int) ($validated['per_page'] ?? 50);
+            $details = $this->payrollRepository->getPayrollDetailsPaginated(
+                $id,
+                $perPage,
+                $validated['search'] ?? null,
+                isset($validated['department_id']) ? (int) $validated['department_id'] : null,
+                $validated['position'] ?? null
+            );
 
             return ResponseHelper::jsonResponse(
                 true,

@@ -61,6 +61,7 @@ class ReportController extends Controller implements HasMiddleware
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
             'team_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
             'store_id' => 'nullable|integer',
             'employment_type' => 'nullable|string|max:50',
@@ -84,6 +85,7 @@ class ReportController extends Controller implements HasMiddleware
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
             'team_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
             'store_id' => 'nullable|integer',
             'employment_type' => 'nullable|string|max:50',
@@ -222,6 +224,7 @@ class ReportController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
             'team_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
             'store_id' => 'nullable|integer',
             'employment_type' => 'nullable|string|max:50',

@@ -75,18 +75,43 @@ class PayrollRepository implements PayrollRepositoryInterface
             ->findOrFail($id);
     }
 
-    public function getPayrollDetailsPaginated(string $payrollId, int $perPage = 50): LengthAwarePaginator
-    {
+    public function getPayrollDetailsPaginated(
+        string $payrollId,
+        int $perPage = 50,
+        ?string $search = null,
+        ?int $departmentId = null,
+        ?string $position = null
+    ): LengthAwarePaginator {
         // Verify payroll exists
-        $payroll = Payroll::findOrFail($payrollId);
+        Payroll::findOrFail($payrollId);
 
         // Get paginated details with optimized eager loading
         return PayrollDetail::with([
             'employee.user',
             'employee.jobInformation.team',
+            'employee.jobInformation.departmentModel',
             'employee.bankInformation',
         ])
             ->where('payroll_id', $payrollId)
+            ->when($search !== null && trim($search) !== '', function ($q) use ($search) {
+                $like = '%'.trim($search).'%';
+                $q->whereHas('employee', function ($eq) use ($like) {
+                    $eq->where('code', 'like', $like)
+                        ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', $like)->orWhere('email', 'like', $like))
+                        ->orWhereHas('jobInformation', fn ($jq) => $jq->where('job_title', 'like', $like));
+                });
+            })
+            ->when($departmentId !== null, function ($q) use ($departmentId) {
+                $q->whereHas('employee.jobInformation', function ($jq) use ($departmentId) {
+                    $jq->where('department_id', $departmentId);
+                });
+            })
+            ->when($position !== null && trim($position) !== '', function ($q) use ($position) {
+                $pos = trim($position);
+                $q->whereHas('employee.jobInformation', function ($jq) use ($pos) {
+                    $jq->where('job_title', $pos);
+                });
+            })
             ->orderBy('final_salary', 'desc') // Highest salary first
             ->paginate($perPage);
     }

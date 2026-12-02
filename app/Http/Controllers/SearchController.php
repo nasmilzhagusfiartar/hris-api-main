@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Helpers\ResponseHelper;
 use App\Models\Attendance;
+use App\Models\Department;
 use App\Models\EmployeeProfile;
 use App\Models\LeaveRequest;
 use App\Models\Project;
@@ -22,14 +23,31 @@ class SearchController extends Controller
     {
         $validated = $request->validate([
             'q' => ['required', 'string', 'min:2', 'max:100'],
+            'department_id' => ['nullable', 'integer', 'min:1'],
             'department' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', 'max:50'],
         ]);
 
         $keyword = trim($validated['q']);
-        $department = ! empty($validated['department']) && $validated['department'] !== 'All Departments'
-            ? strtolower(trim($validated['department']))
+        $departmentId = isset($validated['department_id']) ? (int) $validated['department_id'] : null;
+        $departmentRaw = ! empty($validated['department']) && $validated['department'] !== 'All Departments'
+            ? trim($validated['department'])
             : null;
+
+        if (! $departmentId && $departmentRaw !== null) {
+            if (ctype_digit($departmentRaw)) {
+                $departmentId = (int) $departmentRaw;
+            } else {
+                $foundDept = Department::query()
+                    ->whereRaw('LOWER(code) = ?', [strtolower($departmentRaw)])
+                    ->orWhereRaw('LOWER(name) = ?', [strtolower($departmentRaw)])
+                    ->first();
+                $departmentId = $foundDept?->id;
+            }
+        }
+        $departmentModel = $departmentId ? Department::find($departmentId) : null;
+        $departmentSlug = $departmentModel ? strtolower($departmentModel->code) : ($departmentRaw ? strtolower($departmentRaw) : null);
+
         $status = ! empty($validated['status']) && $validated['status'] !== 'All Status'
             ? strtolower(trim($validated['status']))
             : null;
@@ -60,9 +78,14 @@ class SearchController extends Controller
                         });
                 });
 
-            if ($department) {
-                $employeesQuery->whereHas('jobInformation.team', function ($tq) use ($department) {
-                    $tq->whereRaw('LOWER(department) = ?', [$department]);
+            if ($departmentId) {
+                $employeesQuery->whereHas('jobInformation', function ($jq) use ($departmentId) {
+                    $jq->where('department_id', $departmentId);
+                });
+            } elseif ($departmentSlug) {
+                $employeesQuery->whereHas('jobInformation.departmentModel', function ($dq) use ($departmentSlug) {
+                    $dq->whereRaw('LOWER(code) = ?', [$departmentSlug])
+                        ->orWhereRaw('LOWER(name) = ?', [$departmentSlug]);
                 });
             }
 
@@ -100,8 +123,13 @@ class SearchController extends Controller
                         ->orWhere('description', 'like', "%{$keyword}%");
                 });
 
-            if ($department) {
-                $teamsQuery->whereRaw('LOWER(department) = ?', [$department]);
+            if ($departmentSlug) {
+                $teamsQuery->where(function ($tq) use ($departmentSlug, $departmentModel) {
+                    $tq->whereRaw('LOWER(department) = ?', [$departmentSlug]);
+                    if ($departmentModel) {
+                        $tq->orWhereRaw('LOWER(department) = ?', [strtolower($departmentModel->name)]);
+                    }
+                });
             }
 
             if ($status) {

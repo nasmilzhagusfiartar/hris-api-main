@@ -39,13 +39,14 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         ?int $limit,
         bool $execute,
         ?string $status = null,
-        ?int $storeId = null
+        ?int $storeId = null,
+        ?int $departmentId = null
     ): Builder|Collection {
         $excludedIds = $this->getSecurityEmployeeIds();
         $authUser = Auth::user();
         $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
 
-        $query = Attendance::with(['employee.user', 'employee.jobInformation.team'])
+        $query = Attendance::with(['employee.user', 'employee.jobInformation.team', 'employee.jobInformation.departmentModel'])
             ->when(! empty($excludedIds), function ($q) use ($excludedIds) {
                 $q->whereNotIn('employee_id', $excludedIds);
             })
@@ -62,6 +63,11 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 }
                 $q->whereHas('employee.jobInformation', function ($jq) use ($storeId) {
                     $jq->where('store_id', $storeId);
+                });
+            })
+            ->when($departmentId !== null, function ($q) use ($departmentId) {
+                $q->whereHas('employee.jobInformation', function ($jq) use ($departmentId) {
+                    $jq->where('department_id', $departmentId);
                 });
             })
             ->when($status !== null && $status !== '', function ($q) use ($status) {
@@ -98,7 +104,8 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         int $rowPerPage,
         ?string $date = null,
         ?string $status = null,
-        ?int $storeId = null
+        ?int $storeId = null,
+        ?int $departmentId = null
     ): LengthAwarePaginator {
         $query = $this->getAll(
             $search,
@@ -106,7 +113,8 @@ class AttendanceRepository implements AttendanceRepositoryInterface
             null, // limit
             false,
             $status,
-            $storeId
+            $storeId,
+            $departmentId
         );
 
         return $query->paginate($rowPerPage);

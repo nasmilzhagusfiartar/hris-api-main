@@ -17,7 +17,13 @@ interface PayrollRepositoryInterface
 
     public function getById(string $id);
 
-    public function getPayrollDetailsPaginated(string $payrollId, int $perPage);
+    public function getPayrollDetailsPaginated(
+        string $payrollId,
+        int $perPage = 50,
+        ?string $search = null,
+        ?int $departmentId = null,
+        ?string $position = null
+    );
 
     public function generatePayroll(string $salaryMonth);
 

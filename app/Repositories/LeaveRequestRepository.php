@@ -22,7 +22,8 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         bool $execute,
         ?string $status = null,
         ?string $leaveType = null,
-        ?int $storeId = null
+        ?int $storeId = null,
+        ?int $departmentId = null
     ) {
         $authUser = Auth::user();
         $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
@@ -44,6 +45,11 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
                 }
                 $q->whereHas('employee.jobInformation', function ($jq) use ($storeId) {
                     $jq->where('store_id', $storeId);
+                });
+            })
+            ->when($departmentId !== null, function ($q) use ($departmentId) {
+                $q->whereHas('employee.jobInformation', function ($jq) use ($departmentId) {
+                    $jq->where('department_id', $departmentId);
                 });
             })
             ->when($status !== null && $status !== '', function ($q) use ($status) {
@@ -75,7 +81,8 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         int $rowPerPage,
         ?string $status = null,
         ?string $leaveType = null,
-        ?int $storeId = null
+        ?int $storeId = null,
+        ?int $departmentId = null
     ) {
         $query = $this->getAll(
             $search,
@@ -83,7 +90,8 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             false,
             $status,
             $leaveType,
-            $storeId
+            $storeId,
+            $departmentId
         );
 
         return $query->paginate($rowPerPage);
