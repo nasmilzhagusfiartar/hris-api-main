@@ -69,6 +69,7 @@ Route::prefix('v1')
 
             // Stores CRUD routes (super-admin, admin, hr)
             Route::get('stores/all/paginated', [StoreController::class, 'getAllPaginated']);
+            Route::get('stores/{id}/vendors', [StoreController::class, 'vendors']);
             Route::apiResource('stores', StoreController::class);
 
             Route::patch('departments/{id}/toggle-active', [DepartmentController::class, 'toggleActive']);
