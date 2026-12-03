@@ -30,8 +30,8 @@ class StorageUrlHelper
             return null;
         }
 
-        // Must have a valid uploadable image file extension (jpg, jpeg, png, webp)
-        if (! preg_match('/\.(jpg|jpeg|png|webp)$/i', $trimmed)) {
+        // Allow jpg, jpeg, png, webp, avif for display (svg and gif remain disallowed)
+        if (! preg_match('/\.(jpg|jpeg|png|webp|avif)$/i', $trimmed)) {
             return null;
         }
 

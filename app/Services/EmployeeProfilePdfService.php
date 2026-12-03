@@ -262,7 +262,31 @@ class EmployeeProfilePdfService
 
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($fullPath);
-        if (! is_string($mime) || ! in_array($mime, self::ALLOWED_IMAGE_MIMES, true)) {
+        if (! is_string($mime)) {
+            return null;
+        }
+
+        // Convert local AVIF profile photos to PNG in-memory for DomPDF compatibility (fallback to initials if GD AVIF unavailable)
+        if ($mime === 'image/avif') {
+            if (! function_exists('imagecreatefromavif')) {
+                return null;
+            }
+            $img = @\imagecreatefromavif($fullPath);
+            if (! $img) {
+                return null;
+            }
+            ob_start();
+            \imagepng($img);
+            $pngBytes = ob_get_clean();
+            \imagedestroy($img);
+            if (! is_string($pngBytes) || $pngBytes === '') {
+                return null;
+            }
+
+            return 'data:image/png;base64,'.base64_encode($pngBytes);
+        }
+
+        if (! in_array($mime, self::ALLOWED_IMAGE_MIMES, true)) {
             return null;
         }
 
