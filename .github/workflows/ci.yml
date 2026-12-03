@@ -46,6 +46,7 @@ jobs:
           CACHE_STORE: array
           SESSION_DRIVER: array
           QUEUE_CONNECTION: sync
+          SCOUT_DRIVER: "null"
           MAIL_MAILER: array
           TELESCOPE_ENABLED: "false"
           MFA_ENABLED: "false"
