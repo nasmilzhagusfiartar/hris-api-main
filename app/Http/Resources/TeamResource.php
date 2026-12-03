@@ -2,9 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Helpers\StorageUrlHelper;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class TeamResource extends JsonResource
 {
@@ -39,7 +39,7 @@ class TeamResource extends JsonResource
             'name' => $this->name,
             'expected_size' => $this->expected_size,
             'description' => $this->description,
-            'icon' => $iconPath ? Storage::disk('public')->url($iconPath) : null,
+            'icon' => StorageUrlHelper::imageUrl($iconPath),
             'department' => $department,
             'status' => $status,
             'team_lead_id' => $this->team_lead_id,

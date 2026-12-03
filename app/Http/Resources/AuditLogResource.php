@@ -88,8 +88,7 @@ class AuditLogResource extends JsonResource
             if (filter_var($rawPhoto, FILTER_VALIDATE_URL)) {
                 $profilePhoto = $rawPhoto;
             } else {
-                $cleanPath = preg_replace('#^/?storage/#', '', ltrim($rawPhoto, '/'));
-                $profilePhoto = Storage::disk('public')->url($cleanPath);
+                $profilePhoto = \App\Helpers\StorageUrlHelper::imageUrl($rawPhoto);
             }
         }
 

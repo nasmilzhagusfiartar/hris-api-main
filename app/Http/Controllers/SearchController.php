@@ -104,7 +104,7 @@ class SearchController extends Controller
                     'id' => $emp->id,
                     'title' => $emp->user?->name ?? $emp->code,
                     'subtitle' => trim(($emp->jobInformation?->job_title ?? 'Employee').' • '.($emp->code ?? '')),
-                    'avatar' => $photo ? Storage::disk('public')->url($photo) : null,
+                    'avatar' => \App\Helpers\StorageUrlHelper::imageUrl($photo),
                     'route' => [
                         'name' => 'admin.employees.detail',
                         'params' => ['id' => $emp->id],
@@ -146,7 +146,7 @@ class SearchController extends Controller
                     'id' => $team->id,
                     'title' => $team->name,
                     'subtitle' => ucfirst($deptVal).' • '.ucfirst($statusVal),
-                    'avatar' => $team->icon ? Storage::disk('public')->url($team->icon) : null,
+                    'avatar' => \App\Helpers\StorageUrlHelper::imageUrl($team->icon),
                     'route' => [
                         'name' => 'admin.team.detail',
                         'params' => ['id' => $team->id],
@@ -170,7 +170,7 @@ class SearchController extends Controller
                     'id' => $team->id,
                     'title' => $team->name,
                     'subtitle' => ucfirst((string) $team->department).' • My Team',
-                    'avatar' => $team->icon ? Storage::disk('public')->url($team->icon) : null,
+                    'avatar' => \App\Helpers\StorageUrlHelper::imageUrl($team->icon),
                     'route' => [
                         'name' => 'employee.team',
                     ],
@@ -211,7 +211,7 @@ class SearchController extends Controller
                     'id' => $project->id,
                     'title' => $project->name,
                     'subtitle' => ucfirst((string) $project->priority).' Priority • '.ucfirst((string) $project->status),
-                    'avatar' => $project->photo ? Storage::disk('public')->url($project->photo) : null,
+                    'avatar' => \App\Helpers\StorageUrlHelper::imageUrl($project->photo),
                     'route' => ! $isEmployeeOnly
                         ? ['name' => 'admin.projects.detail', 'params' => ['id' => $project->id]]
                         : ['name' => 'employee.team'],

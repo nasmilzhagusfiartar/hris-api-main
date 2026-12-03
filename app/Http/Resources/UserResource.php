@@ -2,9 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Helpers\StorageUrlHelper;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class UserResource extends JsonResource
 {
@@ -22,7 +22,7 @@ class UserResource extends JsonResource
 
         return [
             'id' => $this->id,
-            'profile_photo' => $photoPath ? Storage::disk('public')->url($photoPath) : null,
+            'profile_photo' => StorageUrlHelper::imageUrl($photoPath),
             'name' => $this->name,
             'email' => $this->email,
             'employee_profile' => new EmployeeProfileResource($this->whenLoaded('employeeProfile')),

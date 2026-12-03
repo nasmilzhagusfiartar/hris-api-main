@@ -4,9 +4,9 @@ namespace App\Http\Resources;
 
 use App\Enums\ProjectStatus;
 use App\Enums\ProjectType;
+use App\Helpers\StorageUrlHelper;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class ProjectResource extends JsonResource
 {
@@ -77,7 +77,7 @@ class ProjectResource extends JsonResource
             'start_date' => $this->start_date instanceof \DateTimeInterface ? $this->start_date->format('Y-m-d') : $this->start_date,
             'end_date' => $this->end_date instanceof \DateTimeInterface ? $this->end_date->format('Y-m-d') : $this->end_date,
             'description' => $this->description,
-            'photo' => $photoPath ? Storage::disk('public')->url($photoPath) : null,
+            'photo' => StorageUrlHelper::imageUrl($photoPath),
             'progress' => $progress,
             'tasks_count' => $tasksCount,
             'completed_tasks_count' => $completedTasksCount,
