@@ -30,8 +30,8 @@ class StorageUrlHelper
             return null;
         }
 
-        // Must have a valid image file extension (not a bare folder or icon name like "store")
-        if (! preg_match('/\.(jpg|jpeg|png|webp|gif|svg|avif)$/i', $trimmed)) {
+        // Must have a valid uploadable image file extension (jpg, jpeg, png, webp)
+        if (! preg_match('/\.(jpg|jpeg|png|webp)$/i', $trimmed)) {
             return null;
         }
 
