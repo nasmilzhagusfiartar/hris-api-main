@@ -18,9 +18,14 @@ class ProjectAccessService
         return $user->hasAnyRole(['super-admin', 'admin']);
     }
 
+    public function canManageAllLocations(User $user): bool
+    {
+        return $user->hasAnyRole(['super-admin', 'admin', 'hr']);
+    }
+
     public function isReadOnlyRole(User $user): bool
     {
-        return ! $this->isFullAdmin($user) && $user->hasAnyRole(['hr', 'finance']);
+        return ! $this->canManageAllLocations($user) && $user->hasRole('finance');
     }
 
     public function canViewProject(User $user, Project $project): bool
@@ -55,7 +60,7 @@ class ProjectAccessService
      */
     public function canManageProject(User $user, ?int $storeId): bool
     {
-        if ($this->isFullAdmin($user)) {
+        if ($this->canManageAllLocations($user)) {
             return true;
         }
 

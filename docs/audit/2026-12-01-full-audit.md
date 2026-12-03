@@ -94,8 +94,8 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Teams | Penuh | Penuh | Penuh | Own (My Team) | Scope + Own (My Team) | Own (My Team) | Own (My Team) |
 | Employees | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | Export PDF Employee | Penuh | Penuh | Penuh | Own (My Profile) | Scope + Own | Own (My Profile) | Own (My Profile) |
-| Projects & Events | Penuh | Penuh | Read (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
-| Project Tasks | Penuh | Penuh | Read | Read | Scope (terkunci jika selesai) | – | Own Status Only |
+| Projects & Events | Penuh | Penuh | Penuh (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
+| Project Tasks | Penuh | Penuh | Penuh | Read | Scope (terkunci jika selesai) | – | Own Status Only |
 | Attendance (Admin Recap) | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | Clock In/Out & My Attendance | Own* | Own | Own | Own | Own | – | Own (internal & vendor) |
 | Leave Requests (Approval) | Penuh | Penuh | Penuh | Read | Scope | – | – |

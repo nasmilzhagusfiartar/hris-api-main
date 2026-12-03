@@ -374,7 +374,7 @@ class StoreEventProjectsTest extends TestCase
         $this->assertNotNull($memberRow->left_at);
     }
 
-    public function test_hr_and_finance_are_readonly_and_budget_visibility_is_restricted(): void
+    public function test_hr_can_manage_projects_across_all_locations_while_finance_is_readonly_and_budget_is_restricted(): void
     {
         Sanctum::actingAs($this->admin);
 
@@ -393,19 +393,34 @@ class StoreEventProjectsTest extends TestCase
             ],
         ])->assertStatus(201)->json('data.id');
 
-        // HR: GET 200 (no budget), POST/PUT/DELETE 403
+        // HR: GET 200 (no budget), CAN create/edit/delete projects & tasks across ALL locations (including Head Office)
         Sanctum::actingAs($this->hr);
         $hrShow = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200);
         $this->assertArrayNotHasKey('budget', $hrShow->json('data'));
-        $this->postJson('/api/v1/projects', ['store_id' => $this->storeA->id, 'name' => 'X'])->assertStatus(403);
-        $this->putJson("/api/v1/projects/{$projectId}", ['name' => 'Y'])->assertStatus(403);
-        $this->deleteJson("/api/v1/projects/{$projectId}")->assertStatus(403);
+
+        // HR creates a Head Office gathering project
+        $hrProjectId = $this->postJson('/api/v1/projects', [
+            'store_id' => $this->headOffice->id,
+            'name' => 'Annual Company Gathering HO',
+            'type' => 'event_exhibition',
+            'priority' => 'medium',
+            'status' => 'planned',
+            'start_date' => now()->addDays(5)->toDateString(),
+            'end_date' => now()->addDays(6)->toDateString(),
+            'project_leader_id' => $this->empHO->id,
+            'member_ids' => [$this->empHO->id],
+        ])->assertStatus(201)->json('data.id');
+
+        // HR edits project & adds task on any store project
+        $this->putJson("/api/v1/projects/{$hrProjectId}", ['name' => 'Annual Gathering HO Updated'])->assertStatus(200);
         $this->postJson('/api/v1/project-tasks', [
             'project_id' => $projectId,
-            'name' => 'HR Task',
+            'name' => 'HR Onboarding Task',
             'priority' => 'low',
             'status' => 'todo',
-        ])->assertStatus(403);
+            'assignee_id' => $this->empStoreA1->id,
+        ])->assertStatus(201);
+        $this->deleteJson("/api/v1/projects/{$hrProjectId}")->assertStatus(200);
 
         // Finance: GET 200 (WITH budget), POST/PUT/DELETE 403
         Sanctum::actingAs($this->finance);
