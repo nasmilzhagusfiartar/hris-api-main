@@ -33,9 +33,43 @@ class EmployeeProfileUpdateRequest extends FormRequest
             $this->replace($input);
         }
 
+        // Convert empty strings on nullable/optional fields to null (FormData safety)
+        $nullableFields = [
+            'npwp', 'bpjs_health_number', 'bpjs_employment_number', 'marital_status',
+            'hobby', 'domicile_address', 'nationality', 'religion', 'blood_type',
+            'preferred_language', 'additional_notes', 'team_id', 'department_id',
+            'department', 'store_id', 'years_experience', 'vendor_name',
+            'skill_level', 'bank_branch', 'account_type', 'end_date',
+        ];
+        $cleaned = [];
+        foreach ($nullableFields as $field) {
+            if ($this->has($field) && is_string($this->input($field)) && trim($this->input($field)) === '') {
+                $cleaned[$field] = null;
+            }
+        }
+        if ($cleaned !== []) {
+            $this->merge($cleaned);
+        }
+
         if (is_string($this->input('npwp')) && trim($this->input('npwp')) !== '') {
             $cleanNpwp = preg_replace('/[\.\-\s]/', '', $this->input('npwp'));
             $this->merge(['npwp' => $cleanNpwp]);
+        }
+
+        if (is_array($this->input('work_experiences'))) {
+            $normalizedExp = array_map(function ($exp) {
+                if (! is_array($exp)) {
+                    return $exp;
+                }
+                foreach (['end_month_year', 'job_description', 'reason_for_leaving'] as $k) {
+                    if (array_key_exists($k, $exp) && is_string($exp[$k]) && trim($exp[$k]) === '') {
+                        $exp[$k] = null;
+                    }
+                }
+
+                return $exp;
+            }, $this->input('work_experiences'));
+            $this->merge(['work_experiences' => $normalizedExp]);
         }
 
         if (is_array($this->input('family_members'))) {
@@ -84,8 +118,9 @@ class EmployeeProfileUpdateRequest extends FormRequest
     public function rules(): array
     {
         $employeeId = $this->route('employee');
-        $employee = EmployeeProfile::find($employeeId);
+        $employee = EmployeeProfile::with('bankInformation')->find($employeeId);
         $userId = $employee?->user_id;
+        $bankId = $employee?->bankInformation?->id;
         $currentYear = (int) date('Y');
 
         return [
@@ -166,7 +201,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
 
             // Bank Information fields
             'bank_name' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(BankName::cases(), 'value'))],
-            'account_number' => ['sometimes', 'required', 'string', 'max:50'],
+            'account_number' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
             'account_holder_name' => ['sometimes', 'required', 'string', 'max:255'],
             'bank_branch' => ['nullable', 'string', 'max:255'],
             'account_type' => ['nullable', 'string', 'in:'.implode(',', array_column(AccountType::cases(), 'value'))],

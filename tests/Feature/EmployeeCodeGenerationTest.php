@@ -115,9 +115,10 @@ class EmployeeCodeGenerationTest extends TestCase
         $this->postJson('/api/v1/employees', $this->employeePayload('emp-ok@example.com', '7777888899'))
             ->assertStatus(201);
 
-        // Second employee attempts duplicate bank account_number -> fails at BankInformation insert
+        // Second employee attempts duplicate bank account_number -> rejected with 422 validation error
         $this->postJson('/api/v1/employees', $this->employeePayload('emp-orphan-check@example.com', '7777888899'))
-            ->assertStatus(500);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['account_number']);
 
         // User MUST NOT remain as orphan in users table
         $this->assertDatabaseMissing('users', ['email' => 'emp-orphan-check@example.com']);
