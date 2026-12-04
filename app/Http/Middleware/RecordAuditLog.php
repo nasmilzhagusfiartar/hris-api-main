@@ -2,8 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\EmployeeProfilePdfService;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -11,17 +13,35 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RecordAuditLog
 {
-    private const SENSITIVE_KEYS = [
+    private const REDACTED_KEYS = [
         'password',
         'password_confirmation',
         'current_password',
         'new_password',
         'token',
-        'secret',
-        'code',
-        'recovery_code',
+        'access_token',
+        'refresh_token',
         'mfa_token',
+        'otp',
+        'mfa_code',
+        'totp_code',
+        'verification_code',
+        'recovery_code',
+        'recovery_codes',
+        'secret',
+        'mfa_secret',
         'api_key',
+        'authorization',
+        'cookie',
+    ];
+
+    private const MASKED_KEYS = [
+        'identity_number',
+        'nik',
+        'npwp',
+        'bpjs_health_number',
+        'bpjs_employment_number',
+        'account_number',
     ];
 
     public function handle(Request $request, Closure $next): Response
@@ -29,6 +49,7 @@ class RecordAuditLog
         $response = $next($request);
 
         $method = strtoupper($request->method());
+        // Never record routine GET/HEAD/OPTIONS requests (polling, dashboard, lists)
         if (! in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
             return $response;
         }
@@ -45,13 +66,23 @@ class RecordAuditLog
         try {
             $actor = $request->user();
             $status = $response->getStatusCode();
-            $payload = $this->scrubPayload($request->except(self::SENSITIVE_KEYS));
+            $isAuthOrMfaUri = str_contains(strtolower($uri), '/mfa')
+                || str_contains(strtolower($uri), '/login')
+                || str_contains(strtolower($uri), '/2fa');
+
+            // Combine input & file keys (without ever reading file contents)
+            $rawPayload = $request->input();
+            foreach ($request->allFiles() as $fileKey => $fileVal) {
+                $rawPayload[$fileKey] = $fileVal;
+            }
+            $payload = $this->sanitizePayload($rawPayload, $isAuthOrMfaUri);
 
             $content = [
                 'ip_address' => $request->ip() ?: '127.0.0.1',
                 'uri' => $uri,
                 'method' => $method,
                 'controller_action' => (string) ($request->route()?->getActionName() ?: ''),
+                // Only store user-agent; NEVER store Authorization or Cookie headers
                 'headers' => [
                     'user-agent' => (string) ($request->userAgent() ?: ''),
                 ],
@@ -83,23 +114,63 @@ class RecordAuditLog
     }
 
     /**
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
+     * Recursively redact secrets/credentials and mask sensitive PII/bank fields.
+     *
+     * @param  array<string|int, mixed>  $data
+     * @return array<string|int, mixed>
      */
-    private function scrubPayload(array $data): array
+    private function sanitizePayload(array $data, bool $isAuthOrMfaUri): array
     {
         $clean = [];
+
         foreach ($data as $k => $v) {
-            if (is_string($k) && in_array(strtolower($k), self::SENSITIVE_KEYS, true)) {
+            $keyLower = is_string($k) ? strtolower($k) : '';
+
+            if ($keyLower !== '' && $this->isRedactedKey($keyLower, $isAuthOrMfaUri)) {
+                $clean[$k] = '[REDACTED]';
+
                 continue;
             }
+
+            if ($v instanceof UploadedFile) {
+                $clean[$k] = '[REDACTED]';
+
+                continue;
+            }
+
             if (is_array($v)) {
-                $clean[$k] = $this->scrubPayload($v);
-            } elseif (is_scalar($v) || $v === null) {
+                $clean[$k] = $this->sanitizePayload($v, $isAuthOrMfaUri);
+
+                continue;
+            }
+
+            if ($keyLower !== '' && in_array($keyLower, self::MASKED_KEYS, true)) {
+                $strVal = is_scalar($v) ? trim((string) $v) : '';
+                $clean[$k] = $strVal !== ''
+                    ? EmployeeProfilePdfService::maskSensitive($strVal)
+                    : null;
+
+                continue;
+            }
+
+            if (is_scalar($v) || $v === null) {
                 $clean[$k] = is_string($v) ? Str::limit($v, 200) : $v;
             }
         }
 
         return $clean;
+    }
+
+    private function isRedactedKey(string $keyLower, bool $isAuthOrMfaUri): bool
+    {
+        if (in_array($keyLower, self::REDACTED_KEYS, true)) {
+            return true;
+        }
+
+        if ($isAuthOrMfaUri && $keyLower === 'code') {
+            return true;
+        }
+
+        return false;
     }
 }
