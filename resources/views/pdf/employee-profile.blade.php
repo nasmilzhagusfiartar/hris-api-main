@@ -433,10 +433,22 @@
             </thead>
             <tbody>
                 @foreach($employee->workExperiences as $exp)
+                    @php
+                        $formatYm = function ($ym) {
+                            $raw = trim((string) $ym);
+                            if ($raw === '') return '';
+                            if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $raw)) {
+                                return \Carbon\Carbon::createFromFormat('Y-m', $raw)->format('M Y');
+                            }
+                            return $raw;
+                        };
+                        $startFormatted = $formatYm($exp->start_month_year) ?: '-';
+                        $endFormatted = $formatYm($exp->end_month_year) ?: 'Present';
+                    @endphp
                     <tr>
                         <td>{{ $exp->company_name ?: '-' }}</td>
                         <td>{{ $exp->position ?: '-' }}</td>
-                        <td>{{ $exp->start_month_year ?: '-' }} &ndash; {{ $exp->end_month_year ?: 'Present' }}</td>
+                        <td>{{ $startFormatted }} &ndash; {{ $endFormatted }}</td>
                         <td>{{ $exp->job_description ?: '-' }}</td>
                         <td>{{ $exp->reason_for_leaving ?: '-' }}</td>
                     </tr>

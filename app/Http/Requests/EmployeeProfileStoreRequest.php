@@ -264,6 +264,26 @@ class EmployeeProfileStoreRequest extends FormRequest
             'educations.*.end_year' => 'End Year',
             'educations.*.gpa' => 'GPA',
             'educations.*.is_highest' => 'Highest Education',
+
+            // Work Experience attributes
+            'work_experiences' => 'Work Experience',
+            'work_experiences.*.company_name' => 'Company Name',
+            'work_experiences.*.position' => 'Position',
+            'work_experiences.*.start_month_year' => 'Start Month & Year',
+            'work_experiences.*.end_month_year' => 'End Month & Year',
+            'work_experiences.*.job_description' => 'Job Description',
+            'work_experiences.*.reason_for_leaving' => 'Reason for Leaving',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'work_experiences.*.company_name.required' => 'Company name is required.',
+            'work_experiences.*.position.required' => 'Position is required.',
+            'work_experiences.*.start_month_year.required' => 'Start month & year is required.',
+            'work_experiences.*.start_month_year.regex' => 'Start month & year format is invalid. Use YYYY-MM.',
+            'work_experiences.*.end_month_year.regex' => 'End month & year format is invalid. Use YYYY-MM.',
         ];
     }
 
@@ -275,6 +295,42 @@ class EmployeeProfileStoreRequest extends FormRequest
                 $highestCount = count(array_filter($educations, fn ($e) => is_array($e) && ! empty($e['is_highest'])));
                 if ($highestCount !== 1) {
                     $validator->errors()->add('educations', 'Exactly one education entry must be marked as the highest education.');
+                }
+            }
+
+            $workExperiences = $this->input('work_experiences');
+            if (is_array($workExperiences)) {
+                $currentYm = date('Y-m');
+                $ymRegex = '/^\d{4}-(0[1-9]|1[0-2])$/';
+
+                foreach ($workExperiences as $idx => $exp) {
+                    if (! is_array($exp)) {
+                        continue;
+                    }
+                    $start = isset($exp['start_month_year']) ? trim((string) $exp['start_month_year']) : '';
+                    $end = isset($exp['end_month_year']) ? trim((string) $exp['end_month_year']) : '';
+
+                    if ($start !== '' && preg_match($ymRegex, $start) && $start > $currentYm) {
+                        $validator->errors()->add(
+                            "work_experiences.{$idx}.start_month_year",
+                            'Start month & year cannot be in the future.'
+                        );
+                    }
+
+                    if ($end !== '' && preg_match($ymRegex, $end)) {
+                        if ($end > $currentYm) {
+                            $validator->errors()->add(
+                                "work_experiences.{$idx}.end_month_year",
+                                'End month & year cannot be in the future.'
+                            );
+                        }
+                        if ($start !== '' && preg_match($ymRegex, $start) && $end < $start) {
+                            $validator->errors()->add(
+                                "work_experiences.{$idx}.end_month_year",
+                                'End month & year must be after or equal to the start date.'
+                            );
+                        }
+                    }
                 }
             }
         });

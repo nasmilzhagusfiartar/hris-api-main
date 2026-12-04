@@ -118,4 +118,134 @@ class EmployeeWorkExperienceTest extends TestCase
         $updateRes->assertStatus(200)
             ->assertJsonCount(2, 'data.work_experiences');
     }
+
+    public function test_work_experience_date_validation_rules_and_clear_messages(): void
+    {
+        Sanctum::actingAs($this->hr);
+
+        $basePayload = [
+            'name' => 'Budi Santoso',
+            'email' => 'budi.workexp@example.com',
+            'password' => 'password123',
+            'roles' => ['employee'],
+            'identity_number' => '3174011122334455',
+            'phone' => '081234567891',
+            'date_of_birth' => '1995-05-10',
+            'gender' => 'male',
+            'place_of_birth' => 'Jakarta',
+            'address' => 'Jl. Sudirman No. 1',
+            'city' => 'Jakarta',
+            'postal_code' => '10220',
+            'job_title' => 'Kasir',
+            'status' => 'active',
+            'employment_type' => 'full_time',
+            'work_location' => 'store',
+            'start_date' => '2025-01-10',
+            'monthly_salary' => 6000000,
+            'bank_name' => 'bca',
+            'account_number' => '9988776655',
+            'account_holder_name' => 'Budi Santoso',
+            'educations' => [
+                [
+                    'level' => 's1',
+                    'institution' => 'UI',
+                    'start_year' => 2013,
+                    'end_year' => 2017,
+                    'is_highest' => true,
+                ],
+            ],
+            'emergency_contacts' => [
+                [
+                    'full_name' => 'Siti',
+                    'relationship' => 'Parent',
+                    'phone' => '081299001122',
+                ],
+            ],
+        ];
+
+        // 1. Invalid format (non YYYY-MM) rejected with clear message
+        $badFormat = $this->postJson('/api/v1/employees', array_merge($basePayload, [
+            'work_experiences' => [
+                [
+                    'company_name' => 'PT A',
+                    'position' => 'Staff',
+                    'start_month_year' => 'Jan 2020',
+                    'end_month_year' => '2021/05',
+                ],
+            ],
+        ]));
+        $badFormat->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'work_experiences.0.start_month_year',
+                'work_experiences.0.end_month_year',
+            ]);
+        $this->assertStringContainsString(
+            'Start month & year format is invalid',
+            implode(' ', $badFormat->json('errors')['work_experiences.0.start_month_year'] ?? [])
+        );
+
+        // 2. End before Start rejected with clear message
+        $endBeforeStart = $this->postJson('/api/v1/employees', array_merge($basePayload, [
+            'work_experiences' => [
+                [
+                    'company_name' => 'PT A',
+                    'position' => 'Staff',
+                    'start_month_year' => '2023-06',
+                    'end_month_year' => '2023-01',
+                ],
+            ],
+        ]));
+        $endBeforeStart->assertStatus(422)
+            ->assertJsonValidationErrors(['work_experiences.0.end_month_year']);
+        $this->assertStringContainsString(
+            'End month & year must be after or equal to the start date',
+            implode(' ', $endBeforeStart->json('errors')['work_experiences.0.end_month_year'] ?? [])
+        );
+
+        // 3. Future month rejected for both Start and End
+        $futureYm = now()->addMonth()->format('Y-m');
+        $futureRes = $this->postJson('/api/v1/employees', array_merge($basePayload, [
+            'work_experiences' => [
+                [
+                    'company_name' => 'PT Future',
+                    'position' => 'Staff',
+                    'start_month_year' => $futureYm,
+                    'end_month_year' => $futureYm,
+                ],
+            ],
+        ]));
+        $futureRes->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'work_experiences.0.start_month_year',
+                'work_experiences.0.end_month_year',
+            ]);
+
+        // 4. Valid YYYY-MM accepted
+        $validRes = $this->postJson('/api/v1/employees', array_merge($basePayload, [
+            'work_experiences' => [
+                [
+                    'company_name' => 'PT Valid',
+                    'position' => 'Staff',
+                    'start_month_year' => '2020-01',
+                    'end_month_year' => '2023-06',
+                ],
+            ],
+        ]));
+        $validRes->assertStatus(201);
+        $empId = $validRes->json('data.id');
+
+        // 5. Update also rejects end before start & future dates
+        $updBad = $this->putJson("/api/v1/employees/{$empId}", [
+            'work_experiences' => [
+                [
+                    'company_name' => 'PT Valid',
+                    'position' => 'Staff',
+                    'start_month_year' => '2022-08',
+                    'end_month_year' => '2022-03',
+                ],
+            ],
+        ]);
+        $updBad->assertStatus(422)
+            ->assertJsonValidationErrors(['work_experiences.0.end_month_year']);
+    }
 }
