@@ -16,6 +16,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OptionController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\ProfileChangeRequestController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectTaskController;
 use App\Http\Controllers\ReportController;
@@ -78,7 +79,19 @@ Route::prefix('v1')
             Route::apiResource('departments', DepartmentController::class);
 
             Route::get('my-profile', [EmployeeProfileController::class, 'getMyProfile']);
+            Route::put('my-profile', [ProfileChangeRequestController::class, 'updateMyDirectProfile']);
             Route::get('my-profile/export-pdf', [EmployeeProfileController::class, 'exportMyProfilePdf'])->middleware('throttle:10,1');
+            Route::get('my-profile/change-requests', [ProfileChangeRequestController::class, 'myRequests']);
+            Route::post('my-profile/change-requests', [ProfileChangeRequestController::class, 'store'])->middleware('throttle:10,60');
+            Route::post('my-profile/change-requests/{id}/cancel', [ProfileChangeRequestController::class, 'cancel']);
+
+            Route::get('profile-change-requests', [ProfileChangeRequestController::class, 'index']);
+            Route::get('profile-change-requests/pending-count', [ProfileChangeRequestController::class, 'pendingCount']);
+            Route::get('profile-change-requests/{id}', [ProfileChangeRequestController::class, 'show']);
+            Route::get('profile-change-requests/{id}/sensitive-data', [ProfileChangeRequestController::class, 'sensitiveData'])->middleware('throttle:20,1');
+            Route::post('profile-change-requests/{id}/approve', [ProfileChangeRequestController::class, 'approve']);
+            Route::post('profile-change-requests/{id}/reject', [ProfileChangeRequestController::class, 'reject']);
+            Route::get('profile-change-requests/{id}/attachments/{attachmentId}', [ProfileChangeRequestController::class, 'downloadAttachment']);
             Route::get('my-team', [EmployeeProfileController::class, 'getMyTeam']);
             Route::get('my-team/members', [EmployeeProfileController::class, 'getMyTeamMembers']);
             Route::get('my-team/projects', [EmployeeProfileController::class, 'getMyTeamProjects']);

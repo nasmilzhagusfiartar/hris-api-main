@@ -38,6 +38,9 @@ class NotificationResource extends JsonResource
             'LeaveRequestApproved', 'leave_request_approved' => 'Leave Request Approved',
             'LeaveRequestRejected', 'leave_request_rejected' => 'Leave Request Rejected',
             'PayrollPaid', 'payroll_paid' => 'Payslip Paid',
+            'profile_change_requested' => 'New Profile Change Request',
+            'profile_change_approved' => 'Profile Change Approved',
+            'profile_change_rejected' => 'Profile Change Rejected',
             default => 'System Notification',
         };
     }

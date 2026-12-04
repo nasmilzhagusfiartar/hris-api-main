@@ -16,6 +16,7 @@ class PermissionSeeder extends Seeder
         'profile' => [
             'menu',
             'view',
+            'change-review',
         ],
 
         'team' => [
