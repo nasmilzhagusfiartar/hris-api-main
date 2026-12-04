@@ -100,8 +100,28 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     public function getById(
         string $id
     ) {
-        return LeaveRequest::with(['employee.user', 'approver.user'])
+        $leaveRequest = LeaveRequest::with(['employee.user', 'employee.jobInformation', 'approver.user'])
             ->findOrFail($id);
+
+        $authUser = Auth::user();
+        if ($authUser) {
+            $isOrgWide = $authUser->hasAnyRole(['super-admin', 'admin', 'hr']);
+            if (! $isOrgWide) {
+                if ($authUser->isStoreHead()) {
+                    $empStoreId = $leaveRequest->employee?->jobInformation?->store_id;
+                    if ($empStoreId === null || ! in_array((int) $empStoreId, $authUser->managedStoreIds(), true)) {
+                        throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'You do not have permission to view this leave request.');
+                    }
+                } else {
+                    $myEmployeeId = $authUser->employeeProfile?->id;
+                    if (! $myEmployeeId || (int) $leaveRequest->employee_id !== (int) $myEmployeeId) {
+                        throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'You do not have permission to view this leave request.');
+                    }
+                }
+            }
+        }
+
+        return $leaveRequest;
     }
 
     public function getMyLeaveRequests()
@@ -113,8 +133,6 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
 
         return LeaveRequest::with(['employee.user', 'approver.user'])
             ->where('employee_id', $employeeId)
-            ->whereDate('created_at', '>=', now()->subDays(6)->startOfDay())
-            ->whereDate('created_at', '<=', now()->endOfDay())
             ->orderBy('created_at', 'desc')
             ->get();
     }
@@ -122,8 +140,29 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     public function store(array $data)
     {
         return DB::transaction(function () use ($data) {
+            $employeeId = Auth::user()?->employeeProfile?->id;
+            if (! $employeeId) {
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(422, 'Employee profile not found for this account.');
+            }
+
+            // Always bind strictly to authenticated employee & force pending status
+            $data['employee_id'] = (string) $employeeId;
+            $data['status'] = 'pending';
+            unset($data['approved_by']);
+
             $startDate = Carbon::parse($data['start_date']);
             $endDate = Carbon::parse($data['end_date']);
+
+            // Prevent overlapping pending/approved leave requests ONLY for this authenticated employee
+            $hasOverlap = LeaveRequest::where('employee_id', $employeeId)
+                ->whereIn('status', ['pending', 'approved'])
+                ->whereDate('start_date', '<=', $endDate->toDateString())
+                ->whereDate('end_date', '>=', $startDate->toDateString())
+                ->exists();
+
+            if ($hasOverlap) {
+                throw new \Exception('You already have a pending or approved leave request overlapping these dates.');
+            }
 
             $data['total_days'] = $startDate->diffInDays($endDate) + 1;
 
