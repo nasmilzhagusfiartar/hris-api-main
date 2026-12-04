@@ -79,6 +79,7 @@
 *Semua item telah diputuskan dan diselesaikan:*
 1. **Akses Payroll untuk Role `manager` (Kepala Toko)** — **Selesai**: Seluruh permission `payroll-*` dicabut dari `manager` (Payroll khusus `super-admin`, `admin`, `finance`), menu Payroll di `Sidebar.vue` dan tab Payroll di `ReportsDashboard.vue` disembunyikan, serta endpoint `/api/v1/payrolls*` & `/api/v1/reports/payroll` mengembalikan `403`.
 2. **Permission `employee-list` untuk Role `employee`** — **Selesai**: `employee-list` dicabut dari `employee` sehingga `/api/v1/employees*` mengembalikan `403` dan karyawan hanya mengakses `/my-profile`, `/my-team*`, serta endpoint self-service miliknya.
+3. **Perapihan Hak Akses Role `manager` (Kepala Toko) ke Operasional Store** — **Selesai**: Permission `employee-create`, `employee-edit`, `employee-delete`, dan `employee-export` dicabut dari `manager` (data karyawan dikelola HR Head Office; `manager` hanya read-only karyawan store-nya dengan nilai sensitif tetap termasking). CRUD Projects/Events & Teams oleh `manager` ter-scope ke store yang dipimpin, dan penghapusan team yang masih memiliki anggota aktif ditolak (`422`).
 
 ---
 
@@ -91,12 +92,12 @@ Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data mi
 | Dashboard Statistics | Penuh | Penuh | Penuh | Finance | Scope | Security | Own |
 | Locations (Stores / HO) | Penuh | Penuh | Penuh | Read | Scope (My Store) | – | – |
 | Departments (Master Data) | Penuh | Penuh | Penuh | – | – | – | – |
-| Teams | Penuh | Penuh | Penuh | Own (My Team) | Scope + Own (My Team) | Own (My Team) | Own (My Team) |
-| Employees | Penuh | Penuh | Penuh | Read | Scope | – | – |
-| Export PDF Employee | Penuh | Penuh | Penuh | Own (My Profile) | Scope + Own | Own (My Profile) | Own (My Profile) |
+| Teams | Penuh | Penuh | Penuh | Own (My Team) | Scope (CRUD, delete tanpa anggota aktif) + Own (My Team) | Own (My Team) | Own (My Team) |
+| Employees | Penuh | Penuh | Penuh | Read | Read (Scope, masked) | – | – |
+| Export PDF Employee | Penuh | Penuh | Penuh | Own (My Profile) | Own (My Profile) | Own (My Profile) | Own (My Profile) |
 | Projects & Events | Penuh | Penuh | Penuh (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
 | Project Tasks | Penuh | Penuh | Penuh | Read | Scope (terkunci jika selesai) | – | Own Status Only |
-| Attendance (Admin Recap) | Penuh | Penuh | Penuh | Read | Scope | – | – |
+| Attendance (Admin Recap) | Penuh | Penuh | Penuh | Read | Read (Scope) | – | – |
 | Clock In/Out & My Attendance | Own* | Own | Own | Own | Own | – | Own (internal & vendor) |
 | Leave Requests (Approval) | Penuh | Penuh | Penuh | Read | Scope | – | – |
 | My Leave Requests | Own* | Own | Own | Own | Own | Own | Own (non-vendor) |

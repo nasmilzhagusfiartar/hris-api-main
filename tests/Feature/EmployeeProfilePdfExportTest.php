@@ -44,7 +44,7 @@ class EmployeeProfilePdfExportTest extends TestCase
 
         $this->superAdminRole->givePermissionTo([$exportPerm, $profilePerm, $payrollPerm]);
         $this->hrRole->givePermissionTo([$exportPerm, $profilePerm]);
-        $this->managerRole->givePermissionTo([$exportPerm, $profilePerm]);
+        $this->managerRole->givePermissionTo([$profilePerm]);
         $this->employeeRole->givePermissionTo([$profilePerm]);
     }
 
@@ -170,7 +170,7 @@ class EmployeeProfilePdfExportTest extends TestCase
         $this->assertStringStartsWith('%PDF-', (string) $own->getContent());
     }
 
-    public function test_store_head_can_export_own_store_employee_and_is_blocked_from_other_store(): void
+    public function test_store_head_is_blocked_from_exporting_other_employees(): void
     {
         $manager = User::factory()->create(['name' => 'Store Head A', 'is_active' => true]);
         $manager->assignRole($this->managerRole);
@@ -196,8 +196,9 @@ class EmployeeProfilePdfExportTest extends TestCase
 
         Sanctum::actingAs($manager);
 
+        // Manager no longer has employee-export permission -> 403 for all employees
         $this->get("/api/v1/employees/{$empInStoreA->id}/export-pdf")
-            ->assertStatus(200);
+            ->assertStatus(403);
 
         $this->get("/api/v1/employees/{$empInStoreB->id}/export-pdf")
             ->assertStatus(403);

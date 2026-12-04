@@ -224,8 +224,32 @@ class TeamRepository implements TeamRepositoryInterface
         return array_slice($activities, 0, 5);
     }
 
+    private function assertStoreHeadCanAccessStore(?int $storeId, string $message = 'You do not have permission to manage teams outside your assigned store.'): void
+    {
+        $authUser = auth()->user();
+        if ($authUser && $authUser->isStoreHead()) {
+            $managedStoreIds = array_map('intval', $authUser->managedStoreIds());
+            if ($storeId === null || ! in_array((int) $storeId, $managedStoreIds, true)) {
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, $message);
+            }
+        }
+    }
+
     public function create(array $data): Team
     {
+        $authUser = auth()->user();
+        if ($authUser && $authUser->isStoreHead()) {
+            $managedStoreIds = array_map('intval', $authUser->managedStoreIds());
+            if (! isset($data['store_id']) || $data['store_id'] === '' || $data['store_id'] === null) {
+                if (empty($managedStoreIds)) {
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'You do not have an assigned store to create teams in.');
+                }
+                $data['store_id'] = $managedStoreIds[0];
+            } else {
+                $this->assertStoreHeadCanAccessStore((int) $data['store_id'], 'You can only create teams for your assigned store.');
+            }
+        }
+
         return DB::transaction(function () use ($data) {
             $teamDto = TeamDto::fromArray($data);
             $team = Team::create($teamDto->toArray());
@@ -262,6 +286,10 @@ class TeamRepository implements TeamRepositoryInterface
     {
         return DB::transaction(function () use ($id, $data) {
             $team = Team::findOrFail($id);
+            $this->assertStoreHeadCanAccessStore($team->store_id !== null ? (int) $team->store_id : null, 'You can only update teams in your assigned store.');
+            if (array_key_exists('store_id', $data) && $data['store_id'] !== null && $data['store_id'] !== '') {
+                $this->assertStoreHeadCanAccessStore((int) $data['store_id'], 'You cannot move a team to another store.');
+            }
             $oldLeaderId = $team->team_lead_id;
             $oldIcon = $team->icon;
 
@@ -321,6 +349,22 @@ class TeamRepository implements TeamRepositoryInterface
     {
         return DB::transaction(function () use ($id) {
             $team = Team::findOrFail($id);
+            $this->assertStoreHeadCanAccessStore($team->store_id !== null ? (int) $team->store_id : null, 'You can only delete teams in your assigned store.');
+
+            $activeMembersCount = TeamMember::where('team_id', $team->id)
+                ->whereNull('left_at')
+                ->whereHas('employee', function ($q) {
+                    $q->whereNull('deleted_at')
+                        ->whereHas('jobInformation', fn ($jq) => $jq->where('status', 'active'));
+                })
+                ->count();
+
+            if ($activeMembersCount > 0) {
+                throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                    422,
+                    "Cannot delete team because it still has {$activeMembersCount} active member(s). Please remove or reassign active members first."
+                );
+            }
 
             if ($team->icon && Storage::disk('public')->exists($team->icon)) {
                 Storage::disk('public')->delete($team->icon);
@@ -516,6 +560,7 @@ class TeamRepository implements TeamRepositoryInterface
     {
         return DB::transaction(function () use ($teamId, $employeeId) {
             $team = Team::findOrFail($teamId);
+            $this->assertStoreHeadCanAccessStore($team->store_id !== null ? (int) $team->store_id : null, 'You can only manage members of teams in your assigned store.');
 
             // Check if member already exists and is active
             $existingMember = TeamMember::where('team_id', $teamId)
@@ -566,6 +611,9 @@ class TeamRepository implements TeamRepositoryInterface
     public function removeMember(string $teamId, int $employeeId): TeamMember
     {
         return DB::transaction(function () use ($teamId, $employeeId) {
+            $team = Team::findOrFail($teamId);
+            $this->assertStoreHeadCanAccessStore($team->store_id !== null ? (int) $team->store_id : null, 'You can only manage members of teams in your assigned store.');
+
             $member = TeamMember::where('team_id', $teamId)
                 ->where('employee_id', $employeeId)
                 ->whereNull('left_at')

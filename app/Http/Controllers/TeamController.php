@@ -96,6 +96,8 @@ class TeamController extends Controller implements HasMiddleware
             $team = $this->teamRepository->create($request);
 
             return ResponseHelper::jsonResponse(true, 'Team Created Successfully', new TeamResource($team), 201);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
@@ -128,6 +130,8 @@ class TeamController extends Controller implements HasMiddleware
             $team = $this->teamRepository->update($team->id, $request);
 
             return ResponseHelper::jsonResponse(true, 'Team Updated Successfully', new TeamResource($team), 200);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
@@ -142,6 +146,8 @@ class TeamController extends Controller implements HasMiddleware
             $this->teamRepository->delete($team->id);
 
             return ResponseHelper::jsonResponse(true, 'Team Deleted Successfully', null, 200);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
@@ -200,6 +206,8 @@ class TeamController extends Controller implements HasMiddleware
             $member = $this->teamRepository->addMember($team->id, $validated['employee_id']);
 
             return ResponseHelper::jsonResponse(true, 'Member Added Successfully', $member, 200);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
         } catch (\Illuminate\Database\QueryException|\PDOException $e) {
             return ResponseHelper::serverError($e);
         } catch (\Exception $e) {
@@ -220,6 +228,8 @@ class TeamController extends Controller implements HasMiddleware
             $member = $this->teamRepository->removeMember($team->id, $validated['employee_id']);
 
             return ResponseHelper::jsonResponse(true, 'Member Removed Successfully', $member, 200);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
         } catch (\Illuminate\Database\QueryException|\PDOException $e) {
             return ResponseHelper::serverError($e);
         } catch (\Exception $e) {
