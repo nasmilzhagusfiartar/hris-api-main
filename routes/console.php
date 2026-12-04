@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('brand-scans:fail-stale')->everyFiveMinutes();
 Schedule::command('brand-scans:run-scheduled')->dailyAt('02:00');
+Schedule::command('projects:activate-due')->dailyAt('00:05');

@@ -11,6 +11,13 @@ class Project extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const SALES_ELIGIBLE_TYPES = [
+        'event_exhibition',
+        'bazaar',
+        'promo_campaign',
+        'store_opening',
+    ];
+
     protected $fillable = [
         'store_id',
         'name',
@@ -23,6 +30,14 @@ class Project extends Model
         'description',
         'photo',
         'budget',
+        'actual_cost',
+        'target_sales',
+        'actual_sales',
+        'cost_notes',
+        'cancellation_reason',
+        'started_at',
+        'completed_at',
+        'cancelled_at',
         'project_leader_id',
     ];
 
@@ -30,14 +45,34 @@ class Project extends Model
     {
         return [
             'budget' => 'decimal:2',
+            'actual_cost' => 'decimal:2',
+            'target_sales' => 'decimal:2',
+            'actual_sales' => 'decimal:2',
             'start_date' => 'date',
             'end_date' => 'date',
+            'started_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
     public function isReadOnlyStatus(): bool
     {
         return in_array((string) $this->status, ['completed', 'cancelled'], true);
+    }
+
+    public function supportsSalesTarget(): bool
+    {
+        return in_array((string) $this->type, self::SALES_ELIGIBLE_TYPES, true);
+    }
+
+    public function isOverdue(): bool
+    {
+        if ($this->isReadOnlyStatus() || ! $this->end_date) {
+            return false;
+        }
+
+        return $this->end_date->lt(now('Asia/Jakarta')->startOfDay());
     }
 
     public function scopeSearch(Builder $query, string $search): Builder

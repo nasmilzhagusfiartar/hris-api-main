@@ -18,6 +18,7 @@ class ProjectDto
         public readonly ?string $description = null,
         public readonly ?string $photo = null,
         public readonly ?float $budget = null,
+        public readonly ?float $target_sales = null,
         public readonly ?int $project_leader_id = null,
     ) {}
 
@@ -35,42 +36,72 @@ class ProjectDto
             'description' => $this->description,
             'photo' => $this->photo,
             'budget' => $this->budget,
+            'target_sales' => $this->target_sales,
             'project_leader_id' => $this->project_leader_id,
         ];
     }
 
+    private static function resolveAutoStatus(string $status, string $startDate): string
+    {
+        $today = now('Asia/Jakarta')->toDateString();
+        if ($status === 'planned' && $startDate <= $today) {
+            return 'ongoing';
+        }
+
+        return $status;
+    }
+
     public static function fromArray(array $data): self
     {
+        $type = (string) $data['type'];
+        $startDate = (string) $data['start_date'];
+        $status = self::resolveAutoStatus((string) ($data['status'] ?? 'planned'), $startDate);
+        $supportsSales = in_array($type, Project::SALES_ELIGIBLE_TYPES, true);
+
         return new self(
             store_id: isset($data['store_id']) && $data['store_id'] !== '' ? (int) $data['store_id'] : null,
             name: $data['name'],
-            type: $data['type'],
+            type: $type,
             venue: isset($data['venue']) && trim((string) $data['venue']) !== '' ? trim((string) $data['venue']) : null,
             priority: array_key_exists('priority', $data) && $data['priority'] !== '' ? $data['priority'] : null,
-            status: $data['status'] ?? 'planned',
-            start_date: $data['start_date'],
+            status: $status,
+            start_date: $startDate,
             end_date: ! empty($data['end_date']) ? $data['end_date'] : null,
             description: $data['description'] ?? null,
             photo: $data['photo'] ?? null,
             budget: isset($data['budget']) && $data['budget'] !== '' ? (float) $data['budget'] : null,
+            target_sales: $supportsSales && isset($data['target_sales']) && $data['target_sales'] !== '' ? (float) $data['target_sales'] : null,
             project_leader_id: isset($data['project_leader_id']) && $data['project_leader_id'] !== '' ? (int) $data['project_leader_id'] : null,
         );
     }
 
     public static function fromArrayForUpdate(array $data, Project $existingProject): self
     {
+        $type = (string) ($data['type'] ?? $existingProject->type);
+        $startDate = (string) ($data['start_date'] ?? ($existingProject->start_date ? $existingProject->start_date->format('Y-m-d') : now()->format('Y-m-d')));
+        $status = self::resolveAutoStatus((string) ($data['status'] ?? $existingProject->status), $startDate);
+        $supportsSales = in_array($type, Project::SALES_ELIGIBLE_TYPES, true);
+
+        $targetSales = null;
+        if ($supportsSales) {
+            $targetSales = array_key_exists('target_sales', $data)
+                ? ($data['target_sales'] !== '' && $data['target_sales'] !== null ? (float) $data['target_sales'] : null)
+                : ($existingProject->target_sales !== null ? (float) $existingProject->target_sales : null);
+        }
+
         return new self(
             store_id: array_key_exists('store_id', $data) && $data['store_id'] !== '' ? (int) $data['store_id'] : $existingProject->store_id,
             name: $data['name'] ?? $existingProject->name,
-            type: $data['type'] ?? $existingProject->type,
+            type: $type,
             venue: array_key_exists('venue', $data) ? (trim((string) $data['venue']) !== '' ? trim((string) $data['venue']) : null) : $existingProject->venue,
             priority: $data['priority'] ?? $existingProject->priority,
-            status: $data['status'] ?? $existingProject->status,
-            start_date: $data['start_date'] ?? ($existingProject->start_date ? $existingProject->start_date->format('Y-m-d') : now()->format('Y-m-d')),
+            status: $status,
+            start_date: $startDate,
             end_date: array_key_exists('end_date', $data) ? (! empty($data['end_date']) ? $data['end_date'] : null) : ($existingProject->end_date ? $existingProject->end_date->format('Y-m-d') : null),
             description: array_key_exists('description', $data) ? $data['description'] : $existingProject->description,
             photo: $data['photo'] ?? $existingProject->photo,
             budget: array_key_exists('budget', $data) ? ($data['budget'] !== '' && $data['budget'] !== null ? (float) $data['budget'] : null) : ($existingProject->budget !== null ? (float) $existingProject->budget : null),
+            target_sales: $targetSales,
             project_leader_id: array_key_exists('project_leader_id', $data) ? ($data['project_leader_id'] !== '' && $data['project_leader_id'] !== null ? (int) $data['project_leader_id'] : null) : $existingProject->project_leader_id,
         );
     }

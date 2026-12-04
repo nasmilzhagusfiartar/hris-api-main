@@ -76,16 +76,67 @@ class ProjectAccessService
         return false;
     }
 
+    public function isProjectPic(User $user, Project $project): bool
+    {
+        $employeeId = $user->employeeProfile?->id;
+
+        return $employeeId !== null
+            && $project->project_leader_id !== null
+            && (int) $project->project_leader_id === (int) $employeeId;
+    }
+
+    /**
+     * Whether user can start or complete this project (PIC or project owner).
+     */
+    public function canStartOrCompleteProject(User $user, Project $project): bool
+    {
+        if ($project->isReadOnlyStatus()) {
+            return false;
+        }
+
+        return $this->canManageProject($user, $project->store_id) || $this->isProjectPic($user, $project);
+    }
+
+    /**
+     * Whether user can cancel this project (project owner only).
+     */
+    public function canCancelProject(User $user, Project $project): bool
+    {
+        if ($project->isReadOnlyStatus()) {
+            return false;
+        }
+
+        return $this->canManageProject($user, $project->store_id);
+    }
+
+    /**
+     * Whether user can view project financial data (budget, actual_cost, target_sales, actual_sales).
+     * Allowed: project owner, PIC, hr, finance, admin, super-admin.
+     */
+    public function canViewFinancials(User $user, Project $project): bool
+    {
+        if ($user->hasAnyRole(['super-admin', 'admin', 'hr', 'finance'])) {
+            return true;
+        }
+
+        if ($this->canManageProject($user, $project->store_id)) {
+            return true;
+        }
+
+        return $this->isProjectPic($user, $project);
+    }
+
     /**
      * Whether user can create/edit/delete any task on a project (respecting completed/cancelled lock).
+     * Allowed: project owner OR PIC (when project is not completed/cancelled).
      */
     public function canManageProjectTasks(User $user, Project $project): bool
     {
         if ($project->isReadOnlyStatus()) {
-            return $this->isFullAdmin($user);
+            return false;
         }
 
-        return $this->canManageProject($user, $project->store_id);
+        return $this->canManageProject($user, $project->store_id) || $this->isProjectPic($user, $project);
     }
 
     /**
@@ -94,10 +145,10 @@ class ProjectAccessService
     public function canUpdateOwnTaskStatus(User $user, Project $project, ProjectTask $task): bool
     {
         if ($project->isReadOnlyStatus()) {
-            return $this->isFullAdmin($user);
+            return false;
         }
 
-        if ($this->canManageProject($user, $project->store_id)) {
+        if ($this->canManageProject($user, $project->store_id) || $this->isProjectPic($user, $project)) {
             return true;
         }
 

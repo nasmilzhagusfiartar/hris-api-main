@@ -393,10 +393,10 @@ class StoreEventProjectsTest extends TestCase
             ],
         ])->assertStatus(201)->json('data.id');
 
-        // HR: GET 200 (no budget), CAN create/edit/delete projects & tasks across ALL locations (including Head Office)
+        // HR: GET 200 (can view budget as project owner / HR), CAN create/edit/delete projects & tasks across ALL locations (including Head Office)
         Sanctum::actingAs($this->hr);
         $hrShow = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200);
-        $this->assertArrayNotHasKey('budget', $hrShow->json('data'));
+        $this->assertEquals(50000000, $hrShow->json('data.budget'));
 
         // HR creates a Head Office gathering project
         $hrProjectId = $this->postJson('/api/v1/projects', [
@@ -532,10 +532,10 @@ class StoreEventProjectsTest extends TestCase
             'status' => 'done',
         ])->assertStatus(403);
 
-        // Admin still allowed to update tasks in completed project
+        // Completed project is strictly read-only even for admin
         Sanctum::actingAs($this->admin);
         $this->putJson("/api/v1/project-tasks/{$taskOwnId}", [
             'status' => 'done',
-        ])->assertStatus(200);
+        ])->assertStatus(403);
     }
 }

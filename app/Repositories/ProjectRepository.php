@@ -42,7 +42,7 @@ class ProjectRepository implements ProjectRepositoryInterface
                 'tasks',
             ])
             ->withCount('activeMembers')
-            ->withCount('tasks')
+            ->withCount(['tasks' => fn ($q) => $q->where('status', '!=', 'cancelled')])
             ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')])
             ->when($search, fn (Builder $q) => $q->search($search))
             ->when($status, fn (Builder $q) => $q->where('status', $status))
@@ -101,7 +101,11 @@ class ProjectRepository implements ProjectRepositoryInterface
 
         return DB::transaction(function () use ($data, $leaderId, $memberIds) {
             $projectDto = ProjectDto::fromArray($data);
-            $project = Project::create($projectDto->toArray());
+            $attrs = $projectDto->toArray();
+            if (($attrs['status'] ?? null) === 'ongoing') {
+                $attrs['started_at'] = now();
+            }
+            $project = Project::create($attrs);
 
             if (isset($data['photo'])) {
                 $photoPath = SafeUploadHelper::storeImage($data['photo'], 'project-photos', 'public');
@@ -159,7 +163,11 @@ class ProjectRepository implements ProjectRepositoryInterface
 
         return DB::transaction(function () use ($project, $data, $leaderId, $memberIds, $hasMemberIds) {
             $projectDto = ProjectDto::fromArrayForUpdate($data, $project);
-            $project->update($projectDto->toArray());
+            $attrs = $projectDto->toArray();
+            if (($attrs['status'] ?? null) === 'ongoing' && ! $project->started_at) {
+                $attrs['started_at'] = now();
+            }
+            $project->update($attrs);
 
             if (isset($data['photo'])) {
                 if ($project->photo && Storage::disk('public')->exists($project->photo)) {
@@ -217,7 +225,7 @@ class ProjectRepository implements ProjectRepositoryInterface
             ->accessibleBy(Auth::user())
             ->with(['store', 'projectLeader.user'])
             ->withCount('activeMembers')
-            ->withCount('tasks')
+            ->withCount(['tasks' => fn ($q) => $q->where('status', '!=', 'cancelled')])
             ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')])
             ->whereIn('status', ['planned', 'ongoing'])
             ->where(function (Builder $q) use ($today, $until) {
