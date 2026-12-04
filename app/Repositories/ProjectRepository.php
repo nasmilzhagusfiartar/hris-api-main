@@ -114,11 +114,14 @@ class ProjectRepository implements ProjectRepositoryInterface
 
             $this->syncMembers($project->id, $memberIds, $leaderId);
 
-            // Optional checklist template tasks
+            // Automatically create checklist template tasks unless explicitly disabled
             $tasksToCreate = [];
             if (! empty($data['checklist_tasks']) && is_array($data['checklist_tasks'])) {
                 $tasksToCreate = array_values(array_filter(array_map('trim', $data['checklist_tasks'])));
-            } elseif (! empty($data['use_checklist_template'])) {
+            } elseif (
+                ! array_key_exists('use_checklist_template', $data)
+                || filter_var($data['use_checklist_template'], FILTER_VALIDATE_BOOLEAN)
+            ) {
                 $tasksToCreate = ProjectType::checklistTemplateFor((string) $project->type);
             }
 

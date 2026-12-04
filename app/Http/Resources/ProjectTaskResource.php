@@ -32,6 +32,7 @@ class ProjectTaskResource extends JsonResource
             'priority' => $this->priority,
             'status' => $this->status,
             'due_date' => $this->due_date?->format('Y-m-d'),
+            'review_note' => $this->review_note,
             'project' => new ProjectResource($this->whenLoaded('project')),
             'assignee' => new EmployeeProfileResource($this->whenLoaded('assignee')),
             'created_at' => $this->created_at,

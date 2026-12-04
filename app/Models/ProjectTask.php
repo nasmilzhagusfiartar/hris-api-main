@@ -18,6 +18,7 @@ class ProjectTask extends Model
         'priority',
         'status',
         'due_date',
+        'review_note',
     ];
 
     protected function casts(): array

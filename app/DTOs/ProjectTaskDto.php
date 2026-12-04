@@ -14,6 +14,7 @@ class ProjectTaskDto
         public readonly string $priority,
         public readonly string $status,
         public readonly ?string $due_date = null,
+        public readonly ?string $review_note = null,
     ) {}
 
     public function toArray(): array
@@ -26,6 +27,7 @@ class ProjectTaskDto
             'priority' => $this->priority,
             'status' => $this->status,
             'due_date' => $this->due_date,
+            'review_note' => $this->review_note,
         ];
     }
 
@@ -39,6 +41,7 @@ class ProjectTaskDto
             priority: $data['priority'],
             status: $data['status'],
             due_date: $data['due_date'] ?? null,
+            review_note: $data['review_note'] ?? null,
         );
     }
 
@@ -48,10 +51,11 @@ class ProjectTaskDto
             project_id: $data['project_id'] ?? $existingTask->project_id,
             name: $data['name'] ?? $existingTask->name,
             description: $data['description'] ?? $existingTask->description,
-            assignee_id: $data['assignee_id'] ?? $existingTask->assignee_id,
+            assignee_id: array_key_exists('assignee_id', $data) ? $data['assignee_id'] : $existingTask->assignee_id,
             priority: $data['priority'] ?? $existingTask->priority,
             status: $data['status'] ?? $existingTask->status,
-            due_date: $data['due_date'] ?? ($existingTask->due_date ? $existingTask->due_date->format('Y-m-d') : null),
+            due_date: array_key_exists('due_date', $data) ? $data['due_date'] : ($existingTask->due_date ? $existingTask->due_date->format('Y-m-d') : null),
+            review_note: array_key_exists('review_note', $data) ? $data['review_note'] : $existingTask->review_note,
         );
     }
 }

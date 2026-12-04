@@ -180,6 +180,47 @@ class ProjectTaskController extends Controller implements HasMiddleware
                 }
             }
 
+            // Enforce task status transition state machine & PIC/owner review rules
+            if (array_key_exists('status', $validated) && $validated['status'] !== $existing->status) {
+                $from = (string) $existing->status;
+                $to = (string) $validated['status'];
+
+                $allowedTransitions = [
+                    'todo' => ['in_progress', 'cancelled'],
+                    'in_progress' => ['review', 'cancelled'],
+                    'review' => ['done', 'in_progress', 'cancelled'],
+                    'done' => [],
+                    'cancelled' => [],
+                ];
+
+                if (! in_array($to, $allowedTransitions[$from] ?? [], true)) {
+                    return ResponseHelper::jsonResponse(
+                        false,
+                        "Invalid task status transition from '{$from}' to '{$to}'.",
+                        null,
+                        422
+                    );
+                }
+
+                // Only PIC or project owner may approve (review -> done), return (review -> in_progress), or cancel
+                $requiresReviewer = ($from === 'review' && in_array($to, ['done', 'in_progress'], true))
+                    || $to === 'cancelled';
+
+                if ($requiresReviewer && ! $canManage) {
+                    return ResponseHelper::jsonResponse(
+                        false,
+                        'Only the project PIC or project owner can approve, return, or cancel tasks.',
+                        null,
+                        403
+                    );
+                }
+
+                // Clear review_note when moving forward to review or done unless explicitly supplied
+                if ($to === 'done' && ! array_key_exists('review_note', $validated)) {
+                    $validated['review_note'] = null;
+                }
+            }
+
             $task = $this->projectTaskRepository->update($id, $validated);
 
             return ResponseHelper::jsonResponse(true, 'Task Updated Successfully', new ProjectTaskResource($task), 200);

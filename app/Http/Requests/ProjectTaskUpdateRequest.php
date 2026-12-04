@@ -23,6 +23,7 @@ class ProjectTaskUpdateRequest extends FormRequest
             'priority' => ['sometimes', 'string', 'in:'.implode(',', array_column(TaskPriority::cases(), 'value'))],
             'status' => ['sometimes', 'string', 'in:'.implode(',', array_column(TaskStatus::cases(), 'value'))],
             'due_date' => ['nullable', 'date'],
+            'review_note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
