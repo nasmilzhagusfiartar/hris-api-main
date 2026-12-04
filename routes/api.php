@@ -7,6 +7,7 @@ use App\Http\Controllers\BrandScanController;
 use App\Http\Controllers\BreachCheckController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
+use App\Http\Controllers\DnsMonitorController;
 use App\Http\Controllers\EmployeeProfileController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\MfaController;
@@ -172,6 +173,10 @@ Route::prefix('v1')
             Route::get('cti/brand-scans/{id}', [BrandScanController::class, 'show']);
             Route::post('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'submitUrlscan']);
             Route::get('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'getUrlscan']);
+
+            Route::get('cti/dns-monitor', [DnsMonitorController::class, 'index']);
+            Route::post('cti/dns-monitor/refresh', [DnsMonitorController::class, 'refresh']);
+            Route::get('cti/resolve-ip', [DnsMonitorController::class, 'resolveIp']);
 
             Route::get('cti/audit-logs', [AuditLogController::class, 'index']);
             Route::get('cti/audit-logs/export', [AuditLogController::class, 'export'])
