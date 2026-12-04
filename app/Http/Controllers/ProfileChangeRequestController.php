@@ -375,8 +375,9 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
 
         $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $attachment->original_name) ?: 'attachment';
 
-        return $disk->response($attachment->stored_path, $safeName, [
+        return $disk->download($attachment->stored_path, $safeName, [
             'Content-Type' => $attachment->mime_type,
+            'Content-Security-Policy' => 'sandbox',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

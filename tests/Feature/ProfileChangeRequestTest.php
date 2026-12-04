@@ -194,10 +194,13 @@ class ProfileChangeRequestTest extends TestCase
             ->get("/api/v1/profile-change-requests/{$reqId}/attachments/{$attId}", ['Accept' => 'application/json'])
             ->assertStatus(403);
 
-        // Owner CAN download own attachment & audit log records it
-        $this->actingAs($empAUser, 'sanctum')
-            ->get("/api/v1/profile-change-requests/{$reqId}/attachments/{$attId}")
-            ->assertStatus(200);
+        // Owner CAN download own attachment as forced attachment & audit log records it
+        $downloadRes = $this->actingAs($empAUser, 'sanctum')
+            ->get("/api/v1/profile-change-requests/{$reqId}/attachments/{$attId}");
+        $downloadRes->assertStatus(200)
+            ->assertHeader('Content-Security-Policy', 'sandbox')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString('attachment', strtolower((string) $downloadRes->headers->get('Content-Disposition')));
 
         $this->assertTrue(
             DB::table('audit_logs')->where('event', 'profile_change_attachment_downloaded')->exists()
