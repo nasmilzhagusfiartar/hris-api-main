@@ -152,4 +152,29 @@ class User extends Authenticatable
 
         return count($this->managedStoreIds()) > 0;
     }
+
+    /**
+     * Store IDs accessible by this user when scoped to a store location.
+     * Returns null for org-wide roles or Head Office users without store restriction.
+     *
+     * @return array<int>|null
+     */
+    public function scopedStoreIds(): ?array
+    {
+        if ($this->hasAnyRole(['super-admin', 'admin', 'hr', 'finance'])) {
+            return null;
+        }
+
+        $managed = $this->managedStoreIds();
+        if (count($managed) > 0) {
+            return $managed;
+        }
+
+        $assignedStore = $this->employeeProfile?->jobInformation?->store;
+        if ($assignedStore && $assignedStore->type === Store::TYPE_STORE) {
+            return [(int) $assignedStore->id];
+        }
+
+        return null;
+    }
 }

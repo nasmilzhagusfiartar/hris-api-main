@@ -25,10 +25,10 @@ class StoreRepository implements StoreRepositoryInterface
         bool $execute
     ): Builder|Collection {
         $authUser = auth()->user();
-        $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
+        $scopedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
 
         $query = Store::query()
-            ->when($managedStoreIds !== null, fn (Builder $q) => $q->whereIn('id', $managedStoreIds))
+            ->when($scopedStoreIds !== null, fn (Builder $q) => $q->whereIn('id', $scopedStoreIds))
             ->with(['head', 'teams' => fn ($q) => $q->withCount('members')->orderBy('name')])
             ->withCount(['activeJobInformations', 'teams'])
             ->when($search, function (Builder $q) use ($search) {
@@ -70,10 +70,9 @@ class StoreRepository implements StoreRepositoryInterface
             ->findOrFail($id);
 
         $authUser = auth()->user();
-        if ($authUser && $authUser->isStoreHead()) {
-            if (! in_array((int) $store->id, $authUser->managedStoreIds(), true)) {
-                throw new HttpException(403, 'You do not have permission to access other stores.');
-            }
+        $scopedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
+        if ($scopedStoreIds !== null && ! in_array((int) $store->id, $scopedStoreIds, true)) {
+            throw new HttpException(403, 'You do not have permission to access other stores.');
         }
 
         // Compute active employee breakdown (internal vs vendor & by job title)

@@ -335,6 +335,15 @@ class EmployeeProfileStoreRequest extends FormRequest
                     }
                 }
             }
+            $roles = array_map(fn ($r) => strtolower((string) $r), (array) $this->input('roles', []));
+            $hasHoOnlyRole = ! empty(array_intersect($roles, ['hr', 'finance']));
+            $storeId = $this->input('store_id');
+            if ($hasHoOnlyRole && $storeId) {
+                $store = \App\Models\Store::find($storeId);
+                if ($store && $store->type !== \App\Models\Store::TYPE_HEAD_OFFICE) {
+                    $validator->errors()->add('roles', 'HR and Finance roles can only be assigned to Head Office employees.');
+                }
+            }
         });
     }
 }

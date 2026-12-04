@@ -42,6 +42,15 @@ class UserRepository implements UserRepositoryInterface
             }
 
             if (isset($data['roles'])) {
+                $normalizedRoles = array_map(fn ($r) => strtolower((string) $r), (array) $roles);
+                if (! empty(array_intersect($normalizedRoles, ['hr', 'finance']))) {
+                    $store = $user->employeeProfile?->jobInformation?->store;
+                    if ($store && $store->type !== \App\Models\Store::TYPE_HEAD_OFFICE) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'roles' => ['HR and Finance roles can only be assigned to Head Office employees.'],
+                        ]);
+                    }
+                }
                 $user->syncRoles($roles);
             }
 
@@ -85,6 +94,15 @@ class UserRepository implements UserRepositoryInterface
             }
 
             if (isset($data['roles'])) {
+                $normalizedRoles = array_map(fn ($r) => strtolower((string) $r), (array) $roles);
+                if (! empty(array_intersect($normalizedRoles, ['hr', 'finance']))) {
+                    $store = $user->employeeProfile?->jobInformation?->store;
+                    if ($store && $store->type !== \App\Models\Store::TYPE_HEAD_OFFICE) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'roles' => ['HR and Finance roles can only be assigned to Head Office employees.'],
+                        ]);
+                    }
+                }
                 $user->syncRoles($roles);
             }
 

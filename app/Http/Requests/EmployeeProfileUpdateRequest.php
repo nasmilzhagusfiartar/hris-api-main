@@ -356,6 +356,22 @@ class EmployeeProfileUpdateRequest extends FormRequest
                     }
                 }
             }
+            $employeeId = $this->route('employee');
+            $employee = $employeeId ? EmployeeProfile::with(['user.roles', 'jobInformation'])->find($employeeId) : null;
+            $effectiveRoles = $this->has('roles')
+                ? array_map(fn ($r) => strtolower((string) $r), (array) $this->input('roles', []))
+                : ($employee?->user?->roles?->pluck('name')->map(fn ($r) => strtolower((string) $r))->all() ?? []);
+            $effectiveStoreId = $this->has('store_id')
+                ? $this->input('store_id')
+                : $employee?->jobInformation?->store_id;
+
+            if (! empty(array_intersect($effectiveRoles, ['hr', 'finance'])) && $effectiveStoreId) {
+                $store = \App\Models\Store::find($effectiveStoreId);
+                if ($store && $store->type !== \App\Models\Store::TYPE_HEAD_OFFICE) {
+                    $field = ($this->has('store_id') && ! $this->has('roles')) ? 'store_id' : 'roles';
+                    $validator->errors()->add($field, 'HR and Finance roles can only be assigned to Head Office employees.');
+                }
+            }
         });
     }
 }
