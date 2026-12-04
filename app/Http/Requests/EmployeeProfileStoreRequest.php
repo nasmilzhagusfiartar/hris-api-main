@@ -93,6 +93,16 @@ class EmployeeProfileStoreRequest extends FormRequest
 
             $this->merge(['educations' => $normalized]);
         }
+
+        if ($this->has('phone') && is_string($this->input('phone')) && trim($this->input('phone')) !== '') {
+            $this->merge(['phone' => \App\Helpers\PhoneNumberHelper::normalize($this->input('phone'))]);
+        }
+
+        if (is_array($this->input('emergency_contacts'))) {
+            $this->merge([
+                'emergency_contacts' => \App\Helpers\PhoneNumberHelper::normalizeNestedPhones($this->input('emergency_contacts')),
+            ]);
+        }
     }
 
     /**
@@ -118,7 +128,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'npwp' => ['nullable', 'string', 'regex:/^\d{15,16}$/'],
             'bpjs_health_number' => ['nullable', 'string', 'max:30'],
             'bpjs_employment_number' => ['nullable', 'string', 'max:30'],
-            'phone' => ['required', 'string', 'max:20'],
+            'phone' => ['required', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'date_of_birth' => ['required', 'date', 'before:today'],
             'gender' => ['required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
             'marital_status' => ['nullable', 'string', 'in:single,married,divorced,widowed'],
@@ -196,7 +206,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'emergency_contacts' => ['required', 'array', 'min:1'],
             'emergency_contacts.*.full_name' => ['required', 'string', 'max:255'],
             'emergency_contacts.*.relationship' => ['required', 'string', 'max:100'],
-            'emergency_contacts.*.phone' => ['required', 'string', 'max:20'],
+            'emergency_contacts.*.phone' => ['required', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'emergency_contacts.*.email' => ['nullable', 'email', 'max:255'],
         ];
     }
@@ -286,6 +296,8 @@ class EmployeeProfileStoreRequest extends FormRequest
             'work_experiences.*.end_month_year.regex' => 'End month & year format is invalid. Use YYYY-MM.',
             'monthly_salary.max' => 'Monthly salary cannot exceed Rp 1,000,000,000.',
             'monthly_salary.min' => 'Monthly salary must be at least 0.',
+            'phone.regex' => \App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
+            'emergency_contacts.*.phone.regex' => 'Emergency contact '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
         ];
     }
 

@@ -108,6 +108,16 @@ class EmployeeProfileUpdateRequest extends FormRequest
 
             $this->merge(['educations' => $normalized]);
         }
+
+        if ($this->has('phone') && is_string($this->input('phone')) && trim($this->input('phone')) !== '') {
+            $this->merge(['phone' => \App\Helpers\PhoneNumberHelper::normalize($this->input('phone'))]);
+        }
+
+        if (is_array($this->input('emergency_contacts'))) {
+            $this->merge([
+                'emergency_contacts' => \App\Helpers\PhoneNumberHelper::normalizeNestedPhones($this->input('emergency_contacts')),
+            ]);
+        }
     }
 
     /**
@@ -138,7 +148,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'npwp' => ['nullable', 'string', 'regex:/^\d{15,16}$/'],
             'bpjs_health_number' => ['nullable', 'string', 'max:30'],
             'bpjs_employment_number' => ['nullable', 'string', 'max:30'],
-            'phone' => ['sometimes', 'required', 'string', 'max:20'],
+            'phone' => ['sometimes', 'required', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before:today'],
             'gender' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
             'marital_status' => ['nullable', 'string', 'in:single,married,divorced,widowed'],
@@ -222,7 +232,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'emergency_contacts.*.id' => ['nullable', 'integer', 'exists:emergency_contacts,id'],
             'emergency_contacts.*.full_name' => ['sometimes', 'string', 'max:255'],
             'emergency_contacts.*.relationship' => ['sometimes', 'string', 'max:100'],
-            'emergency_contacts.*.phone' => ['sometimes', 'string', 'max:20'],
+            'emergency_contacts.*.phone' => ['sometimes', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'emergency_contacts.*.email' => ['nullable', 'email', 'max:255'],
         ];
     }
@@ -307,6 +317,8 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'work_experiences.*.end_month_year.regex' => 'End month & year format is invalid. Use YYYY-MM.',
             'monthly_salary.max' => 'Monthly salary cannot exceed Rp 1,000,000,000.',
             'monthly_salary.min' => 'Monthly salary must be at least 0.',
+            'phone.regex' => \App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
+            'emergency_contacts.*.phone.regex' => 'Emergency contact '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
         ];
     }
 
