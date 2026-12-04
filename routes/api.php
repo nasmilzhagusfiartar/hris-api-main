@@ -175,8 +175,8 @@ Route::prefix('v1')
             Route::get('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'getUrlscan']);
 
             Route::get('cti/dns-monitor', [DnsMonitorController::class, 'index']);
-            Route::post('cti/dns-monitor/refresh', [DnsMonitorController::class, 'refresh']);
-            Route::get('cti/resolve-ip', [DnsMonitorController::class, 'resolveIp']);
+            Route::post('cti/dns-monitor/refresh', [DnsMonitorController::class, 'refresh'])->middleware('throttle:5,1');
+            Route::get('cti/resolve-ip', [DnsMonitorController::class, 'resolveIp'])->middleware('throttle:30,1');
 
             Route::get('cti/audit-logs', [AuditLogController::class, 'index']);
             Route::get('cti/audit-logs/export', [AuditLogController::class, 'export'])

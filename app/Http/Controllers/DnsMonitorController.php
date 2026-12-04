@@ -7,23 +7,27 @@ use App\Jobs\RefreshDnsMonitorJob;
 use App\Models\DnsMonitorSnapshot;
 use App\Models\MonitoredDomain;
 use App\Services\DomainDnsService;
+use App\Services\PublicDomainValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
 
 class DnsMonitorController extends Controller implements HasMiddleware
 {
     public function __construct(
-        private DomainDnsService $dnsService
+        private DomainDnsService $dnsService,
+        private PublicDomainValidator $domainValidator
     ) {}
 
     public static function middleware(): array
     {
         return [
             new Middleware(PermissionMiddleware::using(['cti.brand-protection.view']), only: ['index', 'refresh', 'resolveIp']),
+            new Middleware(RoleMiddleware::using(['super-admin|security']), only: ['index', 'refresh', 'resolveIp']),
         ];
     }
 
@@ -124,7 +128,7 @@ class DnsMonitorController extends Controller implements HasMiddleware
 
     /**
      * GET /api/v1/cti/resolve-ip?domain=...
-     * Resolves public IP for a domain or subdomain with anti-SSRF protection.
+     * Resolves public IP strictly for registered Monitored Domains (or their subdomains) with anti-SSRF protection.
      */
     public function resolveIp(Request $request): JsonResponse
     {
@@ -133,7 +137,32 @@ class DnsMonitorController extends Controller implements HasMiddleware
         ]);
 
         try {
-            $resolved = $this->dnsService->resolvePublicIp($validated['domain']);
+            $normalized = $this->domainValidator->validateAndNormalize($validated['domain']);
+
+            $monitoredDomains = MonitoredDomain::active()
+                ->pluck('domain')
+                ->map(fn ($d) => strtolower(trim((string) $d)))
+                ->filter()
+                ->all();
+
+            $isAllowed = false;
+            foreach ($monitoredDomains as $monitored) {
+                if ($normalized === $monitored || str_ends_with($normalized, '.'.$monitored)) {
+                    $isAllowed = true;
+                    break;
+                }
+            }
+
+            if (! $isAllowed) {
+                return ResponseHelper::jsonResponse(
+                    false,
+                    'Only registered monitored domains or their subdomains can be resolved.',
+                    ['errors' => ['domain' => ['Only registered monitored domains or their subdomains can be resolved.']]],
+                    422
+                );
+            }
+
+            $resolved = $this->dnsService->resolvePublicIp($normalized);
 
             // Persist resolved IP in snapshot if already tracked
             DnsMonitorSnapshot::where('domain', $resolved['domain'])
