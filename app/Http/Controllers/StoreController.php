@@ -10,11 +10,14 @@ use App\Http\Resources\PaginateResource;
 use App\Http\Resources\StoreResource;
 use App\Interfaces\StoreRepositoryInterface;
 use App\Models\EmployeeProfile;
+use App\Models\Store;
+use App\Models\Team;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -31,6 +34,7 @@ class StoreController extends Controller implements HasMiddleware
             new Middleware(PermissionMiddleware::using(['store-create']), only: ['store']),
             new Middleware(PermissionMiddleware::using(['store-edit']), only: ['update']),
             new Middleware(PermissionMiddleware::using(['store-delete']), only: ['destroy']),
+            new Middleware(PermissionMiddleware::using(['team-create']), only: ['generateDefaultTeams']),
         ];
     }
 
@@ -185,6 +189,74 @@ class StoreController extends Controller implements HasMiddleware
                 'total_vendors' => $grouped->count(),
                 'total_vendor_employees' => $employees->count(),
                 'vendors' => $grouped,
+            ], 200);
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Store Not Found', null, 404);
+        } catch (HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * Generate missing default operational teams for an existing Store location without duplicating existing ones.
+     */
+    public function generateDefaultTeams(string|int $id): JsonResponse
+    {
+        try {
+            $store = $this->storeRepository->getById($id);
+
+            if ($store->type !== Store::TYPE_STORE) {
+                return ResponseHelper::jsonResponse(
+                    false,
+                    'Default store teams can only be generated for store locations.',
+                    null,
+                    422
+                );
+            }
+
+            $createdNames = DB::transaction(function () use ($store) {
+                $existingNames = Team::where('store_id', $store->id)
+                    ->pluck('name')
+                    ->map(fn ($name) => mb_strtolower(trim((string) $name)))
+                    ->all();
+
+                $created = [];
+                foreach (Store::DEFAULT_STORE_TEAMS as $teamDef) {
+                    $normalized = mb_strtolower(trim($teamDef['name']));
+                    if (in_array($normalized, $existingNames, true)) {
+                        continue;
+                    }
+
+                    Team::create([
+                        'store_id' => $store->id,
+                        'name' => $teamDef['name'],
+                        'description' => $teamDef['description'],
+                        'status' => 'active',
+                        'expected_size' => 10,
+                        'department' => null,
+                        'responsibilities' => [],
+                    ]);
+
+                    $existingNames[] = $normalized;
+                    $created[] = $teamDef['name'];
+                }
+
+                return $created;
+            });
+
+            $createdCount = count($createdNames);
+            $totalTeams = Team::where('store_id', $store->id)->count();
+            $message = $createdCount > 0
+                ? "{$createdCount} default ".($createdCount === 1 ? 'team' : 'teams').' created.'
+                : 'All default teams already exist (0 teams created).';
+
+            return ResponseHelper::jsonResponse(true, $message, [
+                'store_id' => $store->id,
+                'created_count' => $createdCount,
+                'created_teams' => $createdNames,
+                'total_teams' => $totalTeams,
             ], 200);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Store Not Found', null, 404);
