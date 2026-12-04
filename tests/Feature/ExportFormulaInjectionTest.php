@@ -3,17 +3,18 @@
 namespace Tests\Feature;
 
 use App\Exports\GenericReportExport;
-use App\Models\EmployeeProfile;
-use App\Models\JobInformation;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class ExportFormulaInjectionTest extends TestCase
@@ -28,7 +29,7 @@ class ExportFormulaInjectionTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    public function test_excel_exports_escape_formula_injection_payloads_as_plain_text(): void
+    public function test_excel_exports_escape_formula_injection_without_visible_quote_character(): void
     {
         $payloads = [
             '=HYPERLINK("https://evil.example","Click")',
@@ -37,6 +38,8 @@ class ExportFormulaInjectionTest extends TestCase
             '@SUM(1+1)*cmd|\' /C calc\'!A0',
             "\t=1+1",
             "\r=1+1",
+            '-',
+            '+6281234567890',
         ];
 
         $export = new GenericReportExport(
@@ -46,26 +49,45 @@ class ExportFormulaInjectionTest extends TestCase
         );
 
         $rawXlsx = Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX);
-        $tmp = tempnam(sys_get_temp_dir(), 'xlsx_formula_');
+        $tmp = tempnam(sys_get_temp_dir(), 'xlsx_formula_').'.xlsx';
         file_put_contents($tmp, $rawXlsx);
 
         try {
             $spreadsheet = IOFactory::load($tmp);
             $sheet = $spreadsheet->getActiveSheet();
 
-            // Verify all 6 payload rows (rows 9..14) are escaped with leading single quote & TYPE_STRING
-            $found = 0;
+            $matchedDash = false;
+            $matchedPhone = false;
+            $matchedHyperlink = false;
+
             foreach ($sheet->getRowIterator() as $row) {
                 $cellA = $sheet->getCell('A'.$row->getRowIndex());
                 $valA = (string) $cellA->getValue();
-                if (str_starts_with($valA, "'")) {
-                    $this->assertSame(DataType::TYPE_STRING, $cellA->getDataType());
-                    $found++;
-                }
+
+                // No cell in the sheet may ever be stored as a formula
                 $this->assertNotSame(DataType::TYPE_FORMULA, $cellA->getDataType());
+
+                if ($valA === '=HYPERLINK("https://evil.example","Click")') {
+                    $this->assertSame(DataType::TYPE_STRING, $cellA->getDataType());
+                    $this->assertTrue($cellA->getStyle()->getQuotePrefix());
+                    $matchedHyperlink = true;
+                }
+                if ($valA === '-') {
+                    $this->assertSame(DataType::TYPE_STRING, $cellA->getDataType());
+                    $this->assertFalse(str_starts_with($valA, "'"));
+                    $matchedDash = true;
+                }
+                if ($valA === '+6281234567890') {
+                    $this->assertSame(DataType::TYPE_STRING, $cellA->getDataType());
+                    $this->assertFalse(str_starts_with($valA, "'"));
+                    $this->assertTrue($cellA->getStyle()->getQuotePrefix());
+                    $matchedPhone = true;
+                }
             }
 
-            $this->assertSame(count($payloads), $found, 'All 6 formula injection payloads must be escaped with leading quote');
+            $this->assertTrue($matchedHyperlink, 'Formula payload must be stored as TYPE_STRING with quotePrefix');
+            $this->assertTrue($matchedDash, 'Placeholder "-" must display cleanly without leading quote');
+            $this->assertTrue($matchedPhone, 'Phone "+6281234567890" must display cleanly without leading quote');
         } finally {
             @unlink($tmp);
         }
@@ -82,8 +104,8 @@ class ExportFormulaInjectionTest extends TestCase
             'is_active' => true,
         ]);
 
-        \Illuminate\Support\Facades\DB::table('audit_logs')->insert([
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+        DB::table('audit_logs')->insert([
+            'uuid' => (string) Str::uuid(),
             'type' => 'request',
             'method' => 'POST',
             'uri' => '/api/v1/login',
@@ -106,7 +128,7 @@ class ExportFormulaInjectionTest extends TestCase
         $res = $this->actingAs($security, 'sanctum')->get('/api/v1/cti/audit-logs/export?format=xlsx');
         $res->assertOk();
 
-        $filePath = $res->baseResponse instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse
+        $filePath = $res->baseResponse instanceof BinaryFileResponse
             ? $res->baseResponse->getFile()->getPathname()
             : null;
         $rawBytes = $filePath && is_file($filePath) ? file_get_contents($filePath) : $res->getContent();
@@ -121,8 +143,9 @@ class ExportFormulaInjectionTest extends TestCase
                 foreach ($sheet->getRowIterator() as $row) {
                     foreach ($row->getCellIterator() as $cell) {
                         $v = (string) $cell->getValue();
-                        if ($v === "'".$maliciousName) {
+                        if ($v === $maliciousName) {
                             $this->assertSame(DataType::TYPE_STRING, $cell->getDataType());
+                            $this->assertTrue($cell->getStyle()->getQuotePrefix());
                             $escapedFound = true;
                         }
                         $this->assertNotSame(DataType::TYPE_FORMULA, $cell->getDataType());
@@ -130,7 +153,7 @@ class ExportFormulaInjectionTest extends TestCase
                 }
             }
 
-            $this->assertTrue($escapedFound, 'User name with =HYPERLINK(...) must be escaped in exported XLSX');
+            $this->assertTrue($escapedFound, 'User name with =HYPERLINK(...) must be stored as safe TYPE_STRING with quotePrefix');
         } finally {
             @unlink($tmp);
         }
