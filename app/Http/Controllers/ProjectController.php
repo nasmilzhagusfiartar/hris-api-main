@@ -219,6 +219,24 @@ class ProjectController extends Controller implements HasMiddleware
                     'is_event_staff' => ($emp->jobInformation?->work_location instanceof \BackedEnum
                         ? $emp->jobInformation->work_location->value
                         : (string) $emp->jobInformation?->work_location) === 'event',
+                    'user' => [
+                        'id' => $emp->user?->id,
+                        'name' => $emp->user?->name,
+                        'email' => $emp->user?->email,
+                        'profile_photo' => \App\Helpers\StorageUrlHelper::imageUrl($emp->user?->profile_photo),
+                    ],
+                    'job_information' => [
+                        'job_title' => $emp->jobInformation?->job_title,
+                        'work_location' => $emp->jobInformation?->work_location instanceof \BackedEnum
+                            ? $emp->jobInformation->work_location->value
+                            : (string) $emp->jobInformation?->work_location,
+                        'store_id' => $emp->jobInformation?->store_id,
+                        'store' => $emp->jobInformation?->store ? [
+                            'id' => $emp->jobInformation->store->id,
+                            'name' => $emp->jobInformation->store->name,
+                            'type' => $emp->jobInformation->store->type,
+                        ] : null,
+                    ],
                 ]);
 
             return ResponseHelper::jsonResponse(true, 'Eligible Members Retrieved Successfully', $employees, 200);

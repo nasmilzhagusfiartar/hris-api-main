@@ -16,7 +16,7 @@ class ProjectUpdateRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'type' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(ProjectType::cases(), 'value'))],
             'venue' => ['nullable', 'string', 'max:255'],
-            'priority' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(ProjectPriority::cases(), 'value'))],
+            'priority' => ['nullable', 'string', 'in:'.implode(',', array_column(ProjectPriority::cases(), 'value'))],
             'status' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(ProjectStatus::cases(), 'value'))],
             'start_date' => ['sometimes', 'required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],

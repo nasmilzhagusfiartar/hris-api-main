@@ -25,7 +25,7 @@ class ProjectStoreRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'string', 'in:'.implode(',', array_column(ProjectType::cases(), 'value'))],
             'venue' => ['nullable', 'string', 'max:255'],
-            'priority' => ['required', 'string', 'in:'.implode(',', array_column(ProjectPriority::cases(), 'value'))],
+            'priority' => ['nullable', 'string', 'in:'.implode(',', array_column(ProjectPriority::cases(), 'value'))],
             'status' => ['required', 'string', 'in:'.implode(',', array_column(ProjectStatus::cases(), 'value'))],
             'start_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
