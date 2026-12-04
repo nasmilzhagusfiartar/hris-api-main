@@ -540,14 +540,18 @@ class ProfileChangeRequestService
         $currentYear = (int) date('Y');
 
         if ($section === ProfileChangeRequest::SECTION_PERSONAL_IDENTITY) {
+            $maxBirthDate = now()->subYears(15)->format('Y-m-d');
             $validator = Validator::make($payload, [
                 'name' => ['sometimes', 'required', 'string', 'max:255'],
                 'identity_number' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('employee_profiles', 'identity_number')->ignore($employee->id)],
                 'place_of_birth' => ['sometimes', 'required', 'string', 'max:100'],
-                'date_of_birth' => ['sometimes', 'required', 'date', 'before:today'],
+                'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'before_or_equal:'.$maxBirthDate],
                 'gender' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
                 'marital_status' => ['sometimes', 'nullable', 'string', 'in:single,married,divorced,widowed'],
                 'number_of_dependents' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:3'],
+            ], [
+                'date_of_birth.before' => 'Date of birth cannot be in the future.',
+                'date_of_birth.before_or_equal' => 'Employee must be at least 15 years old.',
             ]);
 
             return $validator->validate();

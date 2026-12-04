@@ -380,4 +380,81 @@ class ProfileChangeRequestTest extends TestCase
                 ->assertStatus(403);
         }
     }
+
+    public function test_birth_date_validation_rejects_future_and_under_15_years_old(): void
+    {
+        $createPerm = Permission::firstOrCreate(['name' => 'employee-create', 'guard_name' => 'sanctum']);
+        Role::findByName('admin', 'sanctum')->givePermissionTo($createPerm);
+
+        [$adminUser] = $this->createEmployee('Admin Dob', 'admin', 'full_time', $this->ho);
+        [$empUser] = $this->createEmployee('Emp Dob', 'employee', 'full_time', $this->store);
+
+        $futureDob = now()->addDays(10)->format('Y-m-d');
+        $under15Dob = now()->subYears(14)->format('Y-m-d');
+
+        // 1. Profile Change Request rejects future DOB and age < 15
+        $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => ['date_of_birth' => $futureDob],
+            ])
+            ->assertStatus(422);
+
+        $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => ['date_of_birth' => $under15Dob],
+            ])
+            ->assertStatus(422);
+
+        // 2. Add Employee endpoint rejects future DOB and age < 15
+        $basePayload = [
+            'name' => 'Young Candidate',
+            'email' => 'young.dob@test.local',
+            'password' => 'Password123!',
+            'roles' => ['employee'],
+            'identity_number' => '3171000000007777',
+            'phone' => '081234567890',
+            'date_of_birth' => $futureDob,
+            'gender' => 'male',
+            'place_of_birth' => 'Jakarta',
+            'address' => 'Jl. Test',
+            'city' => 'Jakarta',
+            'postal_code' => '10110',
+            'job_title' => 'Staff',
+            'store_id' => $this->store->id,
+            'years_experience' => 0,
+            'status' => 'active',
+            'employment_type' => 'full_time',
+            'work_location' => 'store',
+            'start_date' => '2025-01-01',
+            'monthly_salary' => 5000000,
+            'bank_name' => 'bca',
+            'account_number' => '5555666677',
+            'account_holder_name' => 'Young Candidate',
+            'educations' => [[
+                'level' => 'sma_smk',
+                'institution' => 'SMAN 1',
+                'start_year' => 2020,
+                'end_year' => 2023,
+                'is_highest' => true,
+            ]],
+            'emergency_contacts' => [[
+                'full_name' => 'Parent',
+                'relationship' => 'Parent',
+                'phone' => '081299998888',
+            ]],
+        ];
+
+        $this->actingAs($adminUser, 'sanctum')
+            ->postJson('/api/v1/employees', $basePayload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['date_of_birth']);
+
+        $basePayload['date_of_birth'] = $under15Dob;
+        $this->actingAs($adminUser, 'sanctum')
+            ->postJson('/api/v1/employees', $basePayload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['date_of_birth']);
+    }
 }

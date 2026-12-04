@@ -138,6 +138,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
         $userId = $employee?->user_id;
         $bankId = $employee?->bankInformation?->id;
         $currentYear = (int) date('Y');
+        $maxBirthDate = now()->subYears(15)->format('Y-m-d');
 
         return [
             // User fields
@@ -155,7 +156,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'bpjs_health_number' => ['nullable', 'string', 'max:30'],
             'bpjs_employment_number' => ['nullable', 'string', 'max:30'],
             'phone' => ['sometimes', 'required', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
-            'date_of_birth' => ['sometimes', 'required', 'date', 'before:today'],
+            'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'before_or_equal:'.$maxBirthDate],
             'gender' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
             'marital_status' => ['nullable', 'string', 'in:single,married,divorced,widowed'],
             'number_of_dependents' => ['nullable', 'integer', 'min:0', 'max:3'],
@@ -327,6 +328,8 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'phone.regex' => \App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
             'emergency_contacts.*.phone.regex' => 'Emergency contact '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
             'family_members.*.phone.regex' => 'Family member '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
+            'date_of_birth.before' => 'Date of birth cannot be in the future.',
+            'date_of_birth.before_or_equal' => 'Employee must be at least 15 years old.',
         ];
     }
 
