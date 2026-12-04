@@ -2,15 +2,19 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\EscapesSpreadsheetFormulas;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class PayrollRecapSummarySheet implements FromArray, ShouldAutoSize, WithStyles, WithTitle
+class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithStyles, WithTitle
 {
+    use EscapesSpreadsheetFormulas;
     /**
      * @param  array<string, mixed>  $report
      * @param  array<string, mixed>  $meta
