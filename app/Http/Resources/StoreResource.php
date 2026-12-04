@@ -17,6 +17,7 @@ class StoreResource extends JsonResource
             'brand' => $this->brand,
             'city' => $this->city,
             'address' => $this->address,
+            'phone' => $this->phone,
             'is_active' => (bool) $this->is_active,
             'head_user_id' => $this->head_user_id,
             'head' => $this->whenLoaded('head', function () {

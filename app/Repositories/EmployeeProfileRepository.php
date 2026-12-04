@@ -563,6 +563,7 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
                 'relationship' => trim((string) $item['relationship']),
                 'date_of_birth' => ! empty($item['date_of_birth']) ? $item['date_of_birth'] : null,
                 'occupation' => isset($item['occupation']) && trim((string) $item['occupation']) !== '' ? trim((string) $item['occupation']) : null,
+                'phone' => isset($item['phone']) && trim((string) $item['phone']) !== '' ? trim((string) $item['phone']) : null,
                 'is_dependent' => ! empty($item['is_dependent']),
             ]);
         }
@@ -589,6 +590,7 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
                 'relationship' => trim((string) $item['relationship']),
                 'date_of_birth' => ! empty($item['date_of_birth']) ? $item['date_of_birth'] : null,
                 'occupation' => isset($item['occupation']) && trim((string) $item['occupation']) !== '' ? trim((string) $item['occupation']) : null,
+                'phone' => isset($item['phone']) && trim((string) $item['phone']) !== '' ? trim((string) $item['phone']) : null,
                 'is_dependent' => ! empty($item['is_dependent']),
             ];
 

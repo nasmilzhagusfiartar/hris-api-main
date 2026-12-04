@@ -128,6 +128,7 @@ class StoreRepository implements StoreRepositoryInterface
                 'brand' => $data['brand'],
                 'city' => $data['city'],
                 'address' => $data['address'] ?? null,
+                'phone' => $data['phone'] ?? null,
                 'is_active' => $data['is_active'] ?? true,
                 'head_user_id' => $data['head_user_id'] ?? null,
             ]);

@@ -53,6 +53,7 @@ class Store extends Model
         'brand',
         'city',
         'address',
+        'phone',
         'is_active',
         'head_user_id',
     ];

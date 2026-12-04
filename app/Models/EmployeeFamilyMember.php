@@ -18,6 +18,7 @@ class EmployeeFamilyMember extends Model
         'relationship',
         'date_of_birth',
         'occupation',
+        'phone',
         'is_dependent',
     ];
 

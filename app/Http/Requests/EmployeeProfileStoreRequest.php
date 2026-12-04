@@ -103,6 +103,12 @@ class EmployeeProfileStoreRequest extends FormRequest
                 'emergency_contacts' => \App\Helpers\PhoneNumberHelper::normalizeNestedPhones($this->input('emergency_contacts')),
             ]);
         }
+
+        if (is_array($this->input('family_members'))) {
+            $this->merge([
+                'family_members' => \App\Helpers\PhoneNumberHelper::normalizeNestedPhones($this->input('family_members')),
+            ]);
+        }
     }
 
     /**
@@ -151,6 +157,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'family_members.*.relationship' => ['required', 'string', 'in:spouse,child,parent,sibling'],
             'family_members.*.date_of_birth' => ['nullable', 'date'],
             'family_members.*.occupation' => ['nullable', 'string', 'max:255'],
+            'family_members.*.phone' => ['nullable', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'family_members.*.is_dependent' => ['nullable', 'boolean'],
 
             // Certifications fields (optional array)
@@ -298,6 +305,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'monthly_salary.min' => 'Monthly salary must be at least 0.',
             'phone.regex' => \App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
             'emergency_contacts.*.phone.regex' => 'Emergency contact '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
+            'family_members.*.phone.regex' => 'Family member '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
         ];
     }
 

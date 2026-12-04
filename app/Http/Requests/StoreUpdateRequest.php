@@ -20,6 +20,11 @@ class StoreUpdateRequest extends FormRequest
             $merge['address'] = null;
         }
 
+        if ($this->has('phone')) {
+            $rawPhone = is_string($this->input('phone')) ? trim($this->input('phone')) : '';
+            $merge['phone'] = $rawPhone === '' ? null : \App\Helpers\PhoneNumberHelper::normalize($rawPhone);
+        }
+
         if ($this->has('head_user_id') && ($this->input('head_user_id') === '' || $this->input('head_user_id') === null)) {
             $merge['head_user_id'] = null;
         }
@@ -53,8 +58,16 @@ class StoreUpdateRequest extends FormRequest
             'brand' => $brandRules,
             'city' => ['sometimes', 'required', 'string', 'max:100'],
             'address' => ['nullable', 'string'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'is_active' => ['sometimes', 'boolean'],
             'head_user_id' => ['nullable', 'integer', 'exists:users,id'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'phone.regex' => 'Store '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
         ];
     }
 

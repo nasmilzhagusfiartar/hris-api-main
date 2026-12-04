@@ -15,6 +15,7 @@ class EmployeeFamilyMemberResource extends JsonResource
             'relationship' => $this->relationship,
             'date_of_birth' => $this->date_of_birth?->format('Y-m-d'),
             'occupation' => $this->occupation,
+            'phone' => $this->phone,
             'is_dependent' => (bool) $this->is_dependent,
         ];
     }
