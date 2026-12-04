@@ -134,7 +134,7 @@ class TeamRepository implements TeamRepositoryInterface
         $activities = [];
 
         // 1. Audit Log entries related to this team (add/remove member, update team / lead)
-        if (\Illuminate\Support\Facades\Schema::hasTable('telescope_entries')) {
+        if (\Illuminate\Support\Facades\Schema::hasTable('audit_logs')) {
             try {
                 $uriExpr = DB::getDriverName() === 'sqlite'
                     ? "json_extract(content, '$.uri')"
@@ -144,7 +144,7 @@ class TeamRepository implements TeamRepositoryInterface
                     : "JSON_UNQUOTE(JSON_EXTRACT(content, '$.method'))";
 
                 $teamUriPattern = "%/api/v1/teams/{$team->id}%";
-                $logs = DB::table('telescope_entries')
+                $logs = DB::table('audit_logs')
                     ->where('type', 'request')
                     ->whereRaw("{$uriExpr} LIKE ?", [$teamUriPattern])
                     ->whereRaw("{$methodExpr} IN ('POST', 'PUT', 'PATCH', 'DELETE')")

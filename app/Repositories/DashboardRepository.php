@@ -576,10 +576,10 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         // 4. Login gagal 24 jam terakhir
         $failedLogins24hCount = 0;
-        if (DB::getSchemaBuilder()->hasTable('telescope_entries')) {
+        if (DB::getSchemaBuilder()->hasTable('audit_logs')) {
             try {
                 $sinceUtc = now()->subHours(24)->setTimezone('UTC')->format('Y-m-d H:i:s');
-                $failedLogins24hCount = (int) DB::table('telescope_entries')
+                $failedLogins24hCount = (int) DB::table('audit_logs')
                     ->where('type', 'request')
                     ->where('created_at', '>=', $sinceUtc)
                     ->where('content', 'like', '%/login%')
@@ -605,10 +605,10 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         // 6. Failed MFA attempts in the last 24 hours
         $mfaFailed24hCount = 0;
-        if (DB::getSchemaBuilder()->hasTable('telescope_entries')) {
+        if (DB::getSchemaBuilder()->hasTable('audit_logs')) {
             try {
                 $sinceUtc = now()->subHours(24)->setTimezone('UTC')->format('Y-m-d H:i:s');
-                $mfaFailed24hCount = (int) DB::table('telescope_entries')
+                $mfaFailed24hCount = (int) DB::table('audit_logs')
                     ->where('type', 'request')
                     ->where('created_at', '>=', $sinceUtc)
                     ->where('content', 'like', '%"mfa_event":"mfa_failed"%')

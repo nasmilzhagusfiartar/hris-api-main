@@ -107,8 +107,8 @@ class DeletedEmployeeAuthBlockTest extends TestCase
             ->assertJsonPath('message', EnsureUserIsActive::DEACTIVATED_MESSAGE);
 
         // 6. Audit log recorded account_deactivated
-        if (Schema::hasTable('telescope_entries')) {
-            $deactivatedLog = DB::table('telescope_entries')
+        if (Schema::hasTable('audit_logs')) {
+            $deactivatedLog = DB::table('audit_logs')
                 ->where('content', 'like', '%account_deactivated%')
                 ->where('content', 'like', '%deleted-emp@example.com%')
                 ->exists();
@@ -125,8 +125,8 @@ class DeletedEmployeeAuthBlockTest extends TestCase
             'password' => 'Secret123!',
         ])->assertStatus(200);
 
-        if (Schema::hasTable('telescope_entries')) {
-            $reactivatedLog = DB::table('telescope_entries')
+        if (Schema::hasTable('audit_logs')) {
+            $reactivatedLog = DB::table('audit_logs')
                 ->where('content', 'like', '%account_reactivated%')
                 ->where('content', 'like', '%deleted-emp@example.com%')
                 ->exists();

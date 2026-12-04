@@ -136,7 +136,7 @@ class EmployeeProfilePdfExportTest extends TestCase
         $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
 
         // Verify Audit Log entry recorded
-        $auditRows = DB::table('telescope_entries')
+        $auditRows = DB::table('audit_logs')
             ->where('type', 'request')
             ->get()
             ->map(fn ($r) => json_decode((string) $r->content, true))
@@ -225,7 +225,7 @@ class EmployeeProfilePdfExportTest extends TestCase
         $this->get("/api/v1/employees/{$employee->id}/export-pdf?include_salary=1")
             ->assertStatus(200);
 
-        $hrAudit = DB::table('telescope_entries')
+        $hrAudit = DB::table('audit_logs')
             ->where('type', 'request')
             ->orderByDesc('sequence')
             ->get()
@@ -264,7 +264,7 @@ class EmployeeProfilePdfExportTest extends TestCase
         $this->get("/api/v1/employees/{$employee->id}/export-pdf?include_salary=1&show_full_sensitive=1")
             ->assertStatus(200);
 
-        $saAudit = DB::table('telescope_entries')
+        $saAudit = DB::table('audit_logs')
             ->where('type', 'request')
             ->orderByDesc('sequence')
             ->get()

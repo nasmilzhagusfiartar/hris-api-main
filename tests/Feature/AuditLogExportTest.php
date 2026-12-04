@@ -36,12 +36,12 @@ class AuditLogExportTest extends TestCase
 
     private function insertAuditEntry(array $content, ?string $createdAt = null): void
     {
-        DB::table('telescope_entries')->insert([
+        DB::table('audit_logs')->insert([
             'uuid' => (string) Str::uuid(),
-            'batch_id' => (string) Str::uuid(),
-            'family_hash' => null,
-            'should_display_on_index' => 1,
             'type' => 'request',
+            'method' => $content['method'] ?? 'GET',
+            'uri' => $content['uri'] ?? '/',
+            'response_status' => $content['response_status'] ?? 200,
             'content' => json_encode($content),
             'created_at' => $createdAt ?? now('UTC')->format('Y-m-d H:i:s'),
         ]);
@@ -79,7 +79,7 @@ class AuditLogExportTest extends TestCase
         $this->assertStringStartsWith('%PDF-', (string) $pdfResponse->getContent());
 
         // Verify audit_log_exported recorded for PDF
-        $exportedPdf = DB::table('telescope_entries')
+        $exportedPdf = DB::table('audit_logs')
             ->where('type', 'request')
             ->where('content', 'like', '%"mfa_event":"audit_log_exported"%')
             ->where('content', 'like', '%"format":"pdf"%')
@@ -94,7 +94,7 @@ class AuditLogExportTest extends TestCase
             (string) $xlsxResponse->headers->get('content-type')
         );
 
-        $exportedXlsx = DB::table('telescope_entries')
+        $exportedXlsx = DB::table('audit_logs')
             ->where('type', 'request')
             ->where('content', 'like', '%"mfa_event":"audit_log_exported"%')
             ->where('content', 'like', '%"format":"xlsx"%')
@@ -122,20 +122,20 @@ class AuditLogExportTest extends TestCase
         for ($i = 0; $i < $totalToInsert; $i++) {
             $chunk[] = [
                 'uuid' => (string) Str::uuid(),
-                'batch_id' => $batchId,
-                'family_hash' => null,
-                'should_display_on_index' => 1,
                 'type' => 'request',
+                'method' => 'GET',
+                'uri' => '/api/v1/employees',
+                'response_status' => 200,
                 'content' => $payload,
                 'created_at' => $now,
             ];
             if (count($chunk) === 500) {
-                DB::table('telescope_entries')->insert($chunk);
+                DB::table('audit_logs')->insert($chunk);
                 $chunk = [];
             }
         }
         if (! empty($chunk)) {
-            DB::table('telescope_entries')->insert($chunk);
+            DB::table('audit_logs')->insert($chunk);
         }
 
         Sanctum::actingAs($admin);

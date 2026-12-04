@@ -11,11 +11,8 @@ use Illuminate\Support\Str;
 class MfaAuditLogger
 {
     /**
-     * Record an MFA security event into the existing Audit Log (telescope_entries).
-     *
-     * Supported events:
-     * mfa_enabled, mfa_disabled, mfa_success, mfa_failed,
-     * mfa_recovery_used, mfa_locked, mfa_reset
+     * Record a security or business audit event into the permanent `audit_logs` table
+     * (completely independent of Laravel Telescope).
      *
      * @param  array<string, mixed>  $meta
      */
@@ -26,21 +23,21 @@ class MfaAuditLogger
         array $meta = [],
         int $statusCode = 200
     ): void {
-        if (! Schema::hasTable('telescope_entries')) {
+        if (! Schema::hasTable('audit_logs')) {
             return;
         }
 
         try {
             $ipAddress = $request?->ip() ?: '127.0.0.1';
             $userAgent = (string) ($request?->userAgent() ?: 'CLI / System');
-            $uri = $request ? ('/'.$request->path()) : '/artisan/mfa-reset';
+            $uri = $request ? ('/'.$request->path()) : '/artisan/'.$event;
             $method = $request ? strtoupper($request->method()) : 'CLI';
 
             $content = [
                 'ip_address' => $ipAddress,
                 'uri' => $uri,
                 'method' => $method,
-                'controller_action' => 'MFA::'.$event,
+                'controller_action' => 'Audit::'.$event,
                 'headers' => [
                     'user-agent' => $userAgent,
                 ],
@@ -55,17 +52,19 @@ class MfaAuditLogger
                 'mfa_meta' => $meta,
             ];
 
-            DB::table('telescope_entries')->insert([
+            DB::table('audit_logs')->insert([
                 'uuid' => (string) Str::uuid(),
-                'batch_id' => (string) Str::uuid(),
-                'family_hash' => null,
-                'should_display_on_index' => true,
                 'type' => 'request',
-                'content' => json_encode($content, JSON_UNESCAPED_SLASHES),
+                'event' => $event,
+                'user_id' => $actor?->id,
+                'method' => $method,
+                'uri' => Str::limit($uri, 500, ''),
+                'response_status' => $statusCode,
+                'content' => json_encode($content),
                 'created_at' => now('UTC')->format('Y-m-d H:i:s'),
             ]);
-        } catch (\Throwable $e) {
-            // Never block auth/MFA flow if audit table insert fails
+        } catch (\Throwable) {
+            // Never block business/auth flows if audit log insert fails
         }
     }
 }

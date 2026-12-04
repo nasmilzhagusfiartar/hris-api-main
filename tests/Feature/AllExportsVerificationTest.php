@@ -125,7 +125,7 @@ class AllExportsVerificationTest extends TestCase
 
         // Verify report_exported logged in Audit Log
         $this->assertTrue(
-            DB::table('telescope_entries')
+            DB::table('audit_logs')
                 ->where('type', 'request')
                 ->where('content', 'like', '%"mfa_event":"report_exported"%')
                 ->exists(),

@@ -134,12 +134,12 @@ class TeamInactiveMemberCleanupTest extends TestCase
         $this->assertSame($stayProfile->id, $detailRes->json('data.members.0.employee.id'));
 
         // Audit log recorded team_member_removed & team_lead_unassigned
-        if (Schema::hasTable('telescope_entries')) {
+        if (Schema::hasTable('audit_logs')) {
             $this->assertTrue(
-                DB::table('telescope_entries')->where('content', 'like', '%team_member_removed%')->exists()
+                DB::table('audit_logs')->where('content', 'like', '%team_member_removed%')->exists()
             );
             $this->assertTrue(
-                DB::table('telescope_entries')->where('content', 'like', '%team_lead_unassigned%')->exists()
+                DB::table('audit_logs')->where('content', 'like', '%team_lead_unassigned%')->exists()
             );
         }
 

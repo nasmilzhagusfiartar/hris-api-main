@@ -202,8 +202,8 @@ class HrPayrollReportRecapTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdfRes->getContent());
 
         // 4. Audit log recorded if telescope_entries table exists
-        if (Schema::hasTable('telescope_entries')) {
-            $auditRows = DB::table('telescope_entries')
+        if (Schema::hasTable('audit_logs')) {
+            $auditRows = DB::table('audit_logs')
                 ->where('type', 'request')
                 ->where('content', 'like', '%payroll_report_exported%')
                 ->count();

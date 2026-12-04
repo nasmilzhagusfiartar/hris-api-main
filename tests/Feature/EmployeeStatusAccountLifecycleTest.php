@@ -119,8 +119,8 @@ class EmployeeStatusAccountLifecycleTest extends TestCase
             ->assertJsonPath('message', EnsureUserIsActive::DEACTIVATED_MESSAGE);
 
         // 6. Audit Log recorded account_deactivated with reason "status changed to resigned"
-        if (Schema::hasTable('telescope_entries')) {
-            $hasLog = DB::table('telescope_entries')
+        if (Schema::hasTable('audit_logs')) {
+            $hasLog = DB::table('audit_logs')
                 ->where('content', 'like', '%account_deactivated%')
                 ->where('content', 'like', '%status changed to resigned%')
                 ->exists();

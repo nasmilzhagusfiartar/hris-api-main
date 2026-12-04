@@ -198,7 +198,7 @@ class EmployeeBiodataSecurityTest extends TestCase
             ->assertJsonPath('data.bpjs_employment_number', '19001234567')
             ->assertJsonPath('data.account_number', '123456789012');
 
-        $auditRow = DB::table('telescope_entries')
+        $auditRow = DB::table('audit_logs')
             ->where('type', 'request')
             ->orderByDesc('sequence')
             ->get()

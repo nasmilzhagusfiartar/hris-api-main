@@ -188,19 +188,22 @@ class StoreRepository implements StoreRepositoryInterface
 
             $deleted = (bool) $store->delete();
 
-            if ($deleted && Schema::hasTable('telescope_entries')) {
+            if ($deleted && Schema::hasTable('audit_logs')) {
                 try {
                     $actor = auth()->user();
                     $req = request();
-                    DB::table('telescope_entries')->insert([
+                    $uri = $req ? ('/'.$req->path()) : "/api/v1/stores/{$store->id}";
+                    DB::table('audit_logs')->insert([
                         'uuid' => (string) Str::uuid(),
-                        'batch_id' => (string) Str::uuid(),
-                        'family_hash' => null,
-                        'should_display_on_index' => true,
                         'type' => 'request',
+                        'event' => 'store_deleted',
+                        'user_id' => $actor?->id,
+                        'method' => 'DELETE',
+                        'uri' => Str::limit($uri, 500, ''),
+                        'response_status' => 200,
                         'content' => json_encode([
                             'ip_address' => $req?->ip() ?: '127.0.0.1',
-                            'uri' => $req ? ('/'.$req->path()) : "/api/v1/stores/{$store->id}",
+                            'uri' => $uri,
                             'method' => 'DELETE',
                             'controller_action' => 'Store::delete_cascade',
                             'headers' => ['user-agent' => (string) ($req?->userAgent() ?: 'System')],
@@ -216,8 +219,15 @@ class StoreRepository implements StoreRepositoryInterface
                                 'name' => $actor->name,
                                 'email' => $actor->email,
                             ] : null,
+                            'mfa_event' => 'store_deleted',
+                            'mfa_meta' => [
+                                'store_id' => $store->id,
+                                'store_name' => $store->name,
+                                'deleted_team_ids' => $teamIds,
+                                'ended_memberships' => $endedMemberships,
+                            ],
                         ]),
-                        'created_at' => $now,
+                        'created_at' => $now->copy()->setTimezone('UTC')->format('Y-m-d H:i:s'),
                     ]);
                 } catch (\Throwable) {
                     // Never fail store deletion if audit log insert fails
