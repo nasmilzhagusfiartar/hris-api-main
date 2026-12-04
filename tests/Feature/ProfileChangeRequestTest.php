@@ -562,4 +562,73 @@ class ProfileChangeRequestTest extends TestCase
         $this->assertSame($originalNik, $emp->identity_number);
         $this->assertSame($originalAccount, $emp->bankInformation->account_number);
     }
+
+    public function test_admin_employee_update_preserves_sensitive_fields_when_omitted_or_blank_and_updates_when_valid(): void
+    {
+        $editPerm = Permission::firstOrCreate(['name' => 'employee-edit', 'guard_name' => 'sanctum']);
+        Role::findByName('admin', 'sanctum')->givePermissionTo($editPerm);
+
+        [$adminUser] = $this->createEmployee('Admin Preserve', 'admin', 'full_time', $this->ho);
+        [, $emp] = $this->createEmployee('Emp Preserve', 'employee', 'full_time', $this->store);
+
+        // Ensure all 5 sensitive fields have non-null values
+        $emp->update([
+            'npwp' => '1234567890123456',
+            'bpjs_health_number' => '0001234567890',
+            'bpjs_employment_number' => '1100987654321',
+        ]);
+        $emp->refresh()->load('bankInformation');
+
+        $originalNik = $emp->identity_number;
+        $originalNpwp = $emp->npwp;
+        $originalBpjsHealth = $emp->bpjs_health_number;
+        $originalBpjsEmp = $emp->bpjs_employment_number;
+        $originalAccount = $emp->bankInformation->account_number;
+
+        // 1. Edit without any sensitive fields -> 200 and all 5 sensitive fields remain unchanged
+        $this->actingAs($adminUser, 'sanctum')
+            ->putJson("/api/v1/employees/{$emp->id}", [
+                'job_title' => 'Senior Cashier',
+            ])
+            ->assertStatus(200);
+
+        $emp->refresh()->load(['jobInformation', 'bankInformation']);
+        $this->assertSame('Senior Cashier', $emp->jobInformation->job_title);
+        $this->assertSame($originalNik, $emp->identity_number);
+        $this->assertSame($originalNpwp, $emp->npwp);
+        $this->assertSame($originalBpjsHealth, $emp->bpjs_health_number);
+        $this->assertSame($originalBpjsEmp, $emp->bpjs_employment_number);
+        $this->assertSame($originalAccount, $emp->bankInformation->account_number);
+
+        // 2. Edit with empty/blank sensitive fields -> 200 and does NOT wipe existing values to null
+        $this->actingAs($adminUser, 'sanctum')
+            ->putJson("/api/v1/employees/{$emp->id}", [
+                'job_title' => 'Lead Cashier',
+                'identity_number' => '',
+                'npwp' => '   ',
+                'bpjs_health_number' => '',
+                'bpjs_employment_number' => null,
+                'account_number' => '',
+            ])
+            ->assertStatus(200);
+
+        $emp->refresh()->load(['jobInformation', 'bankInformation']);
+        $this->assertSame('Lead Cashier', $emp->jobInformation->job_title);
+        $this->assertSame($originalNik, $emp->identity_number);
+        $this->assertSame($originalNpwp, $emp->npwp);
+        $this->assertSame($originalBpjsHealth, $emp->bpjs_health_number);
+        $this->assertSame($originalBpjsEmp, $emp->bpjs_employment_number);
+        $this->assertSame($originalAccount, $emp->bankInformation->account_number);
+
+        // 3. Edit with a new valid NIK -> 200 and new NIK is persisted
+        $newNik = '3171999988887777';
+        $this->actingAs($adminUser, 'sanctum')
+            ->putJson("/api/v1/employees/{$emp->id}", [
+                'identity_number' => $newNik,
+            ])
+            ->assertStatus(200);
+
+        $emp->refresh();
+        $this->assertSame($newNik, $emp->identity_number);
+    }
 }

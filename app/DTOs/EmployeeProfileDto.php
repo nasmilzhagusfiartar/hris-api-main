@@ -166,10 +166,10 @@ class EmployeeProfileDto
         return new self(
             user_id: $data['user_id'] ?? $existingProfile->user_id,
             code: $data['code'] ?? $existingProfile->code ?? '',
-            identity_number: $data['identity_number'] ?? $existingProfile->identity_number,
-            npwp: array_key_exists('npwp', $data) ? ($data['npwp'] !== '' ? $data['npwp'] : null) : $existingProfile->npwp,
-            bpjs_health_number: array_key_exists('bpjs_health_number', $data) ? ($data['bpjs_health_number'] !== '' ? $data['bpjs_health_number'] : null) : $existingProfile->bpjs_health_number,
-            bpjs_employment_number: array_key_exists('bpjs_employment_number', $data) ? ($data['bpjs_employment_number'] !== '' ? $data['bpjs_employment_number'] : null) : $existingProfile->bpjs_employment_number,
+            identity_number: (isset($data['identity_number']) && trim((string) $data['identity_number']) !== '') ? trim((string) $data['identity_number']) : $existingProfile->identity_number,
+            npwp: (isset($data['npwp']) && trim((string) $data['npwp']) !== '') ? trim((string) $data['npwp']) : $existingProfile->npwp,
+            bpjs_health_number: (isset($data['bpjs_health_number']) && trim((string) $data['bpjs_health_number']) !== '') ? trim((string) $data['bpjs_health_number']) : $existingProfile->bpjs_health_number,
+            bpjs_employment_number: (isset($data['bpjs_employment_number']) && trim((string) $data['bpjs_employment_number']) !== '') ? trim((string) $data['bpjs_employment_number']) : $existingProfile->bpjs_employment_number,
             phone: $data['phone'] ?? $existingProfile->phone,
             date_of_birth: $data['date_of_birth'] ?? ($existingProfile->date_of_birth ? $existingProfile->date_of_birth->format('Y-m-d') : ''),
             gender: $data['gender'] ?? $existingProfile->gender,
@@ -200,7 +200,7 @@ class EmployeeProfileDto
             skill_level: $data['skill_level'] ?? $existingProfile->jobInformation?->skill_level ?? 'beginner',
             // Bank Information
             bank_name: $data['bank_name'] ?? $existingProfile->bankInformation?->bank_name ?? '',
-            account_number: $data['account_number'] ?? $existingProfile->bankInformation?->account_number ?? '',
+            account_number: (isset($data['account_number']) && trim((string) $data['account_number']) !== '') ? trim((string) $data['account_number']) : ($existingProfile->bankInformation?->account_number ?? ''),
             account_holder_name: $data['account_holder_name'] ?? $existingProfile->bankInformation?->account_holder_name ?? '',
             bank_branch: $data['bank_branch'] ?? $existingProfile->bankInformation?->bank_branch,
             account_type: array_key_exists('account_type', $data) ? $data['account_type'] : $existingProfile->bankInformation?->account_type,

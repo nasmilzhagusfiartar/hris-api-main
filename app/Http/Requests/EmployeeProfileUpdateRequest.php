@@ -19,9 +19,27 @@ class EmployeeProfileUpdateRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        // Sensitive fields left blank/null on update mean "keep existing value" (never wipe to null).
+        // Masked values containing '*' are NOT stripped here so validation rejects them with 422.
+        $sensitiveFields = ['identity_number', 'npwp', 'bpjs_health_number', 'bpjs_employment_number', 'account_number'];
+        $input = $this->all();
+        $sensitiveModified = false;
+        foreach ($sensitiveFields as $field) {
+            if (array_key_exists($field, $input)) {
+                $val = $input[$field];
+                if ($val === null || (is_string($val) && trim($val) === '')) {
+                    unset($input[$field]);
+                    $sensitiveModified = true;
+                }
+            }
+        }
+        if ($sensitiveModified) {
+            $this->replace($input);
+        }
+
         // Convert empty strings on nullable/optional fields to null (FormData safety)
         $nullableFields = [
-            'npwp', 'bpjs_health_number', 'bpjs_employment_number', 'marital_status',
+            'marital_status',
             'hobby', 'domicile_address', 'nationality', 'religion', 'blood_type',
             'preferred_language', 'additional_notes', 'team_id', 'department_id',
             'department', 'store_id', 'years_experience', 'vendor_name',

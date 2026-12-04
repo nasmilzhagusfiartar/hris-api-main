@@ -290,10 +290,17 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'account_number' => 'Account Number',
         ];
         foreach ($sensitiveFields as $field => $label) {
-            if (array_key_exists($field, $data) && is_string($data[$field]) && str_contains($data[$field], '*')) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    $field => ["{$label} cannot contain masking characters (*)."],
-                ]);
+            if (array_key_exists($field, $data)) {
+                $val = $data[$field];
+                if ($val === null || (is_string($val) && trim($val) === '')) {
+                    unset($data[$field]);
+                    continue;
+                }
+                if (is_string($val) && str_contains($val, '*')) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        $field => ["{$label} cannot contain masking characters (*)."],
+                    ]);
+                }
             }
         }
 
