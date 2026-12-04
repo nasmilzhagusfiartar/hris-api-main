@@ -15,16 +15,20 @@ class IndonesianPhoneFormatTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_phone_helper_normalizes_indonesian_formats(): void
+    public function test_phone_helper_normalizes_indonesian_formats_to_local_08(): void
     {
-        $this->assertSame('+6281234567890', PhoneNumberHelper::normalize('081234567890'));
-        $this->assertSame('+6281234567890', PhoneNumberHelper::normalize('6281234567890'));
-        $this->assertSame('+6281234567890', PhoneNumberHelper::normalize('+6281234567890'));
-        $this->assertSame('+6281234567890', PhoneNumberHelper::normalize('+62 812-3456-7890'));
-        $this->assertSame('+6281234567890', PhoneNumberHelper::normalize('81234567890'));
-        $this->assertMatchesRegularExpression(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, '+6281234567890');
+        $this->assertSame('081234567890', PhoneNumberHelper::normalize('+6281234567890'));
+        $this->assertSame('081234567890', PhoneNumberHelper::normalize('6281234567890'));
+        $this->assertSame('081234567890', PhoneNumberHelper::normalize('081234567890'));
+        $this->assertSame('081234567890', PhoneNumberHelper::normalize('0812-3456-7890'));
+        $this->assertSame('081234567890', PhoneNumberHelper::normalize('+62 812-3456-7890'));
+        $this->assertSame('081234567890', PhoneNumberHelper::normalize('81234567890'));
+        $this->assertSame('081234567890', PhoneNumberHelper::formatForDisplay('+6281234567890'));
+
+        $this->assertMatchesRegularExpression(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, '081234567890');
+        $this->assertDoesNotMatchRegularExpression(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, '12345');
+        $this->assertDoesNotMatchRegularExpression(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, '23554435623');
         $this->assertDoesNotMatchRegularExpression(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, '+15551234567');
-        $this->assertDoesNotMatchRegularExpression(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, '+6281234');
     }
 
     public function test_employee_store_normalizes_valid_phones_and_rejects_invalid_phones(): void
@@ -52,7 +56,7 @@ class IndonesianPhoneFormatTest extends TestCase
             'password' => 'Password123!',
             'roles' => ['employee'],
             'identity_number' => '3171000000009999',
-            'phone' => '0812-3456-7890',
+            'phone' => '+6281234567890',
             'date_of_birth' => '1995-05-10',
             'gender' => 'male',
             'place_of_birth' => 'Jakarta',
@@ -86,14 +90,15 @@ class IndonesianPhoneFormatTest extends TestCase
             ]],
         ];
 
-        // 1. Invalid phone rejected with 422
-        $invalidRes = $this->actingAs($admin, 'sanctum')
-            ->postJson('/api/v1/employees', array_merge($basePayload, ['phone' => '+1 555 123 4567']));
+        // 1. Invalid phones rejected with 422
+        foreach (['12345', '23554435623', '+1 555 123 4567'] as $badPhone) {
+            $this->actingAs($admin, 'sanctum')
+                ->postJson('/api/v1/employees', array_merge($basePayload, ['phone' => $badPhone]))
+                ->assertStatus(422)
+                ->assertJsonValidationErrors(['phone']);
+        }
 
-        $invalidRes->assertStatus(422)
-            ->assertJsonValidationErrors(['phone']);
-
-        // 2. Valid Indonesian formats normalized to +628... on save
+        // 2. Valid Indonesian formats normalized to 08... on save
         $validRes = $this->actingAs($admin, 'sanctum')
             ->postJson('/api/v1/employees', $basePayload);
 
@@ -103,8 +108,8 @@ class IndonesianPhoneFormatTest extends TestCase
             ->where('identity_number', '3171000000009999')
             ->firstOrFail();
 
-        $this->assertSame('+6281234567890', $employee->phone);
-        $this->assertSame('+6281398765432', $employee->emergencyContacts->first()->phone);
+        $this->assertSame('081234567890', $employee->phone);
+        $this->assertSame('081398765432', $employee->emergencyContacts->first()->phone);
     }
 
     public function test_store_phone_and_family_member_phone_normalize_and_validate(): void
@@ -125,12 +130,12 @@ class IndonesianPhoneFormatTest extends TestCase
                 'name' => 'Toys City Invalid Phone',
                 'brand' => 'Toys City',
                 'city' => 'Jakarta',
-                'phone' => '+1 555 000 1111',
+                'phone' => '23554435623',
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['phone']);
 
-        // 2. Store create with 08xx phone -> normalized to +628xx
+        // 2. Store create with 0812-8888-9999 -> normalized to 081288889999
         $storeRes = $this->actingAs($admin, 'sanctum')
             ->postJson('/api/v1/stores', [
                 'name' => 'Toys City Valid Phone',
@@ -139,17 +144,17 @@ class IndonesianPhoneFormatTest extends TestCase
                 'phone' => '0812-8888-9999',
             ]);
         $storeRes->assertStatus(201)
-            ->assertJsonPath('data.phone', '+6281288889999');
+            ->assertJsonPath('data.phone', '081288889999');
 
         $storeId = $storeRes->json('data.id');
 
-        // 3. Store update with 628xx phone -> normalized to +628xx
+        // 3. Store update with 6281577776666 -> normalized to 081577776666
         $this->actingAs($admin, 'sanctum')
             ->putJson("/api/v1/stores/{$storeId}", [
                 'phone' => '6281577776666',
             ])
             ->assertStatus(200)
-            ->assertJsonPath('data.phone', '+6281577776666');
+            ->assertJsonPath('data.phone', '081577776666');
 
         // 4. Employee create with invalid family member phone -> 422
         $payload = [
@@ -202,8 +207,8 @@ class IndonesianPhoneFormatTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['family_members.0.phone']);
 
-        // 5. Employee create with valid 08xx family member phone -> normalized to +628xx
-        $payload['family_members'][0]['phone'] = '0819-7777-8888';
+        // 5. Employee create with valid +62819-7777-8888 family member phone -> normalized to 081977778888
+        $payload['family_members'][0]['phone'] = '+62819-7777-8888';
         $empRes = $this->actingAs($admin, 'sanctum')
             ->postJson('/api/v1/employees', $payload);
 
@@ -212,6 +217,6 @@ class IndonesianPhoneFormatTest extends TestCase
             ->where('identity_number', '3171000000008888')
             ->firstOrFail();
 
-        $this->assertSame('+6281977778888', $emp->familyMembers->first()->phone);
+        $this->assertSame('081977778888', $emp->familyMembers->first()->phone);
     }
 }

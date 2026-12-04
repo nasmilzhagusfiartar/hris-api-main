@@ -4,13 +4,13 @@ namespace App\Helpers;
 
 class PhoneNumberHelper
 {
-    public const INDONESIAN_MOBILE_REGEX = '/^\+628\d{7,11}$/';
+    public const INDONESIAN_MOBILE_REGEX = '/^08\d{8,11}$/';
 
-    public const VALIDATION_MESSAGE = 'Phone number must be a valid Indonesian mobile number (e.g. +62 812-3456-7890).';
+    public const VALIDATION_MESSAGE = 'Phone number must start with 08 and contain 10–13 digits.';
 
     /**
-     * Normalize Indonesian mobile phone numbers to E.164 format (+628xxxxxxxxx).
-     * Accepts: 08xx, 628xx, +628xx, +6208xx, 8xx (with spaces/dashes/dots/parentheses).
+     * Normalize Indonesian mobile phone numbers to local 08xxxxxxxxxx format (no prefix/dashes/spaces).
+     * Accepts: +628xx, +6208xx, 628xx, 6208xx, 08xx, 8xx (with spaces/dashes/dots/parentheses).
      */
     public static function normalize(?string $value): ?string
     {
@@ -27,34 +27,52 @@ class PhoneNumberHelper
         $cleaned = preg_replace('/[\s\-\.\(\)]+/', '', $trimmed) ?? $trimmed;
 
         if (str_starts_with($cleaned, '+620')) {
-            return '+62'.substr($cleaned, 4);
+            return '0'.substr($cleaned, 4);
         }
 
         if (str_starts_with($cleaned, '+62')) {
-            return $cleaned;
+            return '0'.substr($cleaned, 3);
         }
 
         if (str_starts_with($cleaned, '620')) {
-            return '+62'.substr($cleaned, 3);
+            return '0'.substr($cleaned, 3);
         }
 
         if (str_starts_with($cleaned, '62')) {
-            return '+'.$cleaned;
+            return '0'.substr($cleaned, 2);
         }
 
         if (str_starts_with($cleaned, '08')) {
-            return '+62'.substr($cleaned, 1);
+            return $cleaned;
         }
 
         if (str_starts_with($cleaned, '8') && ctype_digit($cleaned)) {
-            return '+62'.$cleaned;
+            return '0'.$cleaned;
         }
 
         return $cleaned;
     }
 
     /**
-     * Normalize phone field inside an array of contact objects (e.g. emergency_contacts).
+     * Format phone for read-only display (e.g. PDF export): normalizes +628xx to 08xx;
+     * returns legacy non-normalizable strings safely as-is.
+     */
+    public static function formatForDisplay(?string $value): string
+    {
+        if ($value === null || trim($value) === '') {
+            return '-';
+        }
+
+        $normalized = self::normalize($value);
+        if ($normalized !== null && preg_match(self::INDONESIAN_MOBILE_REGEX, $normalized) === 1) {
+            return $normalized;
+        }
+
+        return trim($value);
+    }
+
+    /**
+     * Normalize phone field inside an array of contact objects (e.g. emergency_contacts, family_members).
      *
      * @param  array<int, mixed>  $items
      * @return array<int, mixed>

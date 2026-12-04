@@ -287,7 +287,7 @@
         </tr>
         <tr>
             <td class="info-label">Phone</td>
-            <td class="info-value">{{ $employee->phone ?: '-' }}</td>
+            <td class="info-value">{{ \App\Helpers\PhoneNumberHelper::formatForDisplay($employee->phone) }}</td>
             <td class="info-label">Gender</td>
             <td class="info-value">{{ $employee->gender ? ucfirst((string) $employee->gender) : '-' }}</td>
         </tr>
@@ -529,7 +529,7 @@
                     <tr>
                         <td>{{ $contact->full_name ?: '-' }}</td>
                         <td>{{ $contact->relationship ?: '-' }}</td>
-                        <td>{{ $contact->phone ?: '-' }}</td>
+                        <td>{{ \App\Helpers\PhoneNumberHelper::formatForDisplay($contact->phone) }}</td>
                         <td>{{ $contact->email ?: '-' }}</td>
                     </tr>
                 @endforeach

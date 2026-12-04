@@ -117,9 +117,9 @@ class ProfileChangeRequestTest extends TestCase
             ->assertStatus(200);
 
         $emp->refresh();
-        $this->assertSame('+6281234567890', $emp->phone);
+        $this->assertSame('081234567890', $emp->phone);
         $this->assertSame('Jl. Baru No. 99', $emp->address);
-        $this->assertSame('+6281399998888', $emp->emergencyContacts()->first()->phone);
+        $this->assertSame('081399998888', $emp->emergencyContacts()->first()->phone);
 
         // GET /my-profile returns the employee's actual store name from job_information.store
         $this->actingAs($empUser, 'sanctum')
