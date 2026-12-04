@@ -34,7 +34,7 @@ class TeamRepository implements TeamRepositoryInterface
             'store',
             'leader',
             'leader.employeeProfile',
-            'leader.employeeProfile.jobInformation',
+            'leader.employeeProfile.jobInformation.store',
         ])
             ->where(function ($q) {
                 $q->whereNull('store_id')->orWhereHas('store');
@@ -103,11 +103,11 @@ class TeamRepository implements TeamRepositoryInterface
             'store',
             'leader',
             'leader.employeeProfile',
-            'leader.employeeProfile.jobInformation',
+            'leader.employeeProfile.jobInformation.store',
             'members',
             'members.employee',
             'members.employee.user',
-            'members.employee.jobInformation',
+            'members.employee.jobInformation.store',
         ])->withCount(['members', 'projects'])->findOrFail($id);
 
         $authUser = auth()->user();
@@ -627,7 +627,7 @@ class TeamRepository implements TeamRepositoryInterface
 
             $this->clearTeamCaches($teamId);
 
-            return $member->load(['employee', 'employee.user', 'employee.jobInformation']);
+            return $member->load(['employee', 'employee.user', 'employee.jobInformation.store']);
         });
     }
 

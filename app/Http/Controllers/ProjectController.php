@@ -403,7 +403,7 @@ class ProjectController extends Controller implements HasMiddleware
                     'job_title' => $emp->jobInformation?->job_title,
                     'work_location' => $emp->jobInformation?->work_location,
                     'store_id' => $emp->jobInformation?->store_id,
-                    'store_name' => $emp->jobInformation?->store?->name ?: 'Head Office',
+                    'store_name' => $emp->jobInformation?->store?->name,
                     'is_event_staff' => ($emp->jobInformation?->work_location instanceof \BackedEnum
                         ? $emp->jobInformation->work_location->value
                         : (string) $emp->jobInformation?->work_location) === 'event',

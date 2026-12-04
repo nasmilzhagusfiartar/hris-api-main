@@ -74,9 +74,7 @@ class AuthController extends Controller
                 }
             }
 
-            if ($user->hasRole('employee')) {
-                $user->load('employeeProfile');
-            }
+            $user->load(['roles', 'permissions', 'employeeProfile.jobInformation.store']);
             $user->token = $user->createToken('auth_token')->plainTextToken;
 
             return ResponseHelper::jsonResponse(true, 'Login Successful', new UserResource($user), 200);
@@ -117,9 +115,7 @@ class AuthController extends Controller
 
                 return ResponseHelper::jsonResponse(false, EnsureUserIsActive::DEACTIVATED_MESSAGE, null, 403);
             }
-            if ($user->hasRole('employee')) {
-                $user->load('employeeProfile');
-            }
+            $user->load(['roles', 'permissions', 'employeeProfile.jobInformation.store']);
             $user->token = $user->createToken('auth_token')->plainTextToken;
 
             return ResponseHelper::jsonResponse(true, 'Login Successful', new UserResource($user), 200);

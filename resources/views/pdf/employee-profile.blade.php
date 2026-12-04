@@ -355,7 +355,7 @@
         </tr>
         <tr>
             <td class="info-label">Location / Store</td>
-            <td class="info-value">{{ $job?->store?->name ?: 'Head Office' }}</td>
+            <td class="info-value">{{ $job?->store?->name ?: '—' }}</td>
             <td class="info-label">Team(s)</td>
             <td class="info-value">{{ !empty($activeTeamNames) ? implode(', ', $activeTeamNames) : '-' }}</td>
         </tr>

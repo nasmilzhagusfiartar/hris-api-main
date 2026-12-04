@@ -47,7 +47,7 @@ class ProfileChangeRequestResource extends JsonResource
                 'profile_photo' => \App\Helpers\StorageUrlHelper::imageUrl($emp->user?->profile_photo),
                 'job_title' => $job?->job_title,
                 'store_id' => $job?->store_id,
-                'store_name' => $job?->store?->name ?: 'Head Office',
+                'store_name' => $job?->store?->name,
                 'employment_type' => $job?->employment_type instanceof \BackedEnum
                     ? $job->employment_type->value
                     : $job?->employment_type,
