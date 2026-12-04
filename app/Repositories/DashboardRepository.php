@@ -339,7 +339,7 @@ class DashboardRepository implements DashboardRepositoryInterface
     {
         $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS . 'employee_' . $employeeId . '_' . now()->format('Y-m-d-H');
 
-        return cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () use ($employeeId) {
+        $stats = cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () use ($employeeId) {
             $startOfMonth = now()->startOfMonth();
             $endOfMonth = now()->endOfMonth();
             $yesterday = Carbon::yesterday()->toDateString();
@@ -389,52 +389,6 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ->selectRaw('COUNT(*) as led_count')
                 ->first();
 
-            // Build real recent activities from DB (attendances, leave requests, tasks)
-            $recentAttendances = DB::table('attendances')
-                ->where('employee_id', $employeeId)
-                ->orderByDesc('created_at')
-                ->limit(3)
-                ->get(['id', 'status', 'date', 'check_in', 'created_at'])
-                ->map(fn ($a) => [
-                    'id' => 'att-'.$a->id,
-                    'type' => 'check_in',
-                    'title' => 'Attendance recorded ('.ucfirst(str_replace('_', ' ', (string) $a->status)).')',
-                    'created_at' => $a->created_at ?? $a->date,
-                ]);
-
-            $recentLeaves = DB::table('leave_requests')
-                ->where('employee_id', $employeeId)
-                ->orderByDesc('created_at')
-                ->limit(3)
-                ->get(['id', 'leave_type', 'status', 'created_at'])
-                ->map(fn ($l) => [
-                    'id' => 'leave-'.$l->id,
-                    'type' => 'leave',
-                    'title' => 'Leave request ('.ucfirst(str_replace('_', ' ', (string) $l->leave_type)).' - '.ucfirst((string) $l->status).')',
-                    'created_at' => $l->created_at,
-                ]);
-
-            $recentTasks = DB::table('project_tasks')
-                ->where('assignee_id', $employeeId)
-                ->orderByDesc('updated_at')
-                ->limit(3)
-                ->get(['id', 'name', 'status', 'updated_at'])
-                ->map(fn ($t) => [
-                    'id' => 'task-'.$t->id,
-                    'type' => 'task_completed',
-                    'title' => 'Task: '.$t->name.' ('.ucfirst(str_replace('_', ' ', (string) $t->status)).')',
-                    'created_at' => $t->updated_at,
-                ]);
-
-            $recentActivities = collect()
-                ->concat($recentAttendances)
-                ->concat($recentLeaves)
-                ->concat($recentTasks)
-                ->sortByDesc('created_at')
-                ->take(5)
-                ->values()
-                ->all();
-
             return [
                 'attendance' => [
                     'rate' => $attendanceRate,
@@ -454,9 +408,166 @@ class DashboardRepository implements DashboardRepositoryInterface
                     'assigned_active' => (int) ($assignedProjects->assigned_count ?? 0),
                     'led_active' => (int) ($ledProjects->led_count ?? 0),
                 ],
-                'recent_activities' => $recentActivities,
             ];
         });
+
+        $stats['recent_activities'] = $this->getEmployeeRecentActivities($employeeId);
+
+        return $stats;
+    }
+
+    /**
+     * Build fresh recent activities for a single employee (clock in/out, leaves, profile updates, tasks).
+     * Computed outside the 1-hour stats cache so new actions appear immediately.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function getEmployeeRecentActivities(int $employeeId): array
+    {
+        $activities = collect();
+
+        // 1. Clock-in & clock-out records
+        $recentAttendances = DB::table('attendances')
+            ->where('employee_id', $employeeId)
+            ->orderByDesc('date')
+            ->orderByDesc('created_at')
+            ->limit(5)
+            ->get(['id', 'status', 'date', 'check_in', 'check_out', 'created_at', 'updated_at']);
+
+        foreach ($recentAttendances as $att) {
+            $statusLabel = ucfirst(str_replace('_', ' ', (string) ($att->status ?? 'present')));
+            if (! empty($att->check_in)) {
+                $checkInTime = strlen((string) $att->check_in) >= 16
+                    ? substr((string) $att->check_in, 11, 5)
+                    : substr((string) $att->check_in, 0, 5);
+                $checkInTimestamp = strlen((string) $att->check_in) >= 16
+                    ? (string) $att->check_in
+                    : trim(((string) $att->date).' '.((string) $att->check_in));
+                $activities->push([
+                    'id' => 'att-in-'.$att->id,
+                    'type' => 'check_in',
+                    'title' => "Clocked in at {$checkInTime} ({$statusLabel})",
+                    'created_at' => $checkInTimestamp ?: ($att->created_at ?? $att->date),
+                ]);
+            } else {
+                $activities->push([
+                    'id' => 'att-'.$att->id,
+                    'type' => 'check_in',
+                    'title' => "Attendance recorded ({$statusLabel})",
+                    'created_at' => $att->created_at ?? $att->date,
+                ]);
+            }
+
+            if (! empty($att->check_out)) {
+                $checkOutTime = strlen((string) $att->check_out) >= 16
+                    ? substr((string) $att->check_out, 11, 5)
+                    : substr((string) $att->check_out, 0, 5);
+                $checkOutTimestamp = strlen((string) $att->check_out) >= 16
+                    ? (string) $att->check_out
+                    : trim(((string) $att->date).' '.((string) $att->check_out));
+                $activities->push([
+                    'id' => 'att-out-'.$att->id,
+                    'type' => 'check_out',
+                    'title' => "Clocked out at {$checkOutTime}",
+                    'created_at' => $checkOutTimestamp ?: ($att->updated_at ?? $att->date),
+                ]);
+            }
+        }
+
+        // 2. Leave requests & status updates
+        $recentLeaves = DB::table('leave_requests')
+            ->where('employee_id', $employeeId)
+            ->orderByDesc('updated_at')
+            ->limit(5)
+            ->get(['id', 'leave_type', 'status', 'start_date', 'created_at', 'updated_at']);
+
+        foreach ($recentLeaves as $leave) {
+            $typeLabel = ucfirst(str_replace('_', ' ', (string) $leave->leave_type));
+            $statusLabel = ucfirst((string) $leave->status);
+            $activities->push([
+                'id' => 'leave-'.$leave->id,
+                'type' => 'leave',
+                'title' => "Leave request ({$typeLabel} — {$statusLabel})",
+                'created_at' => $leave->updated_at ?? $leave->created_at,
+            ]);
+        }
+
+        // 3. Own profile / account updates from permanent audit_logs table
+        $userId = DB::table('employee_profiles')
+            ->where('id', $employeeId)
+            ->value('user_id');
+
+        if ($userId && DB::getSchemaBuilder()->hasTable('audit_logs')) {
+            $auditEntries = DB::table('audit_logs')
+                ->where('user_id', (int) $userId)
+                ->whereIn('type', ['request', 'audit'])
+                ->orderByDesc('created_at')
+                ->limit(15)
+                ->get(['uuid', 'type', 'content', 'created_at']);
+
+            foreach ($auditEntries as $entry) {
+                $content = json_decode((string) $entry->content, true) ?: [];
+                $status = (int) ($content['response_status'] ?? 200);
+                if ($status >= 400) {
+                    continue;
+                }
+
+                $uri = strtolower((string) ($content['uri'] ?? ''));
+                $method = strtoupper((string) ($content['method'] ?? ''));
+                $mfaEvent = (string) ($content['mfa_event'] ?? '');
+
+                $title = null;
+                $activityType = 'profile';
+
+                if ($mfaEvent === 'mfa_enabled') {
+                    $title = 'Enabled Two-Factor Authentication (MFA)';
+                    $activityType = 'security';
+                } elseif ($mfaEvent === 'mfa_disabled') {
+                    $title = 'Disabled Two-Factor Authentication (MFA)';
+                    $activityType = 'security';
+                } elseif ($mfaEvent === 'recovery_codes_regenerated') {
+                    $title = 'Regenerated MFA recovery codes';
+                    $activityType = 'security';
+                } elseif (in_array($method, ['PUT', 'PATCH', 'POST'], true) && str_contains($uri, 'my-profile')) {
+                    $title = 'Updated personal profile information';
+                    $activityType = 'profile';
+                } elseif (in_array($method, ['PUT', 'PATCH', 'POST'], true) && str_contains($uri, 'change-password')) {
+                    $title = 'Updated account password';
+                    $activityType = 'security';
+                }
+
+                if ($title !== null) {
+                    $activities->push([
+                        'id' => 'audit-'.$entry->uuid,
+                        'type' => $activityType,
+                        'title' => $title,
+                        'created_at' => $entry->created_at,
+                    ]);
+                }
+            }
+        }
+
+        // 4. Assigned task updates
+        $recentTasks = DB::table('project_tasks')
+            ->where('assignee_id', $employeeId)
+            ->orderByDesc('updated_at')
+            ->limit(3)
+            ->get(['id', 'name', 'status', 'updated_at']);
+
+        foreach ($recentTasks as $task) {
+            $activities->push([
+                'id' => 'task-'.$task->id,
+                'type' => 'task_completed',
+                'title' => 'Task: '.$task->name.' ('.ucfirst(str_replace('_', ' ', (string) $task->status)).')',
+                'created_at' => $task->updated_at,
+            ]);
+        }
+
+        return $activities
+            ->sortByDesc(fn ($item) => strtotime((string) ($item['created_at'] ?? '')) ?: 0)
+            ->take(8)
+            ->values()
+            ->all();
     }
 
     /**

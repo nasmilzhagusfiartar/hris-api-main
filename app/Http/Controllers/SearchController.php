@@ -53,18 +53,17 @@ class SearchController extends Controller
             : null;
 
         $user = $request->user();
-        $isEmployeeOnly = $user->hasRole('employee') && ! $user->hasAnyRole(['manager', 'admin', 'hr', 'finance']);
-        $isStoreHead = method_exists($user, 'isStoreHead') && $user->isStoreHead();
-        $managedStoreIds = $isStoreHead ? $user->managedStoreIds() : null;
+        $isEmployeeOnly = $user->hasRole('employee') && ! $user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr', 'finance']);
+        $scopedStoreIds = method_exists($user, 'scopedStoreIds') ? $user->scopedStoreIds() : null;
         $employeeProfileId = $user->employeeProfile?->id;
 
         $results = [];
 
-        // 1. Employees (Manager, Admin, HR, or users with employee-list permission)
-        if (! $isEmployeeOnly && ($user->hasAnyRole(['manager', 'admin', 'hr']) || $user->can('employee-list'))) {
+        // 1. Employees (Super-Admin, Manager, Admin, HR, or users with employee-list permission; NEVER employee-only)
+        if (! $isEmployeeOnly && ($user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr']) || $user->can('employee-list'))) {
             $employeesQuery = EmployeeProfile::with(['user', 'jobInformation.team'])
-                ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
-                    $q->whereHas('jobInformation', fn ($jq) => $jq->whereIn('store_id', $managedStoreIds));
+                ->when($scopedStoreIds !== null, function ($q) use ($scopedStoreIds) {
+                    $q->whereHas('jobInformation', fn ($jq) => $jq->whereIn('store_id', $scopedStoreIds));
                 })
                 ->where(function ($q) use ($keyword) {
                     $q->where('code', 'like', "%{$keyword}%")
@@ -114,9 +113,9 @@ class SearchController extends Controller
         }
 
         // 2. Teams & Departments
-        if (! $isEmployeeOnly && ($user->hasAnyRole(['manager', 'admin', 'hr']) || $user->can('team-list'))) {
+        if (! $isEmployeeOnly && ($user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr']) || $user->can('team-list'))) {
             $teamsQuery = Team::with('leader')
-                ->when($managedStoreIds !== null, fn ($q) => $q->whereIn('store_id', $managedStoreIds))
+                ->when($scopedStoreIds !== null, fn ($q) => $q->whereIn('store_id', $scopedStoreIds))
                 ->where(function ($q) use ($keyword) {
                     $q->where('name', 'like', "%{$keyword}%")
                         ->orWhere('department', 'like', "%{$keyword}%")
@@ -179,10 +178,10 @@ class SearchController extends Controller
         }
 
         // 3. Projects
-        if ($user->hasAnyRole(['manager', 'admin', 'hr']) || $user->can('project-list') || $isEmployeeOnly) {
+        if ((! $isEmployeeOnly && ($user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr']) || $user->can('project-list'))) || ($isEmployeeOnly && $employeeProfileId)) {
             $projectsQuery = Project::query()
-                ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
-                    $q->whereHas('teams', fn ($tq) => $tq->whereIn('store_id', $managedStoreIds));
+                ->when($scopedStoreIds !== null, function ($q) use ($scopedStoreIds) {
+                    $q->whereHas('teams', fn ($tq) => $tq->whereIn('store_id', $scopedStoreIds));
                 })
                 ->where(function ($q) use ($keyword) {
                 $q->where('name', 'like', "%{$keyword}%")
@@ -210,7 +209,7 @@ class SearchController extends Controller
                     'category' => 'Projects',
                     'id' => $project->id,
                     'title' => $project->name,
-                    'subtitle' => ucfirst((string) $project->priority).' Priority • '.ucfirst((string) $project->status),
+                    'subtitle' => ucfirst((string) $project->status),
                     'avatar' => \App\Helpers\StorageUrlHelper::imageUrl($project->photo),
                     'route' => ! $isEmployeeOnly
                         ? ['name' => 'admin.projects.detail', 'params' => ['id' => $project->id]]
@@ -220,41 +219,43 @@ class SearchController extends Controller
         }
 
         // 4. Tasks
-        $tasksQuery = ProjectTask::with('project')
-            ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
-                $q->whereHas('assignee.jobInformation', fn ($jq) => $jq->whereIn('store_id', $managedStoreIds));
-            })
-            ->where(function ($q) use ($keyword) {
-                $q->where('name', 'like', "%{$keyword}%")
-                    ->orWhere('description', 'like', "%{$keyword}%");
-            });
+        if ((! $isEmployeeOnly && ($user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr']) || $user->can('project-list'))) || ($isEmployeeOnly && $employeeProfileId)) {
+            $tasksQuery = ProjectTask::with('project')
+                ->when($scopedStoreIds !== null, function ($q) use ($scopedStoreIds) {
+                    $q->whereHas('assignee.jobInformation', fn ($jq) => $jq->whereIn('store_id', $scopedStoreIds));
+                })
+                ->where(function ($q) use ($keyword) {
+                    $q->where('name', 'like', "%{$keyword}%")
+                        ->orWhere('description', 'like', "%{$keyword}%");
+                });
 
-        if ($status) {
-            $tasksQuery->whereRaw('LOWER(status) = ?', [$status]);
-        }
+            if ($status) {
+                $tasksQuery->whereRaw('LOWER(status) = ?', [$status]);
+            }
 
-        if ($isEmployeeOnly && $employeeProfileId) {
-            $tasksQuery->where('assignee_id', $employeeProfileId);
-        }
+            if ($isEmployeeOnly && $employeeProfileId) {
+                $tasksQuery->where('assignee_id', $employeeProfileId);
+            }
 
-        $tasks = $tasksQuery->limit(10)->get();
-        foreach ($tasks as $task) {
-            $results[] = [
-                'category' => 'Tasks',
-                'id' => $task->id,
-                'title' => $task->name,
-                'subtitle' => ($task->project?->name ?? 'Project').' • '.ucfirst(str_replace('_', ' ', (string) $task->status)),
-                'route' => ! $isEmployeeOnly && $task->project_id
-                    ? ['name' => 'admin.projects.detail', 'params' => ['id' => $task->project_id]]
-                    : ['name' => 'employee.team'],
-            ];
+            $tasks = $tasksQuery->limit(10)->get();
+            foreach ($tasks as $task) {
+                $results[] = [
+                    'category' => 'Tasks',
+                    'id' => $task->id,
+                    'title' => $task->name,
+                    'subtitle' => ($task->project?->name ?? 'Project').' • '.ucfirst(str_replace('_', ' ', (string) $task->status)),
+                    'route' => ! $isEmployeeOnly && $task->project_id
+                        ? ['name' => 'admin.projects.detail', 'params' => ['id' => $task->project_id]]
+                        : ['name' => 'employee.team'],
+                ];
+            }
         }
 
         // 5. Leave Requests
-        if (! $isEmployeeOnly && ($user->hasAnyRole(['manager', 'admin', 'hr']) || $user->can('leave-request-list') || $user->can('attendance-list'))) {
+        if (! $isEmployeeOnly && ($user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr']) || $user->can('leave-request-list') || $user->can('attendance-list'))) {
             $leavesQuery = LeaveRequest::with('employee.user')
-                ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
-                    $q->whereHas('employee.jobInformation', fn ($jq) => $jq->whereIn('store_id', $managedStoreIds));
+                ->when($scopedStoreIds !== null, function ($q) use ($scopedStoreIds) {
+                    $q->whereHas('employee.jobInformation', fn ($jq) => $jq->whereIn('store_id', $scopedStoreIds));
                 })
                 ->where(function ($q) use ($keyword) {
                     $q->where('leave_type', 'like', "%{$keyword}%")
@@ -304,10 +305,10 @@ class SearchController extends Controller
         }
 
         // 6. Attendance
-        if (! $isEmployeeOnly && ($user->hasAnyRole(['manager', 'admin', 'hr']) || $user->can('attendance-list'))) {
+        if (! $isEmployeeOnly && ($user->hasAnyRole(['super-admin', 'manager', 'admin', 'hr']) || $user->can('attendance-list'))) {
             $attQuery = Attendance::with('employee.user')
-                ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
-                    $q->whereHas('employee.jobInformation', fn ($jq) => $jq->whereIn('store_id', $managedStoreIds));
+                ->when($scopedStoreIds !== null, function ($q) use ($scopedStoreIds) {
+                    $q->whereHas('employee.jobInformation', fn ($jq) => $jq->whereIn('store_id', $scopedStoreIds));
                 })
                 ->where(function ($q) use ($keyword) {
                     $q->where('status', 'like', "%{$keyword}%")
