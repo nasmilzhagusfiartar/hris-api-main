@@ -26,6 +26,7 @@ class StorageUrlHelper
         }
 
         $trimmed = ltrim($trimmed, '/');
+        $trimmed = preg_replace('#^(?:public/|storage/)+#i', '', $trimmed) ?? $trimmed;
         if ($trimmed === '') {
             return null;
         }

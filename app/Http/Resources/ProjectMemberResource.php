@@ -28,7 +28,7 @@ class ProjectMemberResource extends JsonResource
                         'id' => $emp->user->id,
                         'name' => $emp->user->name,
                         'email' => $emp->user->email,
-                        'profile_photo' => $emp->user->profile_photo,
+                        'profile_photo' => \App\Helpers\StorageUrlHelper::imageUrl($emp->user->profile_photo),
                     ] : null,
                     'job_information' => $emp->relationLoaded('jobInformation') && $emp->jobInformation ? [
                         'job_title' => $emp->jobInformation->job_title,

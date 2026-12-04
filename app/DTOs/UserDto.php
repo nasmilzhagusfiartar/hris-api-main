@@ -27,23 +27,33 @@ class UserDto
 
     public static function fromArray(array $data): self
     {
+        $photo = isset($data['profile_photo']) && is_string($data['profile_photo'])
+            ? $data['profile_photo']
+            : null;
+
         return new self(
             name: $data['name'],
             email: $data['email'],
             password: $data['password'],
-            profile_photo: $data['profile_photo'] ?? null,
+            profile_photo: $photo,
             roles: $data['roles'] ?? [],
         );
     }
 
     public static function fromArrayForUpdate(array $data, User $existingUser): self
     {
+        $photo = (array_key_exists('profile_photo', $data) && is_string($data['profile_photo']) && trim($data['profile_photo']) !== '')
+            ? $data['profile_photo']
+            : $existingUser->profile_photo;
+
         return new self(
             name: $data['name'] ?? $existingUser->name,
             email: $data['email'] ?? $existingUser->email,
             password: $data['password'] ?? $existingUser->password,
-            profile_photo: array_key_exists('profile_photo', $data) ? $data['profile_photo'] : $existingUser->profile_photo,
-            roles: $data['roles'] ?? $existingUser->roles,
+            profile_photo: $photo,
+            roles: isset($data['roles']) && is_array($data['roles'])
+                ? $data['roles']
+                : $existingUser->roles->pluck('name')->all(),
         );
     }
 }

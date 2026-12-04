@@ -211,7 +211,7 @@ class ProjectController extends Controller implements HasMiddleware
                     'code' => $emp->code,
                     'name' => $emp->user?->name,
                     'email' => $emp->user?->email,
-                    'profile_photo' => $emp->user?->profile_photo,
+                    'profile_photo' => \App\Helpers\StorageUrlHelper::imageUrl($emp->user?->profile_photo),
                     'job_title' => $emp->jobInformation?->job_title,
                     'work_location' => $emp->jobInformation?->work_location,
                     'store_id' => $emp->jobInformation?->store_id,

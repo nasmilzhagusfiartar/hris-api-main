@@ -36,7 +36,7 @@ class UserRepository implements UserRepositoryInterface
             $userDto = UserDto::fromArray($data);
             $user = User::create($userDto->toArray());
 
-            if (isset($data['profile_photo'])) {
+            if (isset($data['profile_photo']) && $data['profile_photo'] instanceof \Illuminate\Http\UploadedFile) {
                 $profilePhotoPath = \App\Helpers\SafeUploadHelper::storeImage($data['profile_photo'], 'users', 'public');
                 $user->update(['profile_photo' => $profilePhotoPath]);
             }
@@ -71,12 +71,13 @@ class UserRepository implements UserRepositoryInterface
                 }
             }
 
+            $existingPhoto = $user->profile_photo;
             $userDto = UserDto::fromArrayForUpdate($data, $user);
             $user->update($userDto->toArray());
 
-            if (isset($data['profile_photo'])) {
-                if ($user->profile_photo && Storage::disk('public')->exists($user->profile_photo)) {
-                    Storage::disk('public')->delete($user->profile_photo);
+            if (isset($data['profile_photo']) && $data['profile_photo'] instanceof \Illuminate\Http\UploadedFile) {
+                if ($existingPhoto && Storage::disk('public')->exists($existingPhoto)) {
+                    Storage::disk('public')->delete($existingPhoto);
                 }
 
                 $profilePhotoPath = \App\Helpers\SafeUploadHelper::storeImage($data['profile_photo'], 'users', 'public');
