@@ -36,6 +36,9 @@ class TeamRepository implements TeamRepositoryInterface
             'leader.employeeProfile',
             'leader.employeeProfile.jobInformation',
         ])
+            ->where(function ($q) {
+                $q->whereNull('store_id')->orWhereHas('store');
+            })
             ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
                 $q->whereIn('store_id', $managedStoreIds);
             })
