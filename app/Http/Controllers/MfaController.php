@@ -129,7 +129,8 @@ class MfaController extends Controller implements HasMiddleware
             $recoveryCodes = $this->mfaService->regenerateRecoveryCodes(
                 $request->user(),
                 $validated['password'],
-                $validated['code']
+                $validated['code'],
+                $request
             );
 
             return ResponseHelper::jsonResponse(true, 'Recovery codes regenerated successfully', [

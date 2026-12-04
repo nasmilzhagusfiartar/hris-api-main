@@ -156,7 +156,7 @@ class MfaService
      *
      * @return array<int, string>
      */
-    public function regenerateRecoveryCodes(User $user, string $password, string $code): array
+    public function regenerateRecoveryCodes(User $user, string $password, string $code, ?Request $request = null): array
     {
         if (! $user->hasMfaEnabled()) {
             throw new \InvalidArgumentException('MFA must be enabled before regenerating recovery codes.', 422);
@@ -176,6 +176,11 @@ class MfaService
         $user->forceFill([
             'mfa_recovery_codes' => $hashedCodes,
         ])->save();
+
+        $this->auditLogger->log('recovery_codes_regenerated', $user, $request, [
+            'user_id' => $user->id,
+            'email' => $user->email,
+        ], 200);
 
         return $plainCodes;
     }
