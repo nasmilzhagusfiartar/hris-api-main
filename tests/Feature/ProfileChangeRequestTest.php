@@ -32,8 +32,10 @@ class ProfileChangeRequestTest extends TestCase
             Role::firstOrCreate(['name' => $r, 'guard_name' => 'sanctum']);
         }
         $reviewPerm = Permission::firstOrCreate(['name' => 'profile-change-review', 'guard_name' => 'sanctum']);
-        Role::findByName('hr', 'sanctum')->givePermissionTo($reviewPerm);
-        Role::findByName('admin', 'sanctum')->givePermissionTo($reviewPerm);
+        $profileViewPerm = Permission::firstOrCreate(['name' => 'profile-view', 'guard_name' => 'sanctum']);
+        Role::findByName('hr', 'sanctum')->givePermissionTo([$reviewPerm, $profileViewPerm]);
+        Role::findByName('admin', 'sanctum')->givePermissionTo([$reviewPerm, $profileViewPerm]);
+        Role::findByName('employee', 'sanctum')->givePermissionTo($profileViewPerm);
 
         $this->ho = Store::create([
             'name' => 'Head Office',
@@ -118,6 +120,13 @@ class ProfileChangeRequestTest extends TestCase
         $this->assertSame('+6281234567890', $emp->phone);
         $this->assertSame('Jl. Baru No. 99', $emp->address);
         $this->assertSame('+6281399998888', $emp->emergencyContacts()->first()->phone);
+
+        // GET /my-profile returns the employee's actual store name from job_information.store
+        $this->actingAs($empUser, 'sanctum')
+            ->getJson('/api/v1/my-profile')
+            ->assertStatus(200)
+            ->assertJsonPath('data.job_information.store.id', $this->store->id)
+            ->assertJsonPath('data.job_information.store.name', 'Store PIM');
 
         // Category B (NIK / name / bank) rejected on direct endpoint
         $this->actingAs($empUser, 'sanctum')

@@ -64,6 +64,7 @@ class JobInformationResource extends JsonResource
                     'id' => $this->store->id,
                     'code' => $this->store->code,
                     'name' => $this->store->name,
+                    'type' => $this->store->type,
                     'brand' => $this->store->brand,
                     'city' => $this->store->city,
                 ] : null;

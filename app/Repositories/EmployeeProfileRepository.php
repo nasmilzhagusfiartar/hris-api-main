@@ -227,6 +227,8 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
 
         return EmployeeProfile::with([
             'user',
+            'jobInformation.store',
+            'jobInformation.departmentModel',
             'jobInformation.team.leader',
             'jobInformation.team' => function ($query) {
                 $query->withCount('members');
