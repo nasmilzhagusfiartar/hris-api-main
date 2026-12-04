@@ -902,18 +902,18 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
         foreach ($rows as $row) {
             $empType = strtolower((string) ($row->employment_type ?? ''));
             $isVendor = $empType === 'vendor';
+            $status = strtolower((string) ($row->status ?? ''));
             if ($isVendor) {
                 $vendorCount++;
             } else {
                 $internalCount++;
                 $salary = (float) ($row->monthly_salary ?? 0);
-                if ($salary > 0) {
+                if ($status === 'active' && $salary > 0) {
                     $salarySum += $salary;
                     $salaryCount++;
                 }
             }
 
-            $status = strtolower((string) ($row->status ?? ''));
             $createdAt = $row->created_at ? \Carbon\Carbon::parse($row->created_at) : null;
             if ($status === 'active') {
                 $activeCount++;

@@ -163,7 +163,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'vendor_name' => ['required_if:employment_type,vendor', 'nullable', 'string', 'max:255'],
             'work_location' => ['required', 'string', 'in:'.implode(',', array_column(WorkLocation::cases(), 'value'))],
             'start_date' => ['required', 'date'],
-            'monthly_salary' => ['required', 'numeric', 'min:0'],
+            'monthly_salary' => ['required', 'numeric', 'min:0', 'max:1000000000'],
             'skill_level' => ['nullable', 'string', 'in:'.implode(',', array_column(SkillLevel::cases(), 'value'))],
 
             // Work Experience History fields (optional array)
@@ -284,6 +284,8 @@ class EmployeeProfileStoreRequest extends FormRequest
             'work_experiences.*.start_month_year.required' => 'Start month & year is required.',
             'work_experiences.*.start_month_year.regex' => 'Start month & year format is invalid. Use YYYY-MM.',
             'work_experiences.*.end_month_year.regex' => 'End month & year format is invalid. Use YYYY-MM.',
+            'monthly_salary.max' => 'Monthly salary cannot exceed Rp 1,000,000,000.',
+            'monthly_salary.min' => 'Monthly salary must be at least 0.',
         ];
     }
 

@@ -40,7 +40,9 @@ class ResponseHelper
             'line' => $e->getLine(),
         ]);
 
-        $message = config('app.debug')
+        $isDbException = $e instanceof \Illuminate\Database\QueryException || $e instanceof \PDOException;
+
+        $message = (config('app.debug') && ! $isDbException)
             ? ($debugPrefix !== '' ? $debugPrefix.': '.$e->getMessage() : $e->getMessage())
             : self::GENERIC_SERVER_ERROR;
 
