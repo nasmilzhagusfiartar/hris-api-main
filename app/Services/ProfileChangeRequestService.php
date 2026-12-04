@@ -427,6 +427,8 @@ class ProfileChangeRequestService
         ?string $reviewNote = null,
         ?Request $request = null
     ): ProfileChangeRequest {
+        $this->assertNotSelfReview($reviewer, $changeRequest, $request);
+
         if ($changeRequest->status !== ProfileChangeRequest::STATUS_PENDING) {
             throw ValidationException::withMessages([
                 'status' => ['This change request has already been finalized and cannot be modified.'],
@@ -491,6 +493,8 @@ class ProfileChangeRequestService
         string $reviewNote,
         ?Request $request = null
     ): ProfileChangeRequest {
+        $this->assertNotSelfReview($reviewer, $changeRequest, $request);
+
         if ($changeRequest->status !== ProfileChangeRequest::STATUS_PENDING) {
             throw ValidationException::withMessages([
                 'status' => ['This change request has already been finalized and cannot be modified.'],
@@ -1003,6 +1007,28 @@ class ProfileChangeRequestService
                     'certificate_number' => ! empty($item['certificate_number']) ? trim((string) $item['certificate_number']) : null,
                 ]);
             }
+        }
+    }
+
+    /**
+     * Maker-checker enforcement: no user (including admin and super-admin)
+     * may approve or reject their own profile change request.
+     */
+    private function assertNotSelfReview(User $reviewer, ProfileChangeRequest $changeRequest, ?Request $request = null): void
+    {
+        $changeRequest->loadMissing('employeeProfile');
+        $ownerUserId = $changeRequest->employeeProfile?->user_id;
+
+        if ((int) $reviewer->id === (int) $changeRequest->requested_by
+            || ($ownerUserId !== null && (int) $reviewer->id === (int) $ownerUserId)
+        ) {
+            $this->auditLogger->log('profile_change_self_review_blocked', $reviewer, $request, [
+                'request_id' => $changeRequest->id,
+                'employee_profile_id' => $changeRequest->employee_profile_id,
+                'section' => $changeRequest->section,
+            ], 403);
+
+            throw new HttpException(403, 'You cannot review your own change request.');
         }
     }
 

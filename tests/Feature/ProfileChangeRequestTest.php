@@ -305,4 +305,67 @@ class ProfileChangeRequestTest extends TestCase
         $rejectedRow = collect($myList->json('data'))->firstWhere('id', $taxReqId);
         $this->assertSame('Document does not match the submitted data', $rejectedRow['review_note']);
     }
+
+    public function test_maker_checker_blocks_self_approval_and_self_rejection_for_hr_admin_and_super_admin(): void
+    {
+        [$hr1User, $hr1Emp] = $this->createEmployee('HR One', 'hr', 'full_time', $this->ho);
+        [$hr2User] = $this->createEmployee('HR Two', 'hr', 'full_time', $this->ho);
+        [$adminUser] = $this->createEmployee('Admin Self', 'admin', 'full_time', $this->ho);
+        [$superAdminUser] = $this->createEmployee('SuperAdmin Self', 'super-admin', 'full_time', $this->ho);
+
+        // 1. HR1 submits a change request for themselves
+        $hr1ReqRes = $this->actingAs($hr1User, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => ['name' => 'HR One Renamed'],
+            ]);
+        $hr1ReqRes->assertStatus(201);
+        $hr1ReqId = $hr1ReqRes->json('data.id');
+
+        // HR1 cannot approve or reject own request -> 403 & data unchanged
+        $this->actingAs($hr1User, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$hr1ReqId}/approve")
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'You cannot review your own change request.');
+
+        $this->actingAs($hr1User, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$hr1ReqId}/reject", [
+                'review_note' => 'Self rejection attempt reason',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'You cannot review your own change request.');
+
+        $this->assertSame('HR One', $hr1Emp->fresh()->user->name);
+        $this->assertTrue(
+            DB::table('audit_logs')->where('event', 'profile_change_self_review_blocked')->exists()
+        );
+
+        // Another HR (HR2) CAN approve HR1's request -> 200
+        $this->actingAs($hr2User, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$hr1ReqId}/approve")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'approved');
+        $this->assertSame('HR One Renamed', $hr1Emp->fresh()->user->name);
+
+        // 2. Admin and Super-Admin also cannot review their own requests (not bypassed by Gate::before)
+        foreach ([$adminUser, $superAdminUser] as $privilegedUser) {
+            $res = $this->actingAs($privilegedUser, 'sanctum')
+                ->postJson('/api/v1/my-profile/change-requests', [
+                    'section' => 'personal_identity',
+                    'payload' => ['place_of_birth' => 'Surabaya'],
+                ]);
+            $res->assertStatus(201);
+            $id = $res->json('data.id');
+
+            $this->actingAs($privilegedUser, 'sanctum')
+                ->postJson("/api/v1/profile-change-requests/{$id}/approve")
+                ->assertStatus(403);
+
+            $this->actingAs($privilegedUser, 'sanctum')
+                ->postJson("/api/v1/profile-change-requests/{$id}/reject", [
+                    'review_note' => 'Self rejection attempt by privileged user',
+                ])
+                ->assertStatus(403);
+        }
+    }
 }
