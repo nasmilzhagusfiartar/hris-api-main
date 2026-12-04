@@ -1,0 +1,308 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BankInformation;
+use App\Models\EmployeeProfile;
+use App\Models\JobInformation;
+use App\Models\ProfileChangeRequest;
+use App\Models\Store;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class ProfileChangeRequestTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Store $ho;
+
+    private Store $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        foreach (['super-admin', 'admin', 'hr', 'manager', 'employee', 'finance'] as $r) {
+            Role::firstOrCreate(['name' => $r, 'guard_name' => 'sanctum']);
+        }
+        $reviewPerm = Permission::firstOrCreate(['name' => 'profile-change-review', 'guard_name' => 'sanctum']);
+        Role::findByName('hr', 'sanctum')->givePermissionTo($reviewPerm);
+        Role::findByName('admin', 'sanctum')->givePermissionTo($reviewPerm);
+
+        $this->ho = Store::create([
+            'name' => 'Head Office',
+            'code' => 'HO-PCR',
+            'brand' => 'PT Hero Intiputra',
+            'type' => Store::TYPE_HEAD_OFFICE,
+            'city' => 'Jakarta',
+            'is_active' => true,
+        ]);
+
+        $this->store = Store::create([
+            'name' => 'Store PIM',
+            'code' => 'PIM-PCR',
+            'brand' => 'Toys City',
+            'type' => Store::TYPE_STORE,
+            'city' => 'Jakarta',
+            'is_active' => true,
+        ]);
+    }
+
+    private function createEmployee(string $name, string $role = 'employee', string $empType = 'full_time', ?Store $loc = null): array
+    {
+        $user = User::factory()->create(['name' => $name]);
+        $user->assignRole($role);
+
+        $nik = '3171'.str_pad((string) random_int(100000000000, 999999999999), 12, '0', STR_PAD_LEFT);
+        $emp = EmployeeProfile::create([
+            'user_id' => $user->id,
+            'code' => 'EMP-'.random_int(10000, 99999),
+            'identity_number' => $nik,
+            'phone' => '+6281200001111',
+            'date_of_birth' => '1995-05-10',
+            'gender' => 'male',
+            'place_of_birth' => 'Jakarta',
+            'address' => 'Jl. Lama No. 1',
+            'city' => 'Jakarta',
+            'postal_code' => '10110',
+            'marital_status' => 'single',
+            'number_of_dependents' => 0,
+        ]);
+
+        JobInformation::create([
+            'employee_id' => $emp->id,
+            'store_id' => ($loc ?? $this->store)->id,
+            'job_title' => 'Staff',
+            'years_experience' => 2,
+            'status' => 'active',
+            'employment_type' => $empType,
+            'work_location' => ($loc && $loc->type === Store::TYPE_HEAD_OFFICE) ? 'office' : 'store',
+            'start_date' => '2024-01-01',
+            'monthly_salary' => $empType === 'vendor' ? 0 : 6000000,
+        ]);
+
+        BankInformation::create([
+            'employee_id' => $emp->id,
+            'bank_name' => 'bca',
+            'account_number' => (string) random_int(1000000000, 9999999999),
+            'account_holder_name' => $name,
+        ]);
+
+        return [$user, $emp];
+    }
+
+    public function test_employee_can_direct_edit_category_a_but_category_b_rejected_on_direct_endpoint(): void
+    {
+        [$empUser, $emp] = $this->createEmployee('Budi Direct');
+
+        // Category A succeeds
+        $this->actingAs($empUser, 'sanctum')
+            ->putJson('/api/v1/my-profile', [
+                'phone' => '0812-3456-7890',
+                'address' => 'Jl. Baru No. 99',
+                'city' => 'Bandung',
+                'postal_code' => '40111',
+                'emergency_contact_name' => 'Siti',
+                'emergency_contact_relationship' => 'Spouse',
+                'emergency_contact_phone' => '081399998888',
+            ])
+            ->assertStatus(200);
+
+        $emp->refresh();
+        $this->assertSame('+6281234567890', $emp->phone);
+        $this->assertSame('Jl. Baru No. 99', $emp->address);
+        $this->assertSame('+6281399998888', $emp->emergencyContacts()->first()->phone);
+
+        // Category B (NIK / name / bank) rejected on direct endpoint
+        $this->actingAs($empUser, 'sanctum')
+            ->putJson('/api/v1/my-profile', [
+                'identity_number' => '3171999999999999',
+            ])
+            ->assertStatus(422);
+
+        // Category C (monthly_salary) rejected on direct endpoint
+        $this->actingAs($empUser, 'sanctum')
+            ->putJson('/api/v1/my-profile', [
+                'monthly_salary' => 99000000,
+            ])
+            ->assertStatus(422);
+    }
+
+    public function test_request_lifecycle_pending_limit_cancel_idor_and_private_attachment_security(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        [$empAUser] = $this->createEmployee('Alice Owner');
+        [$empBUser] = $this->createEmployee('Bob Intruder');
+
+        // 1. Disguised PHP file renamed as .pdf must be rejected (422)
+        $fakePhpPdf = UploadedFile::fake()->createWithContent('evil.pdf', "<?php echo 'pwned'; ?>");
+        $this->actingAs($empAUser, 'sanctum')
+            ->post('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => json_encode(['name' => 'Alice Updated']),
+                'attachments' => [$fakePhpPdf],
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+
+        // 2. Valid PDF with %PDF- magic bytes succeeds and is stored on PRIVATE local disk (NOT public)
+        $validPdf = UploadedFile::fake()->createWithContent('ktp.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF");
+        $createRes = $this->actingAs($empAUser, 'sanctum')
+            ->post('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => json_encode(['name' => 'Alice Updated']),
+                'employee_note' => 'Updated legal name per KTP',
+                'attachments' => [$validPdf],
+            ], ['Accept' => 'application/json']);
+
+        $createRes->assertStatus(201)
+            ->assertJsonPath('data.status', 'pending');
+
+        $reqId = $createRes->json('data.id');
+        $attId = $createRes->json('data.attachments.0.id');
+
+        $pcr = ProfileChangeRequest::with('attachments')->findOrFail($reqId);
+        $storedPath = $pcr->attachments->first()->stored_path;
+        Storage::disk('local')->assertExists($storedPath);
+        Storage::disk('public')->assertMissing($storedPath);
+
+        // 3. Second pending request in the same section is rejected (422)
+        $this->actingAs($empAUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => ['name' => 'Alice Again'],
+            ])
+            ->assertStatus(422);
+
+        // 4. IDOR: Employee B cannot view, cancel, or download Employee A's request/attachment (403)
+        $this->actingAs($empBUser, 'sanctum')
+            ->getJson("/api/v1/profile-change-requests/{$reqId}")
+            ->assertStatus(403);
+
+        $this->actingAs($empBUser, 'sanctum')
+            ->postJson("/api/v1/my-profile/change-requests/{$reqId}/cancel")
+            ->assertStatus(403);
+
+        $this->actingAs($empBUser, 'sanctum')
+            ->get("/api/v1/profile-change-requests/{$reqId}/attachments/{$attId}", ['Accept' => 'application/json'])
+            ->assertStatus(403);
+
+        // Owner CAN download own attachment & audit log records it
+        $this->actingAs($empAUser, 'sanctum')
+            ->get("/api/v1/profile-change-requests/{$reqId}/attachments/{$attId}")
+            ->assertStatus(200);
+
+        $this->assertTrue(
+            DB::table('audit_logs')->where('event', 'profile_change_attachment_downloaded')->exists()
+        );
+
+        // 5. Owner cancels pending request -> status becomes cancelled
+        $this->actingAs($empAUser, 'sanctum')
+            ->postJson("/api/v1/my-profile/change-requests/{$reqId}/cancel")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'cancelled');
+    }
+
+    public function test_hr_approve_reject_conflict_detection_role_restrictions_and_category_c_rejection(): void
+    {
+        [$hrUser] = $this->createEmployee('HR Reviewer', 'hr', 'full_time', $this->ho);
+        [$mgrUser] = $this->createEmployee('Store Manager', 'manager', 'full_time', $this->store);
+        [$empUser, $emp] = $this->createEmployee('Citra Staff');
+        [$vendorUser] = $this->createEmployee('Vendor Sales', 'employee', 'vendor', $this->store);
+
+        // 1. Category C (salary / job_title) rejected in change request
+        $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => ['name' => 'Citra New', 'monthly_salary' => 50000000],
+            ])
+            ->assertStatus(422);
+
+        // Vendor cannot submit bank_information change request
+        $this->actingAs($vendorUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'bank_information',
+                'payload' => ['bank_name' => 'mandiri', 'account_number' => '8888777766', 'account_holder_name' => 'Vendor Sales'],
+            ])
+            ->assertStatus(422);
+
+        // 2. Employee submits NIK + name change
+        $newNik = '3171888877776666';
+        $reqRes = $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => [
+                    'name' => 'Citra Rahmawati',
+                    'identity_number' => $newNik,
+                ],
+            ]);
+        $reqRes->assertStatus(201);
+        $reqId = $reqRes->json('data.id');
+
+        // 3. Role without profile-change-review (manager, employee) gets 403 on review endpoints
+        foreach ([$mgrUser, $empUser] as $unauthorized) {
+            $this->actingAs($unauthorized, 'sanctum')->getJson('/api/v1/profile-change-requests')->assertStatus(403);
+            $this->actingAs($unauthorized, 'sanctum')->postJson("/api/v1/profile-change-requests/{$reqId}/approve")->assertStatus(403);
+            $this->actingAs($unauthorized, 'sanctum')->postJson("/api/v1/profile-change-requests/{$reqId}/reject", ['review_note' => 'Not authorized reason'])->assertStatus(403);
+        }
+
+        // 4. Reject without note or <10 chars -> 422
+        $this->actingAs($hrUser, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$reqId}/reject", ['review_note' => 'short'])
+            ->assertStatus(422);
+
+        // 5. HR approves -> employee updated, audit log recorded with masked NIK
+        $this->actingAs($hrUser, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$reqId}/approve", ['review_note' => 'Verified against KTP'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'approved');
+
+        $emp->refresh();
+        $this->assertSame('Citra Rahmawati', $emp->user->name);
+        $this->assertSame($newNik, $emp->identity_number);
+
+        $auditContent = DB::table('audit_logs')
+            ->where('event', 'profile_change_approved')
+            ->value('content');
+        $this->assertNotNull($auditContent);
+        $this->assertStringNotContainsString($newNik, (string) $auditContent);
+
+        // 6. Conflict detection: submit tax change, mutate DB underneath, approve -> 409 Conflict
+        $taxRes = $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'tax_bpjs',
+                'payload' => ['npwp' => '1234567890123456'],
+            ]);
+        $taxRes->assertStatus(201);
+        $taxReqId = $taxRes->json('data.id');
+
+        // Mutate employee NPWP directly (simulating concurrent HR edit)
+        $emp->update(['npwp' => '9999888877776666']);
+
+        $this->actingAs($hrUser, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$taxReqId}/approve")
+            ->assertStatus(409);
+
+        // 7. HR rejects with valid note (>= 10 chars) -> employee sees rejection note
+        $this->actingAs($hrUser, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$taxReqId}/reject", [
+                'review_note' => 'Document does not match the submitted data',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'rejected');
+
+        $myList = $this->actingAs($empUser, 'sanctum')
+            ->getJson('/api/v1/my-profile/change-requests')
+            ->assertStatus(200);
+
+        $rejectedRow = collect($myList->json('data'))->firstWhere('id', $taxReqId);
+        $this->assertSame('Document does not match the submitted data', $rejectedRow['review_note']);
+    }
+}
