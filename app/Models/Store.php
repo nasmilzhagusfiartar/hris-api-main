@@ -64,6 +64,26 @@ class Store extends Model
         ];
     }
 
+    protected ?\Illuminate\Support\Carbon $previousDeletedAt = null;
+
+    protected static function booted(): void
+    {
+        static::restoring(function (Store $store) {
+            $store->previousDeletedAt = $store->deleted_at ? $store->deleted_at->copy() : null;
+        });
+
+        static::restored(function (Store $store) {
+            $query = Team::onlyTrashed()->where('store_id', $store->id);
+            if ($store->previousDeletedAt) {
+                $windowStart = $store->previousDeletedAt->copy()->subSeconds(10);
+                $windowEnd = $store->previousDeletedAt->copy()->addSeconds(10);
+                $query->whereBetween('deleted_at', [$windowStart, $windowEnd]);
+            }
+            $query->restore();
+            $store->previousDeletedAt = null;
+        });
+    }
+
     public function head()
     {
         return $this->belongsTo(User::class, 'head_user_id');

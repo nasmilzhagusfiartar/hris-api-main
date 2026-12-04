@@ -5,10 +5,13 @@ namespace App\Repositories;
 use App\Interfaces\StoreRepositoryInterface;
 use App\Models\Store;
 use App\Models\Team;
+use App\Models\TeamMember;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class StoreRepository implements StoreRepositoryInterface
@@ -171,7 +174,57 @@ class StoreRepository implements StoreRepositoryInterface
                 throw new HttpException(422, 'Cannot delete store that still has active employees assigned.');
             }
 
-            return (bool) $store->delete();
+            $now = now();
+            $teamIds = $store->teams()->pluck('id')->all();
+            $endedMemberships = 0;
+
+            if (! empty($teamIds)) {
+                $endedMemberships = TeamMember::whereIn('team_id', $teamIds)
+                    ->whereNull('left_at')
+                    ->update(['left_at' => $now]);
+
+                Team::whereIn('id', $teamIds)->update(['deleted_at' => $now]);
+            }
+
+            $deleted = (bool) $store->delete();
+
+            if ($deleted && Schema::hasTable('telescope_entries')) {
+                try {
+                    $actor = auth()->user();
+                    $req = request();
+                    DB::table('telescope_entries')->insert([
+                        'uuid' => (string) Str::uuid(),
+                        'batch_id' => (string) Str::uuid(),
+                        'family_hash' => null,
+                        'should_display_on_index' => true,
+                        'type' => 'request',
+                        'content' => json_encode([
+                            'ip_address' => $req?->ip() ?: '127.0.0.1',
+                            'uri' => $req ? ('/'.$req->path()) : "/api/v1/stores/{$store->id}",
+                            'method' => 'DELETE',
+                            'controller_action' => 'Store::delete_cascade',
+                            'headers' => ['user-agent' => (string) ($req?->userAgent() ?: 'System')],
+                            'payload' => [
+                                'store_id' => $store->id,
+                                'store_name' => $store->name,
+                                'deleted_team_ids' => $teamIds,
+                                'ended_memberships' => $endedMemberships,
+                            ],
+                            'response_status' => 200,
+                            'user' => $actor ? [
+                                'id' => $actor->id,
+                                'name' => $actor->name,
+                                'email' => $actor->email,
+                            ] : null,
+                        ]),
+                        'created_at' => $now,
+                    ]);
+                } catch (\Throwable) {
+                    // Never fail store deletion if audit log insert fails
+                }
+            }
+
+            return $deleted;
         });
     }
 }
