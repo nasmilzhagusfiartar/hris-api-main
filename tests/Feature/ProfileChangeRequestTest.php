@@ -521,4 +521,45 @@ class ProfileChangeRequestTest extends TestCase
         $this->assertSame('1991-10-01', $emp->date_of_birth->format('Y-m-d'));
         $this->assertSame($originalNik, $emp->identity_number);
     }
+
+    public function test_admin_employee_update_rejects_masked_sensitive_fields_with_422(): void
+    {
+        $editPerm = Permission::firstOrCreate(['name' => 'employee-edit', 'guard_name' => 'sanctum']);
+        Role::findByName('admin', 'sanctum')->givePermissionTo($editPerm);
+
+        [$adminUser] = $this->createEmployee('Admin Mask Guard', 'admin', 'full_time', $this->ho);
+        [, $emp] = $this->createEmployee('Emp Mask Guard', 'employee', 'full_time', $this->store);
+
+        $originalNik = $emp->identity_number;
+        $originalAccount = $emp->bankInformation->account_number;
+
+        // 1. Update with masked NIK containing '*' -> 422
+        $this->actingAs($adminUser, 'sanctum')
+            ->putJson("/api/v1/employees/{$emp->id}", [
+                'identity_number' => '************' . substr($originalNik, -4),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['identity_number']);
+
+        // 2. Update with other masked sensitive fields containing '*' -> 422
+        $this->actingAs($adminUser, 'sanctum')
+            ->putJson("/api/v1/employees/{$emp->id}", [
+                'npwp' => '1234********3456',
+                'bpjs_health_number' => '0001****9999',
+                'bpjs_employment_number' => '1100****8888',
+                'account_number' => '******' . substr($originalAccount, -4),
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'npwp',
+                'bpjs_health_number',
+                'bpjs_employment_number',
+                'account_number',
+            ]);
+
+        // 3. Original DB values remain intact
+        $emp->refresh()->load('bankInformation');
+        $this->assertSame($originalNik, $emp->identity_number);
+        $this->assertSame($originalAccount, $emp->bankInformation->account_number);
+    }
 }

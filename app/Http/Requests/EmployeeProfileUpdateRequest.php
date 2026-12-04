@@ -19,20 +19,6 @@ class EmployeeProfileUpdateRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        // Prevent masked values containing '*' from overwriting real sensitive values on update
-        $sensitiveFields = ['identity_number', 'npwp', 'bpjs_health_number', 'bpjs_employment_number', 'account_number'];
-        $input = $this->all();
-        $modified = false;
-        foreach ($sensitiveFields as $field) {
-            if (isset($input[$field]) && is_string($input[$field]) && str_contains($input[$field], '*')) {
-                unset($input[$field]);
-                $modified = true;
-            }
-        }
-        if ($modified) {
-            $this->replace($input);
-        }
-
         // Convert empty strings on nullable/optional fields to null (FormData safety)
         $nullableFields = [
             'npwp', 'bpjs_health_number', 'bpjs_employment_number', 'marital_status',
@@ -151,10 +137,10 @@ class EmployeeProfileUpdateRequest extends FormRequest
 
             // Employee Profile fields
             'code' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('employee_profiles', 'code')->ignore($employeeId)],
-            'identity_number' => ['sometimes', 'required', 'string', 'max:20', Rule::unique('employee_profiles', 'identity_number')->ignore($employeeId)],
-            'npwp' => ['nullable', 'string', 'regex:/^\d{15,16}$/'],
-            'bpjs_health_number' => ['nullable', 'string', 'max:30'],
-            'bpjs_employment_number' => ['nullable', 'string', 'max:30'],
+            'identity_number' => ['sometimes', 'required', 'string', 'max:20', 'not_regex:/\*/', Rule::unique('employee_profiles', 'identity_number')->ignore($employeeId)],
+            'npwp' => ['nullable', 'string', 'not_regex:/\*/', 'regex:/^\d{15,16}$/'],
+            'bpjs_health_number' => ['nullable', 'string', 'max:30', 'not_regex:/\*/'],
+            'bpjs_employment_number' => ['nullable', 'string', 'max:30', 'not_regex:/\*/'],
             'phone' => ['sometimes', 'required', 'string', 'max:20', 'regex:'.\App\Helpers\PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],
             'date_of_birth' => ['sometimes', 'required', 'date', 'before:today', 'before_or_equal:'.$maxBirthDate],
             'gender' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(Gender::cases(), 'value'))],
@@ -219,7 +205,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
 
             // Bank Information fields
             'bank_name' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(BankName::cases(), 'value'))],
-            'account_number' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
+            'account_number' => ['sometimes', 'required', 'string', 'max:50', 'not_regex:/\*/', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
             'account_holder_name' => ['sometimes', 'required', 'string', 'max:255'],
             'bank_branch' => ['nullable', 'string', 'max:255'],
             'account_type' => ['nullable', 'string', 'in:'.implode(',', array_column(AccountType::cases(), 'value'))],
@@ -330,6 +316,11 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'family_members.*.phone.regex' => 'Family member '.\App\Helpers\PhoneNumberHelper::VALIDATION_MESSAGE,
             'date_of_birth.before' => 'Date of birth cannot be in the future.',
             'date_of_birth.before_or_equal' => 'Employee must be at least 15 years old.',
+            'identity_number.not_regex' => 'Identity Number cannot contain masking characters (*). Please enter the full value or leave unchanged.',
+            'npwp.not_regex' => 'NPWP cannot contain masking characters (*). Please enter the full value or leave unchanged.',
+            'bpjs_health_number.not_regex' => 'BPJS Health Number cannot contain masking characters (*). Please enter the full value or leave unchanged.',
+            'bpjs_employment_number.not_regex' => 'BPJS Employment Number cannot contain masking characters (*). Please enter the full value or leave unchanged.',
+            'account_number.not_regex' => 'Account Number cannot contain masking characters (*). Please enter the full value or leave unchanged.',
         ];
     }
 

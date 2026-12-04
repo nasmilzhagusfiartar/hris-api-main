@@ -543,6 +543,103 @@ class ProfileChangeRequestService
     }
 
     /**
+     * Restore a single sensitive field on an employee profile whose current value
+     * was contaminated with masking characters ('*'), using the verified original
+     * old_value recorded on the given ProfileChangeRequest inside a DB transaction.
+     */
+    public function restoreContaminatedFieldFromRequest(int $requestId, string $field, ?User $actor = null): array
+    {
+        if (! in_array($field, self::SENSITIVE_FIELDS, true)) {
+            throw ValidationException::withMessages([
+                'field' => ['Field is not a supported sensitive field.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($requestId, $field, $actor) {
+            $changeRequest = ProfileChangeRequest::with(['employeeProfile.user', 'employeeProfile.bankInformation'])
+                ->lockForUpdate()
+                ->findOrFail($requestId);
+
+            $employee = $changeRequest->employeeProfile;
+            if (! $employee) {
+                throw new HttpException(404, 'Employee profile not found for this change request.');
+            }
+
+            $entry = null;
+            foreach (($changeRequest->changes ?? []) as $ch) {
+                if (($ch['field'] ?? null) === $field) {
+                    $entry = $ch;
+                    break;
+                }
+            }
+
+            $oldValue = $entry['old_value'] ?? null;
+            if (! is_string($oldValue) || trim($oldValue) === '' || str_contains($oldValue, '*')) {
+                throw ValidationException::withMessages([
+                    $field => ['Source change request does not contain a valid unmasked original value.'],
+                ]);
+            }
+
+            if ($field === 'identity_number' && ! preg_match('/^\d{16}$/', $oldValue)) {
+                throw ValidationException::withMessages([
+                    'identity_number' => ['Source original identity_number must be exactly 16 digits without masking characters.'],
+                ]);
+            }
+
+            $currentValue = $field === 'account_number'
+                ? $employee->bankInformation?->account_number
+                : $employee->{$field};
+
+            if (! is_string($currentValue) || ! str_contains($currentValue, '*')) {
+                return [
+                    'restored' => false,
+                    'reason' => 'Current value is not contaminated with masking characters.',
+                    'employee_profile_id' => $employee->id,
+                    'employee_name' => $employee->user?->name,
+                    'field' => $field,
+                    'current_length' => is_string($currentValue) ? strlen($currentValue) : 0,
+                    'current_has_star' => false,
+                    'source_request_id' => $requestId,
+                ];
+            }
+
+            if ($field === 'account_number') {
+                $bank = $employee->bankInformation;
+                if (! $bank) {
+                    throw new HttpException(404, 'Bank information record not found.');
+                }
+                $bank->account_number = $oldValue;
+                $bank->save();
+            } else {
+                $employee->{$field} = $oldValue;
+                $employee->save();
+            }
+
+            $this->auditLogger->log('profile_data_restored', $actor, null, [
+                'source_request_id' => $changeRequest->id,
+                'employee_profile_id' => $employee->id,
+                'field' => $field,
+                'previous_value' => self::maskValue($currentValue),
+                'restored_value' => self::maskValue($oldValue),
+                'restored_length' => strlen($oldValue),
+                'reason' => 'Restored contaminated masked value from original profile change request snapshot.',
+            ], 200);
+
+            return [
+                'restored' => true,
+                'employee_profile_id' => $employee->id,
+                'employee_name' => $employee->user?->name,
+                'field' => $field,
+                'previous_length' => strlen($currentValue),
+                'previous_has_star' => true,
+                'restored_length' => strlen($oldValue),
+                'restored_has_star' => false,
+                'source_request_id' => $requestId,
+            ];
+        });
+    }
+
+    /**
      * Validate a section payload using the exact same rules as EmployeeProfileUpdateRequest.
      *
      * @return array<string, mixed>

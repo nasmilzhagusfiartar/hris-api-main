@@ -282,6 +282,21 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
 
     public function update(string $id, array $data): EmployeeProfile
     {
+        $sensitiveFields = [
+            'identity_number' => 'Identity Number',
+            'npwp' => 'NPWP',
+            'bpjs_health_number' => 'BPJS Health Number',
+            'bpjs_employment_number' => 'BPJS Employment Number',
+            'account_number' => 'Account Number',
+        ];
+        foreach ($sensitiveFields as $field => $label) {
+            if (array_key_exists($field, $data) && is_string($data[$field]) && str_contains($data[$field], '*')) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    $field => ["{$label} cannot contain masking characters (*)."],
+                ]);
+            }
+        }
+
         return DB::transaction(function () use ($id, $data) {
             $employee = $this->getById($id);
 
