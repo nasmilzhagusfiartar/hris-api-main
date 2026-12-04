@@ -457,4 +457,68 @@ class ProfileChangeRequestTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['date_of_birth']);
     }
+
+    public function test_change_request_only_records_actually_changed_fields_and_rejects_masked_values(): void
+    {
+        [$hrUser] = $this->createEmployee('HR Reviewer Diff', 'hr', 'full_time', $this->ho);
+        [$empUser, $emp] = $this->createEmployee('Emp Diff Check', 'employee', 'full_time', $this->store);
+
+        $originalNik = $emp->identity_number;
+        $originalDob = $emp->date_of_birth->format('Y-m-d');
+
+        // 1. Submitting NIK containing masking character '*' -> 422
+        $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => [
+                    'identity_number' => '************' . substr($originalNik, -4),
+                    'date_of_birth' => '1991-10-01',
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonStructure(['data' => ['errors' => ['identity_number']]]);
+
+        // 2. Submitting all unchanged fields (including same NIK and trimmed name) -> 422 "No changes detected."
+        $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => [
+                    'name' => '  ' . $empUser->name . '  ',
+                    'identity_number' => $originalNik,
+                    'date_of_birth' => $originalDob,
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'No changes detected.');
+
+        // 3. Changing only date_of_birth while also sending unchanged name & same NIK ->
+        //    changes ONLY contains date_of_birth
+        $res = $this->actingAs($empUser, 'sanctum')
+            ->postJson('/api/v1/my-profile/change-requests', [
+                'section' => 'personal_identity',
+                'payload' => [
+                    'name' => $empUser->name,
+                    'identity_number' => $originalNik,
+                    'date_of_birth' => '1991-10-01',
+                ],
+            ])
+            ->assertStatus(201);
+
+        $changes = $res->json('data.changes');
+        $this->assertCount(1, $changes);
+        $this->assertSame('date_of_birth', $changes[0]['field']);
+        $this->assertSame('1991-10-01', $changes[0]['new_value']);
+
+        $requestId = $res->json('data.id');
+
+        // 4. Approve updates date_of_birth and leaves identity_number untouched
+        $this->actingAs($hrUser, 'sanctum')
+            ->postJson("/api/v1/profile-change-requests/{$requestId}/approve")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'approved');
+
+        $emp->refresh();
+        $this->assertSame('1991-10-01', $emp->date_of_birth->format('Y-m-d'));
+        $this->assertSame($originalNik, $emp->identity_number);
+    }
 }

@@ -324,21 +324,25 @@ class ProfileChangeRequestService
         // Normalize & validate payload with the exact same rules as Employee Edit
         $validatedPayload = $this->validateSectionPayload($employee, $section, $rawPayload);
 
-        // Compute field-by-field diff against current DB values
+        // Compute field-by-field diff against current DB values (ignoring unchanged fields)
         $changes = $this->buildChangesDiff($employee, $section, $validatedPayload);
         if (empty($changes)) {
             throw ValidationException::withMessages([
-                'payload' => ['No changes were detected compared to your current profile data.'],
+                'payload' => ['No changes detected.'],
             ]);
         }
 
-        $changeRequest = DB::transaction(function () use ($employee, $user, $section, $changes, $validatedPayload, $employeeNote, $attachments) {
+        // Persist ONLY the fields that actually changed inside payload
+        $changedFieldKeys = array_column($changes, 'field');
+        $changedOnlyPayload = array_intersect_key($validatedPayload, array_flip($changedFieldKeys));
+
+        $changeRequest = DB::transaction(function () use ($employee, $user, $section, $changes, $changedOnlyPayload, $employeeNote, $attachments) {
             $pcr = ProfileChangeRequest::create([
                 'employee_profile_id' => $employee->id,
                 'requested_by' => $user->id,
                 'section' => $section,
                 'changes' => $changes,
-                'payload' => $validatedPayload,
+                'payload' => $changedOnlyPayload,
                 'employee_note' => $employeeNote ? trim($employeeNote) : null,
                 'status' => ProfileChangeRequest::STATUS_PENDING,
             ]);
@@ -453,8 +457,17 @@ class ProfileChangeRequestService
             );
         }
 
-        // 2. Re-validate payload before applying (e.g. NIK / account_number uniqueness)
-        $payload = is_array($changeRequest->payload) ? $changeRequest->payload : [];
+        // 2. Restrict payload strictly to fields recorded in changes & re-validate before applying
+        $recordedFields = array_values(array_filter(array_column($changeRequest->changes ?? [], 'field')));
+        $rawPayload = is_array($changeRequest->payload) ? $changeRequest->payload : [];
+        $payload = array_intersect_key($rawPayload, array_flip($recordedFields));
+        if (empty($payload)) {
+            foreach (($changeRequest->changes ?? []) as $c) {
+                if (! empty($c['field'])) {
+                    $payload[$c['field']] = $c['new_value'] ?? null;
+                }
+            }
+        }
         $validatedPayload = $this->validateSectionPayload($employee, $changeRequest->section, $payload);
 
         // 3. Apply changes atomically in a single DB transaction
@@ -538,6 +551,16 @@ class ProfileChangeRequestService
     {
         $employee->loadMissing(['user', 'bankInformation']);
         $currentYear = (int) date('Y');
+
+        // Reject masking characters (*) on any sensitive field
+        foreach (self::SENSITIVE_FIELDS as $sensitiveField) {
+            if (array_key_exists($sensitiveField, $payload) && is_string($payload[$sensitiveField]) && str_contains($payload[$sensitiveField], '*')) {
+                $label = self::FIELD_LABELS[$sensitiveField] ?? $sensitiveField;
+                throw ValidationException::withMessages([
+                    $sensitiveField => ["{$label} cannot contain masking characters (*). Please enter the full value or leave blank to keep current."],
+                ]);
+            }
+        }
 
         if ($section === ProfileChangeRequest::SECTION_PERSONAL_IDENTITY) {
             $maxBirthDate = now()->subYears(15)->format('Y-m-d');
@@ -741,10 +764,7 @@ class ProfileChangeRequestService
             }
             $oldValue = $current[$field] ?? null;
 
-            $oldNorm = is_array($oldValue) ? json_encode($oldValue) : (string) ($oldValue ?? '');
-            $newNorm = is_array($newValue) ? json_encode($newValue) : (string) ($newValue ?? '');
-
-            if ($oldNorm === $newNorm) {
+            if ($this->normalizeForComparison($field, $oldValue) === $this->normalizeForComparison($field, $newValue)) {
                 continue;
             }
 
@@ -758,6 +778,64 @@ class ProfileChangeRequestService
         }
 
         return $changes;
+    }
+
+    /**
+     * Normalize values (trim, scalar types, dates, phone numbers, nested arrays) for accurate diffing.
+     */
+    private function normalizeForComparison(string $field, mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (is_array($value)) {
+            $normalizedItems = array_map(function ($item) {
+                if (! is_array($item)) {
+                    return is_string($item) ? trim($item) : $item;
+                }
+                ksort($item);
+                foreach ($item as $k => $v) {
+                    if ($v instanceof \BackedEnum) {
+                        $item[$k] = $v->value;
+                    } elseif (is_bool($v)) {
+                        $item[$k] = $v;
+                    } elseif ($v === null || $v === '') {
+                        $item[$k] = null;
+                    } elseif ($k === 'phone' && is_string($v)) {
+                        $item[$k] = PhoneNumberHelper::normalize($v);
+                    } elseif (is_string($v)) {
+                        $item[$k] = trim($v);
+                    }
+                }
+
+                return $item;
+            }, array_values($value));
+
+            return (string) json_encode($normalizedItems);
+        }
+
+        if ($value instanceof \BackedEnum) {
+            return strtolower(trim((string) $value->value));
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+
+        $str = trim((string) $value);
+        if ($field === 'date_of_birth' && strlen($str) >= 10) {
+            return substr($str, 0, 10);
+        }
+        if (in_array($field, ['gender', 'marital_status', 'bank_name'], true)) {
+            return strtolower($str);
+        }
+
+        return $str;
     }
 
     /**
