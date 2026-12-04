@@ -31,11 +31,11 @@ class ReportController extends Controller implements HasMiddleware
         return [
             new Middleware(
                 PermissionMiddleware::using(['report-view']),
-                only: ['overview', 'attendance', 'employees', 'activityLog']
+                only: ['overview', 'attendance', 'employees', 'activityLog', 'projectFinancialSummary']
             ),
             new Middleware(
                 PermissionMiddleware::using(['report-export']),
-                only: ['exportOverview', 'exportAttendance', 'exportAttendanceExcel', 'exportEmployees']
+                only: ['exportOverview', 'exportAttendance', 'exportAttendanceExcel', 'exportEmployees', 'exportProjectFinancialSummary']
             ),
             new Middleware(
                 PermissionMiddleware::using(['payroll-report-view']),
@@ -499,5 +499,198 @@ class ReportController extends Controller implements HasMiddleware
         } catch (\Throwable $e) {
             return ResponseHelper::jsonResponse(false, 'Failed to load activity log.', null, 500);
         }
+    }
+
+    /**
+     * Build scoped Project Financial Summary rows and aggregate totals.
+     *
+     * @return array{rows: array<int, array<string, mixed>>, summary: array<string, mixed>, filters: array<string, mixed>}
+     */
+    private function buildProjectFinancialSummaryData(Request $request): array
+    {
+        $validated = $request->validate([
+            'store_id' => 'nullable|integer|exists:stores,id',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+            'type' => 'nullable|string',
+            'status' => 'nullable|string',
+        ]);
+
+        $user = $request->user();
+        $storeId = isset($validated['store_id']) ? (int) $validated['store_id'] : null;
+
+        $query = \App\Models\Project::query()
+            ->accessibleBy($user)
+            ->with(['store:id,code,name,type'])
+            ->when($storeId, function ($q) use ($storeId, $user) {
+                if ($user && $user->isStoreHead()) {
+                    $managed = array_map('intval', $user->managedStoreIds());
+                    if (! in_array($storeId, $managed, true)) {
+                        $q->whereRaw('1 = 0');
+
+                        return;
+                    }
+                }
+                $q->where('store_id', $storeId);
+            })
+            ->when(! empty($validated['start_date']), fn ($q) => $q->whereDate('start_date', '>=', $validated['start_date']))
+            ->when(! empty($validated['end_date']), fn ($q) => $q->whereDate('start_date', '<=', $validated['end_date']))
+            ->when(! empty($validated['type']), fn ($q) => $q->where('type', $validated['type']))
+            ->when(! empty($validated['status']), fn ($q) => $q->where('status', $validated['status']))
+            ->orderByDesc('start_date');
+
+        $projects = $query->get();
+
+        $totalBudget = 0.0;
+        $totalActualCost = 0.0;
+        $totalTargetSales = 0.0;
+        $totalActualSales = 0.0;
+
+        $rows = $projects->map(function (\App\Models\Project $p) use (&$totalBudget, &$totalActualCost, &$totalTargetSales, &$totalActualSales) {
+            $budget = $p->budget !== null ? (float) (string) $p->budget : 0.0;
+            $actualCost = $p->actual_cost !== null ? (float) (string) $p->actual_cost : null;
+            $variance = $actualCost !== null ? ($actualCost - $budget) : null;
+            $isOverBudget = $actualCost !== null && $budget > 0 && $actualCost > $budget;
+
+            $supportsSales = $p->supportsSalesTarget();
+            $targetSales = $supportsSales && $p->target_sales !== null ? (float) (string) $p->target_sales : null;
+            $actualSales = $supportsSales && $p->actual_sales !== null ? (float) (string) $p->actual_sales : null;
+            $salesAchievementPct = ($targetSales !== null && $targetSales > 0 && $actualSales !== null)
+                ? round(($actualSales / $targetSales) * 100, 1)
+                : null;
+
+            $totalBudget += $budget;
+            if ($actualCost !== null) {
+                $totalActualCost += $actualCost;
+            }
+            if ($targetSales !== null) {
+                $totalTargetSales += $targetSales;
+            }
+            if ($actualSales !== null) {
+                $totalActualSales += $actualSales;
+            }
+
+            $typeEnum = \App\Enums\ProjectType::tryFrom((string) $p->type);
+            $statusEnum = \App\Enums\ProjectStatus::tryFrom((string) $p->status);
+
+            return [
+                'id' => $p->id,
+                'name' => $p->name,
+                'store_id' => $p->store_id,
+                'store_name' => $p->store?->name ?? '-',
+                'type' => $p->type,
+                'type_label' => $typeEnum?->label() ?? ucwords(str_replace('_', ' ', (string) $p->type)),
+                'status' => $p->status,
+                'status_label' => $statusEnum?->label() ?? ucwords(str_replace('_', ' ', (string) $p->status)),
+                'start_date' => $p->start_date?->format('Y-m-d'),
+                'end_date' => $p->end_date?->format('Y-m-d'),
+                'budget' => $p->budget !== null ? $budget : null,
+                'actual_cost' => $actualCost,
+                'cost_variance' => $variance,
+                'is_over_budget' => $isOverBudget,
+                'supports_sales_target' => $supportsSales,
+                'target_sales' => $targetSales,
+                'actual_sales' => $actualSales,
+                'sales_achievement_pct' => $salesAchievementPct,
+            ];
+        })->values()->all();
+
+        $totalVariance = $totalActualCost - $totalBudget;
+        $totalAchievementPct = $totalTargetSales > 0 ? round(($totalActualSales / $totalTargetSales) * 100, 1) : null;
+
+        return [
+            'rows' => $rows,
+            'summary' => [
+                'project_count' => count($rows),
+                'total_budget' => $totalBudget,
+                'total_actual_cost' => $totalActualCost,
+                'total_variance' => $totalVariance,
+                'is_over_budget' => $totalBudget > 0 && $totalActualCost > $totalBudget,
+                'total_target_sales' => $totalTargetSales,
+                'total_actual_sales' => $totalActualSales,
+                'total_sales_achievement_pct' => $totalAchievementPct,
+            ],
+            'filters' => $validated,
+        ];
+    }
+
+    /**
+     * GET /api/v1/reports/project-financial-summary
+     */
+    public function projectFinancialSummary(Request $request)
+    {
+        $data = $this->buildProjectFinancialSummaryData($request);
+
+        return ResponseHelper::jsonResponse(
+            true,
+            'Project financial summary retrieved successfully.',
+            [
+                'rows' => $data['rows'],
+                'summary' => $data['summary'],
+            ],
+            200
+        );
+    }
+
+    /**
+     * GET /api/v1/reports/project-financial-summary/export
+     */
+    public function exportProjectFinancialSummary(Request $request)
+    {
+        $data = $this->buildProjectFinancialSummaryData($request);
+        $filename = 'project-financial-summary-'.now('Asia/Jakarta')->format('Y-m-d').'.xlsx';
+        $meta = $this->buildExportMetaAndLog($request, 'project_financial_summary', 'xlsx', $data['filters'], $filename);
+
+        $headings = [
+            'Project Name',
+            'Location',
+            'Type',
+            'Status',
+            'Start Date',
+            'End Date',
+            'Budget (Rp)',
+            'Actual Cost (Rp)',
+            'Variance (Rp)',
+            'Target Sales (Rp)',
+            'Actual Sales (Rp)',
+            'Sales Achievement (%)',
+        ];
+
+        $excelRows = array_map(function ($r) {
+            return [
+                $r['name'],
+                $r['store_name'],
+                $r['type_label'],
+                $r['status_label'],
+                $r['start_date'] ?? '-',
+                $r['end_date'] ?? '-',
+                $r['budget'] !== null ? $r['budget'] : 0,
+                $r['actual_cost'] !== null ? $r['actual_cost'] : '-',
+                $r['cost_variance'] !== null ? $r['cost_variance'] : '-',
+                $r['target_sales'] !== null ? $r['target_sales'] : '-',
+                $r['actual_sales'] !== null ? $r['actual_sales'] : '-',
+                $r['sales_achievement_pct'] !== null ? $r['sales_achievement_pct'].'%' : '-',
+            ];
+        }, $data['rows']);
+
+        $excelRows[] = [
+            'TOTAL',
+            '',
+            '',
+            '',
+            '',
+            '',
+            $data['summary']['total_budget'],
+            $data['summary']['total_actual_cost'],
+            $data['summary']['total_variance'],
+            $data['summary']['total_target_sales'],
+            $data['summary']['total_actual_sales'],
+            $data['summary']['total_sales_achievement_pct'] !== null ? $data['summary']['total_sales_achievement_pct'].'%' : '-',
+        ];
+
+        return Excel::download(
+            new GenericReportExport('Project Financial Summary', $headings, $excelRows, $meta),
+            $filename
+        );
     }
 }

@@ -215,6 +215,9 @@ Route::prefix('v1')
             Route::get('reports/employees', [ReportController::class, 'employees']);
             Route::get('reports/employees/export', [ReportController::class, 'exportEmployees'])
                 ->middleware('throttle:10,1');
+            Route::get('reports/project-financial-summary', [ReportController::class, 'projectFinancialSummary']);
+            Route::get('reports/project-financial-summary/export', [ReportController::class, 'exportProjectFinancialSummary'])
+                ->middleware('throttle:10,1');
             Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
 
             // Settings routes
