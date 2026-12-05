@@ -182,14 +182,14 @@ class SelfServiceRolesTest extends TestCase
         $this->getJson('/api/v1/my-attendances')->assertStatus(200);
 
         $this->getJson('/api/v1/my-payslips')->assertStatus(403);
-        $this->getJson('/api/v1/my-leave-requests')->assertStatus(403);
+        $this->getJson('/api/v1/my-leave-requests')->assertStatus(200);
         $this->postJson('/api/v1/leave-requests', [
-            'leave_type' => LeaveType::ANNUAL_LEAVE->value,
+            'leave_type' => LeaveType::SICK_LEAVE->value,
             'start_date' => now()->addDays(2)->toDateString(),
             'end_date' => now()->addDays(3)->toDateString(),
             'total_days' => 2,
-            'reason' => 'Vendor leave should fail',
-        ])->assertStatus(403);
+            'reason' => 'Vendor sick leave allowed',
+        ])->assertStatus(201);
     }
 
     public function test_super_admin_without_employee_profile_handles_self_service_safely(): void

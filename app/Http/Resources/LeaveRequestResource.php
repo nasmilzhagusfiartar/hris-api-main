@@ -28,6 +28,11 @@ class LeaveRequestResource extends JsonResource
             'status' => $this->status,
             'approved_by' => $this->approved_by,
             'employee' => new EmployeeProfileResource($this->whenLoaded('employee')),
+            'employee_leave_balance' => $this->whenLoaded('employee', function () {
+                return $this->employee
+                    ? app(\App\Services\LeaveBalanceService::class)->getAnnualLeaveSummary($this->employee)
+                    : null;
+            }),
             'approver' => new EmployeeProfileResource($this->whenLoaded('approver')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

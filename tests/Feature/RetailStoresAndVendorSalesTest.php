@@ -173,16 +173,16 @@ class RetailStoresAndVendorSalesTest extends TestCase
             ]);
         }
 
-        // Vendor CANNOT submit leave requests or view my-leave-requests (403)
+        // Vendor CAN view my-leave-requests & submit leave requests (equal leave rights), while remaining excluded from payroll
         Sanctum::actingAs($vendorUser);
-        $this->getJson('/api/v1/my-leave-requests')->assertStatus(403);
+        $this->getJson('/api/v1/my-leave-requests')->assertStatus(200);
         $this->postJson('/api/v1/leave-requests', [
             'employee_id' => $vendorUser->employeeProfile->id,
-            'leave_type' => 'annual_leave',
+            'leave_type' => 'sick_leave',
             'start_date' => now()->addDays(2)->toDateString(),
             'end_date' => now()->addDays(3)->toDateString(),
-            'reason' => 'Vacation',
-        ])->assertStatus(403);
+            'reason' => 'Sick leave',
+        ])->assertStatus(201);
 
         // Vendor CAN still clock in
         $this->postJson('/api/v1/attendances/check-in', [

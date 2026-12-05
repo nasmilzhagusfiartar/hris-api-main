@@ -92,10 +92,6 @@ class LeaveRequestController extends Controller implements HasMiddleware
 
     public function getMyLeaveRequests(Request $request)
     {
-        if ($request->user()?->isVendorEmployee()) {
-            return ResponseHelper::jsonResponse(false, 'Vendor employees are not eligible for Leave Requests.', null, 403);
-        }
-
         try {
             $leaveRequests = $this->leaveRequestRepository->getMyLeaveRequests();
 
@@ -110,16 +106,14 @@ class LeaveRequestController extends Controller implements HasMiddleware
      */
     public function store(LeaveRequestStoreRequest $request)
     {
-        if ($request->user()?->isVendorEmployee()) {
-            return ResponseHelper::jsonResponse(false, 'Vendor employees are not eligible for Leave Requests.', null, 403);
-        }
-
         $data = $request->validated();
 
         try {
             $leaveRequest = $this->leaveRequestRepository->store($data);
 
             return ResponseHelper::jsonResponse(true, 'Leave Request Created Successfully', new LeaveRequestResource($leaveRequest), 201);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             return ResponseHelper::handleException($e, 400);
         }

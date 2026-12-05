@@ -154,10 +154,14 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 'sick_days' => 0,
                 'absent_days' => 0,
                 'average_hours' => null,
-                'leave_balance' => 12,
+                'leave_balance' => 0,
+                'leave_eligible' => false,
+                'leave_eligible_from' => null,
+                'leave_eligible_from_label' => null,
             ];
         }
 
+        $employee = Auth::user()->employeeProfile;
         $startOfMonth = now()->startOfMonth()->toDateString();
         $endOfMonth = now()->endOfMonth()->toDateString();
 
@@ -195,14 +199,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
             ? round(($totalMinutes / 60) / $completedSessions, 1)
             : null;
 
-        $usedAnnualLeave = (int) DB::table('leave_requests')
-            ->where('employee_id', $employeeId)
-            ->where('status', 'approved')
-            ->where('leave_type', 'annual_leave')
-            ->whereYear('start_date', now()->year)
-            ->sum('total_days');
-
-        $leaveBalance = max(0, 12 - $usedAnnualLeave);
+        $leaveSummary = app(\App\Services\LeaveBalanceService::class)->getAnnualLeaveSummary($employee);
 
         return [
             'total_days' => $totalDays,
@@ -210,7 +207,10 @@ class AttendanceRepository implements AttendanceRepositoryInterface
             'sick_days' => $sickDays,
             'absent_days' => $absentDays,
             'average_hours' => $averageHours,
-            'leave_balance' => $leaveBalance,
+            'leave_balance' => $leaveSummary['remaining'],
+            'leave_eligible' => $leaveSummary['eligible'],
+            'leave_eligible_from' => $leaveSummary['eligible_from'],
+            'leave_eligible_from_label' => $leaveSummary['eligible_from_label'],
         ];
     }
 

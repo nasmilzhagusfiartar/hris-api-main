@@ -6,6 +6,7 @@ use App\DTOs\LeaveRequestDto;
 use App\Interfaces\LeaveRequestRepositoryInterface;
 use App\Models\LeaveRequest;
 use App\Services\EmailService;
+use App\Services\LeaveBalanceService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\DB;
 class LeaveRequestRepository implements LeaveRequestRepositoryInterface
 {
     public function __construct(
-        private EmailService $emailService
+        private EmailService $emailService,
+        private LeaveBalanceService $leaveBalanceService
     ) {}
 
     public function getAll(
@@ -28,10 +30,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         $authUser = Auth::user();
         $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
 
-        $query = LeaveRequest::with(['employee.user', 'approver.user'])
-            ->whereDoesntHave('employee.jobInformation', function ($jq) {
-                $jq->where('employment_type', 'vendor');
-            })
+        $query = LeaveRequest::with(['employee.user', 'employee.jobInformation', 'approver.user'])
             ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
                 $q->whereHas('employee.jobInformation', function ($jq) use ($managedStoreIds) {
                     $jq->whereIn('store_id', $managedStoreIds);
@@ -140,7 +139,8 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     public function store(array $data)
     {
         return DB::transaction(function () use ($data) {
-            $employeeId = Auth::user()?->employeeProfile?->id;
+            $employee = Auth::user()?->employeeProfile;
+            $employeeId = $employee?->id;
             if (! $employeeId) {
                 throw new \Symfony\Component\HttpKernel\Exception\HttpException(422, 'Employee profile not found for this account.');
             }
@@ -164,7 +164,20 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
                 throw new \Exception('You already have a pending or approved leave request overlapping these dates.');
             }
 
-            $data['total_days'] = $startDate->diffInDays($endDate) + 1;
+            $leaveTypeVal = $data['leave_type'] instanceof \BackedEnum
+                ? (string) $data['leave_type']->value
+                : (string) ($data['leave_type'] ?? '');
+
+            if ($leaveTypeVal === 'annual_leave') {
+                $data['total_days'] = $this->leaveBalanceService->assertCanRequestAnnualLeave(
+                    $employee,
+                    $startDate,
+                    $endDate
+                );
+            } else {
+                $workingDays = $this->leaveBalanceService->countWorkingDays($employee, $startDate, $endDate);
+                $data['total_days'] = $workingDays > 0 ? $workingDays : ($startDate->diffInDays($endDate) + 1);
+            }
 
             $leaveRequestDto = LeaveRequestDto::fromArray($data);
             $leaveRequest = LeaveRequest::create($leaveRequestDto->toArray());
