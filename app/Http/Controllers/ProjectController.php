@@ -33,7 +33,7 @@ class ProjectController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['project-list|project-create|project-edit|project-delete']), only: ['index', 'getAllPaginated', 'show', 'getStatistics', 'upcoming', 'eligibleMembers', 'update']),
+            new Middleware(PermissionMiddleware::using(['project-list|project-create|project-edit|project-delete']), only: ['index', 'getAllPaginated', 'show', 'getStatistics', 'upcoming', 'eligibleMembers', 'update', 'applyChecklistTemplate']),
             new Middleware(PermissionMiddleware::using(['project-create']), only: ['store']),
             new Middleware(PermissionMiddleware::using(['project-edit|project-delete']), only: ['cancel']),
             new Middleware(PermissionMiddleware::using(['project-delete']), only: ['destroy']),
@@ -246,6 +246,56 @@ class ProjectController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(true, 'Project cancelled successfully.', new ProjectResource($fresh), 200);
         } catch (ValidationException $e) {
             throw $e;
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * POST /api/v1/projects/{id}/apply-checklist-template
+     * Optional action for PIC or project owner to populate tasks from the project type's checklist template.
+     */
+    public function applyChecklistTemplate(Request $request, string $id): JsonResponse
+    {
+        try {
+            $project = Project::with('tasks')->findOrFail($id);
+            $user = $request->user();
+
+            if (! $this->accessService->canManageProjectTasks($user, $project)) {
+                $msg = $project->isReadOnlyStatus()
+                    ? 'Tasks cannot be added because this project is finished or cancelled.'
+                    : 'Only the project PIC or project owner can apply checklist templates.';
+
+                return ResponseHelper::jsonResponse(false, $msg, null, $project->isReadOnlyStatus() ? 422 : 403);
+            }
+
+            $templateTitles = ProjectType::checklistTemplateFor((string) $project->type);
+            $existingNames = $project->tasks->pluck('name')->map(fn ($n) => strtolower(trim((string) $n)))->all();
+
+            $createdCount = 0;
+            foreach ($templateTitles as $title) {
+                if (in_array(strtolower(trim($title)), $existingNames, true)) {
+                    continue;
+                }
+                \App\Models\ProjectTask::create([
+                    'project_id' => $project->id,
+                    'name' => $title,
+                    'priority' => 'medium',
+                    'status' => 'todo',
+                ]);
+                $createdCount++;
+            }
+
+            $fresh = $this->projectRepository->getById((string) $project->id);
+
+            return ResponseHelper::jsonResponse(
+                true,
+                $createdCount > 0 ? "Added {$createdCount} template task(s)." : 'All template tasks already exist.',
+                new ProjectResource($fresh),
+                200
+            );
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
         } catch (\Throwable $e) {

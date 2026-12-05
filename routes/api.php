@@ -107,6 +107,7 @@ Route::prefix('v1')
             Route::get('projects/eligible-members', [ProjectController::class, 'eligibleMembers']);
             Route::get('projects/all/paginated', [ProjectController::class, 'getAllPaginated']);
             Route::post('projects/{id}/cancel', [ProjectController::class, 'cancel']);
+            Route::post('projects/{id}/apply-checklist-template', [ProjectController::class, 'applyChecklistTemplate']);
             Route::apiResource('projects', ProjectController::class);
 
             Route::apiResource('project-tasks', ProjectTaskController::class);

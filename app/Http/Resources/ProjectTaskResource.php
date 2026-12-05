@@ -30,7 +30,7 @@ class ProjectTaskResource extends JsonResource
             'assignee_deactivated' => $assigneeDeactivated,
             'assignee_label' => $assigneeDeactivated ? 'Deactivated employee' : ($assignee?->user?->name ?? null),
             'priority' => $this->priority,
-            'status' => $this->status,
+            'status' => $this->status === 'review' ? 'in_progress' : $this->status,
             'due_date' => $this->due_date?->format('Y-m-d'),
             'review_note' => $this->review_note,
             'project' => new ProjectResource($this->whenLoaded('project')),
