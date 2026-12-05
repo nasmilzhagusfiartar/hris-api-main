@@ -40,7 +40,8 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         bool $execute,
         ?string $status = null,
         ?int $storeId = null,
-        ?int $departmentId = null
+        ?int $departmentId = null,
+        bool $incompleteCheckout = false
     ): Builder|Collection {
         $excludedIds = $this->getSecurityEmployeeIds();
         $authUser = Auth::user();
@@ -72,6 +73,14 @@ class AttendanceRepository implements AttendanceRepositoryInterface
             })
             ->when($status !== null && $status !== '', function ($q) use ($status) {
                 $q->where('status', $status);
+            })
+            ->when($incompleteCheckout, function ($q) {
+                $startOfMonth = now()->startOfMonth()->toDateString();
+                $today = now()->toDateString();
+                $q->whereDate('date', '>=', $startOfMonth)
+                    ->whereDate('date', '<', $today)
+                    ->whereNotNull('check_in')
+                    ->whereNull('check_out');
             })
             ->where(function ($query) use ($search, $date) {
                 if ($search) {
@@ -294,18 +303,40 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
     public function getStatistics()
     {
-        $cacheKey = CacheConstants::CACHE_KEY_ATTENDANCE_STATISTICS.now()->format('Y-m-d-H');
+        $authUser = Auth::user();
+        $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
+        $scopeKey = $managedStoreIds !== null ? 'stores_'.implode('_', $managedStoreIds) : 'all';
+        $cacheKey = CacheConstants::CACHE_KEY_ATTENDANCE_STATISTICS.$scopeKey.'_'.now()->format('Y-m-d-H');
 
-        return cache()->remember($cacheKey, 10, function () {
+        return cache()->remember($cacheKey, 10, function () use ($managedStoreIds) {
             $excludedIds = $this->getSecurityEmployeeIds();
             $today = now()->format('Y-m-d');
             $yesterday = now()->subDay()->format('Y-m-d');
+            $startOfMonth = now()->startOfMonth()->format('Y-m-d');
             $lastWeekStart = now()->subWeek()->startOfWeek()->format('Y-m-d');
             $lastWeekEnd = now()->subWeek()->endOfWeek()->format('Y-m-d');
 
-            // Single optimized query for attendance stats (today & yesterday)
+            $scopedEmployeeIds = null;
+            if ($managedStoreIds !== null) {
+                $scopedEmployeeIds = empty($managedStoreIds)
+                    ? []
+                    : DB::table('job_information')
+                        ->whereIn('store_id', $managedStoreIds)
+                        ->pluck('employee_id')
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+            }
+
+            // Single optimized query for attendance stats (today, yesterday, incomplete check-outs this month)
             $attendanceStats = DB::table('attendances')
                 ->when(! empty($excludedIds), fn ($q) => $q->whereNotIn('employee_id', $excludedIds))
+                ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
+                    if (empty($scopedEmployeeIds)) {
+                        $q->whereRaw('1 = 0');
+                    } else {
+                        $q->whereIn('employee_id', $scopedEmployeeIds);
+                    }
+                })
                 ->selectRaw("
                     COUNT(CASE
                         WHEN DATE(date) = ?
@@ -328,10 +359,12 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                         THEN 1
                     END) as absent_yesterday,
                     COUNT(CASE
-                        WHEN DATE(date) = ?
-                        AND TIME(check_in) > '09:00:00'
+                        WHEN DATE(date) >= ?
+                        AND DATE(date) < ?
+                        AND check_in IS NOT NULL
+                        AND check_out IS NULL
                         THEN 1
-                    END) as late_today,
+                    END) as incomplete_checkouts,
                     COUNT(CASE
                         WHEN DATE(date) BETWEEN ? AND ?
                         AND status = 'present'
@@ -342,6 +375,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                     $yesterday,
                     $today,
                     $yesterday,
+                    $startOfMonth,
                     $today,
                     $lastWeekStart,
                     $lastWeekEnd,
@@ -355,10 +389,24 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 ->where('attendances.date', '>=', $today.' 00:00:00')
                 ->where('attendances.date', '<=', $today.' 23:59:59')
                 ->where('job_information.work_location', 'remote')
+                ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
+                    if (empty($managedStoreIds)) {
+                        $q->whereRaw('1 = 0');
+                    } else {
+                        $q->whereIn('job_information.store_id', $managedStoreIds);
+                    }
+                })
                 ->count();
 
             // Leave requests stats
             $leaveStats = DB::table('leave_requests')
+                ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
+                    if (empty($scopedEmployeeIds)) {
+                        $q->whereRaw('1 = 0');
+                    } else {
+                        $q->whereIn('employee_id', $scopedEmployeeIds);
+                    }
+                })
                 ->selectRaw("
                     COUNT(CASE
                         WHEN status = 'approved'
@@ -370,9 +418,16 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 ", [$today, $today])
                 ->first();
 
-            // Get cached employee count (excluding security role)
+            // Get employee count (excluding security role, respecting location scope)
             $totalEmployees = DB::table('employee_profiles')
                 ->when(! empty($excludedIds), fn ($q) => $q->whereNotIn('id', $excludedIds))
+                ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
+                    if (empty($scopedEmployeeIds)) {
+                        $q->whereRaw('1 = 0');
+                    } else {
+                        $q->whereIn('id', $scopedEmployeeIds);
+                    }
+                })
                 ->count();
 
             // Calculate rates
@@ -396,7 +451,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 'present_change' => $presentToday - $presentYesterday,
                 'absent_today' => $absentToday,
                 'absent_change' => $absentToday - $absentYesterday,
-                'late_today' => (int) $attendanceStats->late_today,
+                'incomplete_checkouts' => (int) $attendanceStats->incomplete_checkouts,
                 'on_leave_today' => (int) $leaveStats->on_leave_today,
                 'remote_today' => $remoteToday,
                 'attendance_rate' => $attendanceRate,

@@ -45,6 +45,7 @@ class AttendanceController extends Controller implements HasMiddleware
             'status' => 'nullable|string|in:present,late,absent,half_day,sick_leave,annual_leave,sick,permission,on_leave',
             'store_id' => 'nullable|integer|min:1',
             'department_id' => 'nullable|integer|min:1',
+            'incomplete_checkout' => 'nullable|boolean',
             'limit' => 'nullable|integer|min:1|max:500',
         ]);
 
@@ -56,7 +57,8 @@ class AttendanceController extends Controller implements HasMiddleware
                 true,
                 $validated['status'] ?? null,
                 isset($validated['store_id']) ? (int) $validated['store_id'] : null,
-                isset($validated['department_id']) ? (int) $validated['department_id'] : null
+                isset($validated['department_id']) ? (int) $validated['department_id'] : null,
+                ! empty($validated['incomplete_checkout'])
             );
 
             return ResponseHelper::jsonResponse(true, 'Attendances Retrieved Successfully', AttendanceResource::collection($attendances), 200);

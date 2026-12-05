@@ -11,7 +11,8 @@ interface AttendanceRepositoryInterface
         bool $execute,
         ?string $status = null,
         ?int $storeId = null,
-        ?int $departmentId = null
+        ?int $departmentId = null,
+        bool $incompleteCheckout = false
     );
 
     public function getAllPaginated(
