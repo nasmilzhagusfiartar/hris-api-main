@@ -88,13 +88,10 @@ class EmployeeDashboardAndSearchTest extends TestCase
             'monthly_salary' => 7000000,
         ]);
 
-        // 1. Employee A searches for Employee B -> must NOT return Employees category
-        $searchRes = $this->actingAs($empAUser, 'sanctum')
-            ->getJson('/api/v1/search?q=Zlatan');
-
-        $searchRes->assertStatus(200);
-        $items = $searchRes->json('data.items') ?? [];
-        $this->assertEmpty(array_filter($items, fn ($i) => ($i['category'] ?? '') === 'Employees'));
+        // 1. Employee A calling global search -> 403 Forbidden (search removed for employee role)
+        $this->actingAs($empAUser, 'sanctum')
+            ->getJson('/api/v1/search?q=Zlatan')
+            ->assertStatus(403);
 
         // 2. Create own attendance (clock in & out), leave request, and audit_logs profile update for Employee A
         Attendance::create([
@@ -154,5 +151,75 @@ class EmployeeDashboardAndSearchTest extends TestCase
         $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Updated personal profile')));
         // Ensure Employee B's sick leave is not present
         $this->assertFalse(collect($titles)->contains(fn ($t) => str_contains($t, 'Sick') && str_contains($t, 'Approved')));
+    }
+
+    public function test_hr_can_search_leave_without_enum_error_and_security_role_gets_403(): void
+    {
+        $hrRole = Role::firstOrCreate(['name' => 'hr', 'guard_name' => 'sanctum']);
+        $secRole = Role::firstOrCreate(['name' => 'security', 'guard_name' => 'sanctum']);
+        $empRole = Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'sanctum']);
+
+        $store = Store::create([
+            'name' => 'Test Store Search',
+            'code' => 'TSS01',
+            'brand' => 'Toys City',
+            'type' => Store::TYPE_STORE,
+            'city' => 'Jakarta',
+            'is_active' => true,
+        ]);
+
+        $hrUser = User::factory()->create(['name' => 'HR Searcher', 'email' => 'hr-search@test.local']);
+        $hrUser->assignRole($hrRole);
+
+        $secUser = User::factory()->create(['name' => 'Sec User', 'email' => 'sec-search@test.local']);
+        $secUser->assignRole($secRole);
+
+        $empUser = User::factory()->create(['name' => 'Budi Staff', 'email' => 'budi-search@test.local']);
+        $empUser->assignRole($empRole);
+        $emp = EmployeeProfile::create([
+            'user_id' => $empUser->id,
+            'code' => 'EMP-S01',
+            'identity_number' => '3171000000000099',
+            'phone' => '081299990000',
+            'date_of_birth' => '1995-01-01',
+            'gender' => 'male',
+            'place_of_birth' => 'Jakarta',
+            'address' => 'Jl. Search',
+            'city' => 'Jakarta',
+            'postal_code' => '12345',
+        ]);
+        JobInformation::create([
+            'employee_id' => $emp->id,
+            'store_id' => $store->id,
+            'job_title' => 'Staff',
+            'years_experience' => 1,
+            'skill_level' => 'intermediate',
+            'status' => 'active',
+            'employment_type' => 'full_time',
+            'work_location' => 'store',
+            'start_date' => '2024-01-01',
+            'monthly_salary' => 5000000,
+        ]);
+
+        LeaveRequest::create([
+            'employee_id' => $emp->id,
+            'leave_type' => 'annual_leave',
+            'start_date' => now()->addDays(2)->toDateString(),
+            'end_date' => now()->addDays(3)->toDateString(),
+            'total_days' => 2,
+            'reason' => 'Annual family leave',
+            'status' => 'pending',
+        ]);
+
+        // HR searching "leave" -> 200 without LeaveType/LeaveStatus enum conversion error
+        $hrRes = $this->actingAs($hrUser, 'sanctum')
+            ->getJson('/api/v1/search?q=leave')
+            ->assertStatus(200);
+        $this->assertGreaterThanOrEqual(1, $hrRes->json('data.total'));
+
+        // Security role without cross-employee HRIS list permissions -> 403
+        $this->actingAs($secUser, 'sanctum')
+            ->getJson('/api/v1/search?q=leave')
+            ->assertStatus(403);
     }
 }
