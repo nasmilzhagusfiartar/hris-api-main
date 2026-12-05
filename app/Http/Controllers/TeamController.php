@@ -208,12 +208,8 @@ class TeamController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(true, 'Member Added Successfully', $member, 200);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
-        } catch (\Illuminate\Database\QueryException|\PDOException $e) {
-            return ResponseHelper::serverError($e);
-        } catch (\Exception $e) {
-            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, 400);
         } catch (\Throwable $e) {
-            return ResponseHelper::serverError($e);
+            return ResponseHelper::handleException($e, 400);
         }
     }
 
@@ -230,12 +226,8 @@ class TeamController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(true, 'Member Removed Successfully', $member, 200);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
             return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
-        } catch (\Illuminate\Database\QueryException|\PDOException $e) {
-            return ResponseHelper::serverError($e);
-        } catch (\Exception $e) {
-            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, 400);
         } catch (\Throwable $e) {
-            return ResponseHelper::serverError($e);
+            return ResponseHelper::handleException($e, 400);
         }
     }
 }
