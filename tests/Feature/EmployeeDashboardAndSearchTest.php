@@ -113,16 +113,31 @@ class EmployeeDashboardAndSearchTest extends TestCase
         ]);
 
         if (DB::getSchemaBuilder()->hasTable('audit_logs')) {
-            DB::table('audit_logs')->insert([
-                'uuid' => (string) \Illuminate\Support\Str::uuid(),
-                'type' => 'request',
-                'user_id' => $empAUser->id,
-                'content' => json_encode([
-                    'method' => 'PUT',
-                    'uri' => '/api/v1/my-profile',
-                    'response_status' => 200,
-                ]),
-                'created_at' => now(),
+            // Insert 3 consecutive profile updates on the same day to verify grouping "(3×)"
+            for ($i = 0; $i < 3; $i++) {
+                DB::table('audit_logs')->insert([
+                    'uuid' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => 'request',
+                    'user_id' => $empAUser->id,
+                    'content' => json_encode([
+                        'method' => 'PUT',
+                        'uri' => '/api/v1/my-profile',
+                        'response_status' => 200,
+                    ]),
+                    'created_at' => now()->addMinutes(1)->addSeconds($i),
+                ]);
+            }
+        }
+
+        if (DB::getSchemaBuilder()->hasTable('profile_change_requests')) {
+            DB::table('profile_change_requests')->insert([
+                'employee_profile_id' => $empA->id,
+                'requested_by' => $empAUser->id,
+                'section' => 'personal_identity',
+                'changes' => json_encode([]),
+                'status' => 'pending',
+                'created_at' => now()->subMinute(),
+                'updated_at' => now()->subMinute(),
             ]);
         }
 
@@ -148,7 +163,9 @@ class EmployeeDashboardAndSearchTest extends TestCase
         $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Clocked in')));
         $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Clocked out')));
         $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Annual') && str_contains($t, 'Pending')));
-        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Updated personal profile')));
+        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Updated contact & address (3×)')));
+        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Submitted a change request (Personal Identity)')));
+        $this->assertLessThanOrEqual(8, count($activities));
         // Ensure Employee B's sick leave is not present
         $this->assertFalse(collect($titles)->contains(fn ($t) => str_contains($t, 'Sick') && str_contains($t, 'Approved')));
     }

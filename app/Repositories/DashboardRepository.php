@@ -492,7 +492,46 @@ class DashboardRepository implements DashboardRepositoryInterface
             ]);
         }
 
-        // 3. Own profile / account updates from permanent audit_logs table
+        // 3. Profile change requests (specific section & review outcome)
+        if (DB::getSchemaBuilder()->hasTable('profile_change_requests')) {
+            $sectionLabels = [
+                'personal_identity' => 'Personal Identity',
+                'tax_bpjs' => 'Tax & BPJS',
+                'bank_information' => 'Bank Information',
+                'family_members' => 'Family Members',
+                'educations' => 'Education',
+                'work_experiences' => 'Work Experience',
+                'certifications' => 'Certifications',
+            ];
+
+            $recentChangeRequests = DB::table('profile_change_requests')
+                ->where('employee_profile_id', $employeeId)
+                ->orderByDesc('updated_at')
+                ->limit(8)
+                ->get(['id', 'section', 'status', 'created_at', 'updated_at', 'reviewed_at']);
+
+            foreach ($recentChangeRequests as $cr) {
+                $secLabel = $sectionLabels[(string) $cr->section]
+                    ?? ucwords(str_replace('_', ' ', (string) $cr->section));
+                $crStatus = strtolower((string) $cr->status);
+
+                $crTitle = match ($crStatus) {
+                    'approved' => "Change request approved ({$secLabel})",
+                    'rejected' => "Change request rejected ({$secLabel})",
+                    'cancelled' => "Cancelled change request ({$secLabel})",
+                    default => "Submitted a change request ({$secLabel})",
+                };
+
+                $activities->push([
+                    'id' => 'pcr-'.$cr->id,
+                    'type' => 'profile',
+                    'title' => $crTitle,
+                    'created_at' => $cr->reviewed_at ?? $cr->updated_at ?? $cr->created_at,
+                ]);
+            }
+        }
+
+        // 4. Own profile / account updates from permanent audit_logs table
         $userId = DB::table('employee_profiles')
             ->where('id', $employeeId)
             ->value('user_id');
@@ -502,8 +541,8 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ->where('user_id', (int) $userId)
                 ->whereIn('type', ['request', 'audit'])
                 ->orderByDesc('created_at')
-                ->limit(15)
-                ->get(['uuid', 'type', 'content', 'created_at']);
+                ->limit(25)
+                ->get(['uuid', 'type', 'event', 'content', 'created_at']);
 
             foreach ($auditEntries as $entry) {
                 $content = json_decode((string) $entry->content, true) ?: [];
@@ -514,7 +553,7 @@ class DashboardRepository implements DashboardRepositoryInterface
 
                 $uri = strtolower((string) ($content['uri'] ?? ''));
                 $method = strtoupper((string) ($content['method'] ?? ''));
-                $mfaEvent = (string) ($content['mfa_event'] ?? '');
+                $mfaEvent = (string) ($content['mfa_event'] ?? $entry->event ?? '');
 
                 $title = null;
                 $activityType = 'profile';
@@ -528,12 +567,12 @@ class DashboardRepository implements DashboardRepositoryInterface
                 } elseif ($mfaEvent === 'recovery_codes_regenerated') {
                     $title = 'Regenerated MFA recovery codes';
                     $activityType = 'security';
-                } elseif (in_array($method, ['PUT', 'PATCH', 'POST'], true) && str_contains($uri, 'my-profile')) {
-                    $title = 'Updated personal profile information';
-                    $activityType = 'profile';
-                } elseif (in_array($method, ['PUT', 'PATCH', 'POST'], true) && str_contains($uri, 'change-password')) {
+                } elseif ($mfaEvent === 'password_changed' || (in_array($method, ['PUT', 'PATCH', 'POST'], true) && str_contains($uri, 'change-password'))) {
                     $title = 'Updated account password';
                     $activityType = 'security';
+                } elseif (in_array($method, ['PUT', 'PATCH', 'POST'], true) && str_contains($uri, 'my-profile') && ! str_contains($uri, 'change-requests')) {
+                    $title = 'Updated contact & address';
+                    $activityType = 'profile';
                 }
 
                 if ($title !== null) {
@@ -547,11 +586,11 @@ class DashboardRepository implements DashboardRepositoryInterface
             }
         }
 
-        // 4. Assigned task updates
+        // 5. Assigned task updates
         $recentTasks = DB::table('project_tasks')
             ->where('assignee_id', $employeeId)
             ->orderByDesc('updated_at')
-            ->limit(3)
+            ->limit(5)
             ->get(['id', 'name', 'status', 'updated_at']);
 
         foreach ($recentTasks as $task) {
@@ -563,9 +602,52 @@ class DashboardRepository implements DashboardRepositoryInterface
             ]);
         }
 
-        return $activities
+        $sorted = $activities
             ->sortByDesc(fn ($item) => strtotime((string) ($item['created_at'] ?? '')) ?: 0)
+            ->values();
+
+        // Merge consecutive identical activities on the same calendar day (e.g., "Updated contact & address (3×)")
+        $grouped = [];
+        foreach ($sorted as $item) {
+            $dayKey = ! empty($item['created_at'])
+                ? date('Y-m-d', strtotime((string) $item['created_at']) ?: time())
+                : '';
+            $baseTitle = (string) ($item['title'] ?? '');
+            $lastIndex = count($grouped) - 1;
+
+            if (
+                $lastIndex >= 0 &&
+                $grouped[$lastIndex]['_base_title'] === $baseTitle &&
+                $grouped[$lastIndex]['_day_key'] === $dayKey
+            ) {
+                $grouped[$lastIndex]['_count']++;
+            } else {
+                $grouped[] = [
+                    'id' => $item['id'],
+                    'type' => $item['type'],
+                    'title' => $baseTitle,
+                    'created_at' => $item['created_at'],
+                    '_base_title' => $baseTitle,
+                    '_day_key' => $dayKey,
+                    '_count' => 1,
+                ];
+            }
+        }
+
+        return collect($grouped)
             ->take(8)
+            ->map(function (array $row): array {
+                $title = $row['_count'] > 1
+                    ? $row['_base_title'].' ('.$row['_count'].'×)'
+                    : $row['_base_title'];
+
+                return [
+                    'id' => $row['id'],
+                    'type' => $row['type'],
+                    'title' => $title,
+                    'created_at' => $row['created_at'],
+                ];
+            })
             ->values()
             ->all();
     }
