@@ -49,7 +49,7 @@ class LeaveIsolationTest extends TestCase
             'status' => 'active',
             'employment_type' => 'full_time',
             'work_location' => 'store',
-            'start_date' => '2026-01-01',
+            'start_date' => now()->subMonths(18)->toDateString(),
             'monthly_salary' => 5000000,
         ]);
 

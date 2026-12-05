@@ -119,5 +119,11 @@ class MyAttendanceStatisticsTest extends TestCase
         $this->assertSame(3, $res->json('data.present_days'));
         $this->assertEquals(8.5, $res->json('data.average_hours'));
         $this->assertSame(10, $res->json('data.leave_balance'));
+
+        // Dashboard /dashboard/my-statistics returns matching total_hours_worked (8+9=17h) and leave_balance (10)
+        $dashRes = $this->getJson('/api/v1/dashboard/my-statistics')->assertStatus(200);
+        $this->assertEquals(17.0, $dashRes->json('data.total_hours_worked'));
+        $this->assertSame(10, $dashRes->json('data.leave_balance'));
+        $this->assertTrue($dashRes->json('data.leave_eligible'));
     }
 }

@@ -413,6 +413,41 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         $stats['recent_activities'] = $this->getEmployeeRecentActivities($employeeId);
 
+        // Fresh real-time total_hours_worked (current month) & centralized leave_balance (via LeaveBalanceService)
+        $startOfMonth = now()->startOfMonth()->toDateString();
+        $endOfMonth = now()->endOfMonth()->toDateString();
+        $completedAtts = DB::table('attendances')
+            ->where('employee_id', $employeeId)
+            ->whereBetween('date', [$startOfMonth, $endOfMonth])
+            ->whereNotNull('check_in')
+            ->whereNotNull('check_out')
+            ->get(['check_in', 'check_out']);
+
+        $totalMinutes = 0;
+        foreach ($completedAtts as $att) {
+            $in = Carbon::parse($att->check_in);
+            $out = Carbon::parse($att->check_out);
+            if ($out->greaterThan($in)) {
+                $totalMinutes += $in->diffInMinutes($out);
+            }
+        }
+
+        $stats['total_hours_worked'] = round($totalMinutes / 60, 1);
+
+        $empModel = \App\Models\EmployeeProfile::with('jobInformation')->find($employeeId);
+        if ($empModel) {
+            $leaveSummary = app(\App\Services\LeaveBalanceService::class)->getAnnualLeaveSummary($empModel);
+            $stats['leave_balance'] = $leaveSummary['remaining'];
+            $stats['leave_eligible'] = $leaveSummary['eligible'];
+            $stats['leave_eligible_from'] = $leaveSummary['eligible_from'];
+            $stats['leave_eligible_from_label'] = $leaveSummary['eligible_from_label'];
+        } else {
+            $stats['leave_balance'] = 0;
+            $stats['leave_eligible'] = false;
+            $stats['leave_eligible_from'] = null;
+            $stats['leave_eligible_from_label'] = null;
+        }
+
         return $stats;
     }
 
