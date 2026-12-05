@@ -45,7 +45,7 @@ class ProjectRepository implements ProjectRepositoryInterface
             ->withCount(['tasks' => fn ($q) => $q->where('status', '!=', 'cancelled')])
             ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')])
             ->when($search, fn (Builder $q) => $q->search($search))
-            ->when($status, fn (Builder $q) => $q->where('status', $status))
+            ->when($status, fn (Builder $q) => $q->withComputedStatus($status))
             ->when($storeId, fn (Builder $q) => $q->where('store_id', $storeId))
             ->when($type, fn (Builder $q) => $q->where('type', $type))
             ->when($startDate, fn (Builder $q) => $q->whereDate('start_date', '>=', $startDate))
@@ -85,11 +85,60 @@ class ProjectRepository implements ProjectRepositoryInterface
         ])->findOrFail($id);
     }
 
+    /**
+     * Extract member IDs and optional duty map from request payload.
+     *
+     * @return array{0: list<int>, 1: array<int, ?string>, 2: bool}
+     */
+    private function extractMembersAndDuties(array $data): array
+    {
+        $hasMembersInput = array_key_exists('members', $data)
+            || array_key_exists('member_ids', $data)
+            || array_key_exists('member_duties', $data);
+
+        $memberIds = [];
+        $duties = [];
+
+        if (! empty($data['members']) && is_array($data['members'])) {
+            foreach ($data['members'] as $entry) {
+                if (is_array($entry) && ! empty($entry['employee_id'])) {
+                    $empId = (int) $entry['employee_id'];
+                    $memberIds[] = $empId;
+                    if (array_key_exists('duty', $entry)) {
+                        $trimmed = is_string($entry['duty']) ? trim($entry['duty']) : null;
+                        $duties[$empId] = $trimmed !== '' ? mb_substr($trimmed, 0, 100) : null;
+                    }
+                }
+            }
+        }
+
+        if (! empty($data['member_ids']) && is_array($data['member_ids'])) {
+            foreach ($data['member_ids'] as $rawId) {
+                $empId = (int) $rawId;
+                if ($empId > 0) {
+                    $memberIds[] = $empId;
+                }
+            }
+        }
+
+        if (! empty($data['member_duties']) && is_array($data['member_duties'])) {
+            foreach ($data['member_duties'] as $rawId => $rawDuty) {
+                $empId = (int) $rawId;
+                if ($empId > 0) {
+                    $trimmed = is_string($rawDuty) ? trim($rawDuty) : null;
+                    $duties[$empId] = $trimmed !== '' ? mb_substr($trimmed, 0, 100) : null;
+                }
+            }
+        }
+
+        return [array_values(array_unique($memberIds)), $duties, $hasMembersInput];
+    }
+
     public function create(array $data): Project
     {
         $storeId = (int) $data['store_id'];
         $leaderId = isset($data['project_leader_id']) && $data['project_leader_id'] !== '' ? (int) $data['project_leader_id'] : null;
-        $memberIds = array_values(array_unique(array_filter(array_map('intval', $data['member_ids'] ?? []))));
+        [$memberIds, $duties] = $this->extractMembersAndDuties($data);
 
         if ($leaderId) {
             $this->accessService->assertEligibleEmployees($storeId, [$leaderId], 'project_leader_id');
@@ -99,20 +148,16 @@ class ProjectRepository implements ProjectRepositoryInterface
         }
         $this->accessService->assertEligibleEmployees($storeId, $memberIds, 'member_ids');
 
-        return DB::transaction(function () use ($data, $leaderId, $memberIds) {
+        return DB::transaction(function () use ($data, $leaderId, $memberIds, $duties) {
             $projectDto = ProjectDto::fromArray($data);
-            $attrs = $projectDto->toArray();
-            if (($attrs['status'] ?? null) === 'ongoing') {
-                $attrs['started_at'] = now();
-            }
-            $project = Project::create($attrs);
+            $project = Project::create($projectDto->toArray());
 
             if (isset($data['photo'])) {
                 $photoPath = SafeUploadHelper::storeImage($data['photo'], 'project-photos', 'public');
                 $project->update(['photo' => $photoPath]);
             }
 
-            $this->syncMembers($project->id, $memberIds, $leaderId);
+            $this->syncMembers($project->id, $memberIds, $leaderId, $duties);
 
             // Automatically create checklist template tasks unless explicitly disabled
             $tasksToCreate = [];
@@ -149,9 +194,9 @@ class ProjectRepository implements ProjectRepositoryInterface
             ? ($data['project_leader_id'] !== '' && $data['project_leader_id'] !== null ? (int) $data['project_leader_id'] : null)
             : $project->project_leader_id;
 
-        $hasMemberIds = array_key_exists('member_ids', $data);
-        $memberIds = $hasMemberIds
-            ? array_values(array_unique(array_filter(array_map('intval', $data['member_ids'] ?? []))))
+        [$parsedMemberIds, $duties, $hasMemberIds] = $this->extractMembersAndDuties($data);
+        $memberIds = $hasMemberIds && (! empty($parsedMemberIds) || array_key_exists('members', $data) || array_key_exists('member_ids', $data))
+            ? $parsedMemberIds
             : $project->activeMembers()->pluck('employee_id')->map(fn ($v) => (int) $v)->all();
 
         if ($leaderId) {
@@ -164,13 +209,9 @@ class ProjectRepository implements ProjectRepositoryInterface
             $this->accessService->assertEligibleEmployees($targetStoreId, $memberIds, 'member_ids');
         }
 
-        return DB::transaction(function () use ($project, $data, $leaderId, $memberIds, $hasMemberIds) {
+        return DB::transaction(function () use ($project, $data, $leaderId, $memberIds, $duties, $hasMemberIds) {
             $projectDto = ProjectDto::fromArrayForUpdate($data, $project);
-            $attrs = $projectDto->toArray();
-            if (($attrs['status'] ?? null) === 'ongoing' && ! $project->started_at) {
-                $attrs['started_at'] = now();
-            }
-            $project->update($attrs);
+            $project->update($projectDto->toArray());
 
             if (isset($data['photo'])) {
                 if ($project->photo && Storage::disk('public')->exists($project->photo)) {
@@ -182,7 +223,7 @@ class ProjectRepository implements ProjectRepositoryInterface
             }
 
             if ($hasMemberIds || array_key_exists('project_leader_id', $data)) {
-                $this->syncMembers($project->id, $memberIds, $leaderId);
+                $this->syncMembers($project->id, $memberIds, $leaderId, $duties);
             }
 
             return $this->getById((string) $project->id);
@@ -201,20 +242,33 @@ class ProjectRepository implements ProjectRepositoryInterface
 
     public function getStatistics(): array
     {
-        $base = Project::query()->accessibleBy(Auth::user());
+        $projects = Project::query()
+            ->accessibleBy(Auth::user())
+            ->get(['id', 'status', 'start_date', 'end_date']);
 
-        $total = (clone $base)->count();
-        $planned = (clone $base)->where('status', 'planned')->count();
-        $ongoing = (clone $base)->where('status', 'ongoing')->count();
-        $completed = (clone $base)->where('status', 'completed')->count();
-        $cancelled = (clone $base)->where('status', 'cancelled')->count();
+        $upcoming = 0;
+        $ongoing = 0;
+        $finished = 0;
+        $cancelled = 0;
+
+        foreach ($projects as $p) {
+            match ($p->computedStatus()) {
+                'upcoming' => $upcoming++,
+                'ongoing' => $ongoing++,
+                'finished' => $finished++,
+                'cancelled' => $cancelled++,
+                default => null,
+            };
+        }
 
         return [
-            'total' => $total,
-            'planned' => $planned,
+            'total' => $projects->count(),
+            'upcoming' => $upcoming,
+            'planned' => $upcoming,
             'ongoing' => $ongoing,
-            'active' => $planned + $ongoing,
-            'completed' => $completed,
+            'active' => $upcoming + $ongoing,
+            'finished' => $finished,
+            'completed' => $finished,
             'cancelled' => $cancelled,
         ];
     }
@@ -250,7 +304,7 @@ class ProjectRepository implements ProjectRepositoryInterface
      *
      * @param  list<int>  $memberIds
      */
-    private function syncMembers(int $projectId, array $memberIds, ?int $leaderId): void
+    private function syncMembers(int $projectId, array $memberIds, ?int $leaderId, array $dutiesByEmployeeId = []): void
     {
         $now = now();
         $targetIds = array_values(array_unique(array_filter(array_merge($memberIds, $leaderId ? [$leaderId] : []))));
@@ -263,6 +317,9 @@ class ProjectRepository implements ProjectRepositoryInterface
 
         foreach ($targetIds as $empId) {
             $role = ($leaderId !== null && $empId === $leaderId) ? 'PIC' : 'member';
+            $hasDuty = array_key_exists($empId, $dutiesByEmployeeId);
+            $duty = $hasDuty ? $dutiesByEmployeeId[$empId] : null;
+
             $existing = ProjectMember::withTrashed()
                 ->where('project_id', $projectId)
                 ->where('employee_id', $empId)
@@ -272,16 +329,21 @@ class ProjectRepository implements ProjectRepositoryInterface
                 if ($existing->trashed()) {
                     $existing->restore();
                 }
-                $existing->update([
+                $updateAttrs = [
                     'role' => $role,
                     'left_at' => null,
                     'joined_at' => $existing->joined_at ?? $now,
-                ]);
+                ];
+                if ($hasDuty) {
+                    $updateAttrs['duty'] = $duty;
+                }
+                $existing->update($updateAttrs);
             } else {
                 ProjectMember::create([
                     'project_id' => $projectId,
                     'employee_id' => $empId,
                     'role' => $role,
+                    'duty' => $duty,
                     'joined_at' => $now,
                     'left_at' => null,
                 ]);

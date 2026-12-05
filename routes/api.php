@@ -106,8 +106,6 @@ Route::prefix('v1')
             Route::get('projects/upcoming', [ProjectController::class, 'upcoming']);
             Route::get('projects/eligible-members', [ProjectController::class, 'eligibleMembers']);
             Route::get('projects/all/paginated', [ProjectController::class, 'getAllPaginated']);
-            Route::post('projects/{id}/start', [ProjectController::class, 'start']);
-            Route::post('projects/{id}/complete', [ProjectController::class, 'complete']);
             Route::post('projects/{id}/cancel', [ProjectController::class, 'cancel']);
             Route::apiResource('projects', ProjectController::class);
 

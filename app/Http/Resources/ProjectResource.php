@@ -35,7 +35,7 @@ class ProjectResource extends JsonResource
         }
 
         $typeEnum = ProjectType::tryFrom((string) $this->type);
-        $statusEnum = ProjectStatus::tryFrom((string) $this->status);
+        $computedStatus = $this->computedStatus();
 
         $isOwner = $user ? $accessService->canManageProject($user, $this->store_id) : false;
         $isPic = $user ? $accessService->isProjectPic($user, $this->resource) : false;
@@ -60,20 +60,17 @@ class ProjectResource extends JsonResource
             'supports_sales_target' => $this->supportsSalesTarget(),
             'venue' => $this->venue,
             'priority' => $this->priority,
-            'status' => $this->status,
-            'status_label' => $statusEnum?->label() ?? ucwords(str_replace('_', ' ', (string) $this->status)),
+            'status' => $computedStatus,
+            'status_label' => $this->computedStatusLabel(),
             'is_read_only' => $this->isReadOnlyStatus(),
-            'is_overdue' => $this->isOverdue(),
             'is_owner' => $isOwner,
             'is_pic' => $isPic,
-            'can_start' => ! $this->isReadOnlyStatus() && (string) $this->status === 'planned' && ($isOwner || $isPic),
-            'can_complete' => ! $this->isReadOnlyStatus() && ($isOwner || $isPic),
             'can_cancel' => ! $this->isReadOnlyStatus() && $isOwner,
+            'can_edit_description' => $isOwner,
+            'can_manage_members' => ! $this->isReadOnlyStatus() && ($isOwner || $isPic),
             'can_view_financials' => $canViewFinancials,
             'start_date' => $this->start_date instanceof \DateTimeInterface ? $this->start_date->format('Y-m-d') : $this->start_date,
             'end_date' => $this->end_date instanceof \DateTimeInterface ? $this->end_date->format('Y-m-d') : $this->end_date,
-            'started_at' => $this->started_at?->toIso8601String(),
-            'completed_at' => $this->completed_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancellation_reason' => $this->cancellation_reason,
             'description' => $this->description,

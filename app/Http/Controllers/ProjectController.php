@@ -33,9 +33,8 @@ class ProjectController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['project-list|project-create|project-edit|project-delete']), only: ['index', 'getAllPaginated', 'show', 'getStatistics', 'upcoming', 'eligibleMembers', 'start', 'complete']),
+            new Middleware(PermissionMiddleware::using(['project-list|project-create|project-edit|project-delete']), only: ['index', 'getAllPaginated', 'show', 'getStatistics', 'upcoming', 'eligibleMembers', 'update']),
             new Middleware(PermissionMiddleware::using(['project-create']), only: ['store']),
-            new Middleware(PermissionMiddleware::using(['project-edit']), only: ['update']),
             new Middleware(PermissionMiddleware::using(['project-edit|project-delete']), only: ['cancel']),
             new Middleware(PermissionMiddleware::using(['project-delete']), only: ['destroy']),
             new Middleware(EnsureProjectMembership::class, only: ['show']),
@@ -66,7 +65,7 @@ class ProjectController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'search' => 'nullable|string',
-            'status' => 'nullable|string|in:'.implode(',', array_column(ProjectStatus::cases(), 'value')),
+            'status' => 'nullable|string|in:planned,upcoming,ongoing,completed,finished,cancelled',
             'type' => 'nullable|string|in:'.implode(',', array_column(ProjectType::cases(), 'value')),
             'store_id' => 'nullable|integer|exists:stores,id',
             'start_date' => 'nullable|date',
@@ -103,6 +102,15 @@ class ProjectController extends Controller implements HasMiddleware
         try {
             $project = $this->projectRepository->create($validated);
 
+            $this->auditLogger->log('project_created', $user, $request, [
+                'project_id' => $project->id,
+                'project_name' => $project->name,
+                'store_id' => $project->store_id,
+                'type' => $project->type,
+                'start_date' => $project->start_date?->format('Y-m-d'),
+                'end_date' => $project->end_date?->format('Y-m-d'),
+            ], 201);
+
             return ResponseHelper::jsonResponse(true, 'Project Created Successfully', new ProjectResource($project), 201);
         } catch (ValidationException $e) {
             throw $e;
@@ -132,16 +140,36 @@ class ProjectController extends Controller implements HasMiddleware
         try {
             $existing = Project::findOrFail($id);
             $targetStoreId = isset($validated['store_id']) ? (int) $validated['store_id'] : $existing->store_id;
+            $isOwner = $this->accessService->canManageProject($user, $existing->store_id)
+                && $this->accessService->canManageProject($user, $targetStoreId);
+            $isPic = $this->accessService->isProjectPic($user, $existing);
 
-            if (
-                ! $this->accessService->canManageProject($user, $existing->store_id)
-                || ! $this->accessService->canManageProject($user, $targetStoreId)
-            ) {
+            if (! $isOwner && ! $isPic) {
                 return ResponseHelper::jsonResponse(false, 'You do not have permission to modify this project.', null, 403);
             }
 
+            // PIC (non-owner) may only manage project members/duties when project is not read-only
+            if (! $isOwner && $isPic) {
+                if ($existing->isReadOnlyStatus()) {
+                    return ResponseHelper::jsonResponse(false, 'Finished or cancelled projects are read-only.', null, 422);
+                }
+                $nonMemberKeys = array_diff(array_keys($validated), ['member_ids', 'members', 'member_duties']);
+                if (! empty($nonMemberKeys)) {
+                    return ResponseHelper::jsonResponse(false, 'As PIC, you can only manage project members and tasks.', null, 403);
+                }
+            }
+
+            // Finished or cancelled projects are read-only, except project owner may still update description
             if ($existing->isReadOnlyStatus()) {
-                return ResponseHelper::jsonResponse(false, 'Completed or cancelled projects are read-only and cannot be modified.', null, 422);
+                $nonDescriptionKeys = array_diff(array_keys($validated), ['description']);
+                if (! empty($nonDescriptionKeys)) {
+                    return ResponseHelper::jsonResponse(
+                        false,
+                        'Finished or cancelled projects are read-only. Only description can be updated.',
+                        null,
+                        422
+                    );
+                }
             }
 
             $project = $this->projectRepository->update($id, $validated);
@@ -175,139 +203,8 @@ class ProjectController extends Controller implements HasMiddleware
     }
 
     /**
-     * POST /api/v1/projects/{id}/start
-     * Manually start a planned project early (PIC or project owner).
-     */
-    public function start(Request $request, string $id): JsonResponse
-    {
-        try {
-            $project = Project::findOrFail($id);
-            $user = $request->user();
-
-            if (! $this->accessService->canManageProject($user, $project->store_id) && ! $this->accessService->isProjectPic($user, $project)) {
-                return ResponseHelper::jsonResponse(false, 'Only the project PIC or project owner can start this project.', null, 403);
-            }
-
-            if ($project->isReadOnlyStatus()) {
-                return ResponseHelper::jsonResponse(false, 'Completed or cancelled projects cannot be started.', null, 422);
-            }
-
-            if ((string) $project->status !== 'planned') {
-                return ResponseHelper::jsonResponse(false, 'Only planned projects can be started.', null, 422);
-            }
-
-            $project->update([
-                'status' => 'ongoing',
-                'started_at' => now(),
-            ]);
-
-            $this->auditLogger->log('project_started', $user, $request, [
-                'project_id' => $project->id,
-                'project_name' => $project->name,
-                'store_id' => $project->store_id,
-                'trigger' => 'manual',
-            ], 200);
-
-            $fresh = $this->projectRepository->getById((string) $project->id);
-
-            return ResponseHelper::jsonResponse(true, 'Project started successfully.', new ProjectResource($fresh), 200);
-        } catch (ModelNotFoundException $e) {
-            return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
-        } catch (\Throwable $e) {
-            return ResponseHelper::serverError($e);
-        }
-    }
-
-    /**
-     * POST /api/v1/projects/{id}/complete
-     * Complete a project (PIC or project owner). Requires all tasks finished and Actual Cost (+ Actual Sales if Target Sales is set).
-     */
-    public function complete(Request $request, string $id): JsonResponse
-    {
-        try {
-            $project = Project::with('tasks')->findOrFail($id);
-            $user = $request->user();
-
-            if (! $this->accessService->canManageProject($user, $project->store_id) && ! $this->accessService->isProjectPic($user, $project)) {
-                return ResponseHelper::jsonResponse(false, 'Only the project PIC or project owner can complete this project.', null, 403);
-            }
-
-            if ($project->isReadOnlyStatus()) {
-                return ResponseHelper::jsonResponse(false, 'This project is already completed or cancelled.', null, 422);
-            }
-
-            $unfinished = $project->tasks
-                ->whereIn('status', ['todo', 'in_progress', 'review'])
-                ->values()
-                ->map(fn ($t) => [
-                    'id' => $t->id,
-                    'name' => $t->name,
-                    'status' => $t->status,
-                ])
-                ->all();
-
-            if (! empty($unfinished)) {
-                return ResponseHelper::jsonResponse(
-                    false,
-                    'Cannot complete project while there are unfinished tasks.',
-                    ['unfinished_tasks' => $unfinished],
-                    422
-                );
-            }
-
-            $requiresActualSales = $project->supportsSalesTarget() && $project->target_sales !== null;
-
-            $rules = [
-                'actual_cost' => ['required', 'numeric', 'min:0', 'max:999999999999'],
-                'actual_sales' => $requiresActualSales
-                    ? ['required', 'numeric', 'min:0', 'max:999999999999']
-                    : ['nullable', 'numeric', 'min:0', 'max:999999999999'],
-                'cost_notes' => ['nullable', 'string', 'max:2000'],
-            ];
-
-            $validated = $request->validate($rules, [
-                'actual_cost.required' => 'Actual cost is required to complete this project.',
-                'actual_sales.required' => 'Actual sales is required because this project has a sales target.',
-            ]);
-
-            $actualSales = $project->supportsSalesTarget() && array_key_exists('actual_sales', $validated) && $validated['actual_sales'] !== null
-                ? (float) $validated['actual_sales']
-                : null;
-
-            $project->update([
-                'status' => 'completed',
-                'completed_at' => now(),
-                'started_at' => $project->started_at ?? now(),
-                'actual_cost' => (float) $validated['actual_cost'],
-                'actual_sales' => $actualSales,
-                'cost_notes' => isset($validated['cost_notes']) && trim((string) $validated['cost_notes']) !== ''
-                    ? trim((string) $validated['cost_notes'])
-                    : $project->cost_notes,
-            ]);
-
-            $this->auditLogger->log('project_completed', $user, $request, [
-                'project_id' => $project->id,
-                'project_name' => $project->name,
-                'store_id' => $project->store_id,
-                'actual_cost' => (float) $validated['actual_cost'],
-                'actual_sales' => $actualSales,
-            ], 200);
-
-            $fresh = $this->projectRepository->getById((string) $project->id);
-
-            return ResponseHelper::jsonResponse(true, 'Project completed successfully.', new ProjectResource($fresh), 200);
-        } catch (ValidationException $e) {
-            throw $e;
-        } catch (ModelNotFoundException $e) {
-            return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
-        } catch (\Throwable $e) {
-            return ResponseHelper::serverError($e);
-        }
-    }
-
-    /**
      * POST /api/v1/projects/{id}/cancel
-     * Cancel a project (project owner only). Requires a cancellation reason (min 10 chars).
+     * Cancel a project (project owner only). Reason is optional.
      */
     public function cancel(Request $request, string $id): JsonResponse
     {
@@ -320,27 +217,28 @@ class ProjectController extends Controller implements HasMiddleware
             }
 
             if ($project->isReadOnlyStatus()) {
-                return ResponseHelper::jsonResponse(false, 'This project is already completed or cancelled.', null, 422);
+                return ResponseHelper::jsonResponse(false, 'This project is already finished or cancelled.', null, 422);
             }
 
             $validated = $request->validate([
-                'cancellation_reason' => ['required', 'string', 'min:10', 'max:1000'],
-            ], [
-                'cancellation_reason.required' => 'Cancellation reason is required.',
-                'cancellation_reason.min' => 'Cancellation reason must be at least 10 characters.',
+                'cancellation_reason' => ['nullable', 'string', 'max:1000'],
             ]);
+
+            $reason = isset($validated['cancellation_reason']) && trim((string) $validated['cancellation_reason']) !== ''
+                ? trim((string) $validated['cancellation_reason'])
+                : null;
 
             $project->update([
                 'status' => 'cancelled',
                 'cancelled_at' => now(),
-                'cancellation_reason' => trim($validated['cancellation_reason']),
+                'cancellation_reason' => $reason,
             ]);
 
             $this->auditLogger->log('project_cancelled', $user, $request, [
                 'project_id' => $project->id,
                 'project_name' => $project->name,
                 'store_id' => $project->store_id,
-                'cancellation_reason' => trim($validated['cancellation_reason']),
+                'cancellation_reason' => $reason,
             ], 200);
 
             $fresh = $this->projectRepository->getById((string) $project->id);

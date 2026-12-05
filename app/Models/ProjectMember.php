@@ -14,6 +14,7 @@ class ProjectMember extends Model
         'project_id',
         'employee_id',
         'role',
+        'duty',
         'joined_at',
         'left_at',
     ];

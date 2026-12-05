@@ -41,21 +41,22 @@ class ProjectDto
         ];
     }
 
-    private static function resolveAutoStatus(string $status, string $startDate): string
+    private static function normalizeStoredStatus(?string $status, ?string $fallback = 'planned'): string
     {
-        $today = now('Asia/Jakarta')->toDateString();
-        if ($status === 'planned' && $startDate <= $today) {
-            return 'ongoing';
-        }
-
-        return $status;
+        return match (strtolower((string) $status)) {
+            'cancelled' => 'cancelled',
+            'completed', 'finished' => 'completed',
+            'ongoing' => 'ongoing',
+            'planned', 'upcoming' => 'planned',
+            default => $fallback ?: 'planned',
+        };
     }
 
     public static function fromArray(array $data): self
     {
         $type = (string) $data['type'];
         $startDate = (string) $data['start_date'];
-        $status = self::resolveAutoStatus((string) ($data['status'] ?? 'planned'), $startDate);
+        $status = self::normalizeStoredStatus($data['status'] ?? 'planned', 'planned');
         $supportsSales = in_array($type, Project::SALES_ELIGIBLE_TYPES, true);
 
         return new self(
@@ -79,7 +80,9 @@ class ProjectDto
     {
         $type = (string) ($data['type'] ?? $existingProject->type);
         $startDate = (string) ($data['start_date'] ?? ($existingProject->start_date ? $existingProject->start_date->format('Y-m-d') : now()->format('Y-m-d')));
-        $status = self::resolveAutoStatus((string) ($data['status'] ?? $existingProject->status), $startDate);
+        $status = array_key_exists('status', $data) && $data['status'] !== null && $data['status'] !== ''
+            ? self::normalizeStoredStatus((string) $data['status'], (string) $existingProject->status)
+            : (string) $existingProject->status;
         $supportsSales = in_array($type, Project::SALES_ELIGIBLE_TYPES, true);
 
         $targetSales = null;

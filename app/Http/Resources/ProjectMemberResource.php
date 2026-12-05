@@ -13,6 +13,7 @@ class ProjectMemberResource extends JsonResource
             'id' => $this->id,
             'employee_id' => $this->employee_id,
             'role' => $this->role ?: 'member',
+            'duty' => $this->duty,
             'joined_at' => $this->joined_at?->toIso8601String(),
             'left_at' => $this->left_at?->toIso8601String(),
             'employee' => $this->whenLoaded('employee', function () {

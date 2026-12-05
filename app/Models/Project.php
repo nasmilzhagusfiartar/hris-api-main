@@ -56,9 +56,54 @@ class Project extends Model
         ];
     }
 
+    /**
+     * Compute effective project status dynamically from dates (except manual Cancelled / legacy Completed).
+     *
+     * Rules:
+     * - cancelled -> 'cancelled'
+     * - legacy completed -> 'finished'
+     * - today < start_date -> 'upcoming'
+     * - end_date present and today > end_date -> 'finished'
+     * - otherwise (start_date <= today <= end_date, or end_date null) -> 'ongoing'
+     */
+    public function computedStatus(): string
+    {
+        $raw = (string) $this->status;
+        if ($raw === 'cancelled') {
+            return 'cancelled';
+        }
+        if ($raw === 'completed') {
+            return 'finished';
+        }
+
+        $today = now('Asia/Jakarta')->toDateString();
+        $start = $this->start_date?->format('Y-m-d');
+        $end = $this->end_date?->format('Y-m-d');
+
+        if ($start && $today < $start) {
+            return 'upcoming';
+        }
+        if ($end && $today > $end) {
+            return 'finished';
+        }
+
+        return 'ongoing';
+    }
+
+    public function computedStatusLabel(): string
+    {
+        return match ($this->computedStatus()) {
+            'upcoming' => 'Upcoming',
+            'ongoing' => 'Ongoing',
+            'finished' => 'Finished',
+            'cancelled' => 'Cancelled',
+            default => ucfirst($this->computedStatus()),
+        };
+    }
+
     public function isReadOnlyStatus(): bool
     {
-        return in_array((string) $this->status, ['completed', 'cancelled'], true);
+        return in_array($this->computedStatus(), ['finished', 'cancelled'], true);
     }
 
     public function supportsSalesTarget(): bool
@@ -66,13 +111,35 @@ class Project extends Model
         return in_array((string) $this->type, self::SALES_ELIGIBLE_TYPES, true);
     }
 
-    public function isOverdue(): bool
+    public function scopeWithComputedStatus(Builder $query, string $status): Builder
     {
-        if ($this->isReadOnlyStatus() || ! $this->end_date) {
-            return false;
-        }
+        $today = now('Asia/Jakarta')->toDateString();
+        $normalized = match (strtolower($status)) {
+            'planned' => 'upcoming',
+            'completed' => 'finished',
+            default => strtolower($status),
+        };
 
-        return $this->end_date->lt(now('Asia/Jakarta')->startOfDay());
+        return match ($normalized) {
+            'cancelled' => $query->where('status', 'cancelled'),
+            'upcoming' => $query->whereNotIn('status', ['cancelled', 'completed'])
+                ->whereDate('start_date', '>', $today),
+            'finished' => $query->where('status', '!=', 'cancelled')
+                ->where(function (Builder $q) use ($today) {
+                    $q->where('status', 'completed')
+                        ->orWhere(function (Builder $dq) use ($today) {
+                            $dq->whereNotNull('end_date')
+                                ->whereDate('end_date', '<', $today);
+                        });
+                }),
+            'ongoing' => $query->whereNotIn('status', ['cancelled', 'completed'])
+                ->whereDate('start_date', '<=', $today)
+                ->where(function (Builder $q) use ($today) {
+                    $q->whereNull('end_date')
+                        ->orWhereDate('end_date', '>=', $today);
+                }),
+            default => $query->where('status', $normalized),
+        };
     }
 
     public function scopeSearch(Builder $query, string $search): Builder
