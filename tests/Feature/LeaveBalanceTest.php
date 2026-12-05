@@ -232,4 +232,78 @@ class LeaveBalanceTest extends TestCase
         $this->assertContains($regularEmp->id, $payrollEmpIds);
         $this->assertNotContains($vendorEmp->id, $payrollEmpIds);
     }
+
+    public function test_pending_requests_cannot_exceed_quota_and_approve_rechecks_balance_to_prevent_negative(): void
+    {
+        [$user, $emp] = $this->makeEmployee(now()->subMonths(24)->toDateString(), 'full_time', 'office');
+
+        // Two non-overlapping future weekday ranges in the current calendar year
+        $range1Start = now()->copy()->next(Carbon::MONDAY);
+        $range1End = $range1Start->copy()->addDays(9); // Mon-Fri + Mon-Wed = 8 working days
+
+        $range2Start = $range1Start->copy()->addWeeks(2); // Monday in same year
+        $range2End = $range2Start->copy()->addDays(4); // Mon-Fri = 5 working days (8 + 5 = 13 > 12)
+
+        Sanctum::actingAs($user);
+
+        // First pending request (8 working days) -> 201
+        $this->postJson('/api/v1/leave-requests', [
+            'leave_type' => 'annual_leave',
+            'start_date' => $range1Start->toDateString(),
+            'end_date' => $range1End->toDateString(),
+            'reason' => 'First annual leave block',
+        ])->assertStatus(201);
+
+        // Stats expose remaining = 12, pending = 8, available = 4
+        $stats = $this->getJson('/api/v1/my-attendance-statistics')->assertStatus(200);
+        $this->assertSame(12, $stats->json('data.leave_balance'));
+        $this->assertSame(8, $stats->json('data.leave_pending'));
+        $this->assertSame(4, $stats->json('data.leave_available'));
+
+        $dashStats = $this->getJson('/api/v1/dashboard/my-statistics')->assertStatus(200);
+        $this->assertSame(12, $dashStats->json('data.leave_balance'));
+        $this->assertSame(8, $dashStats->json('data.leave_pending'));
+
+        // Second pending request (5 working days; 8 + 5 = 13 > 12) -> 422 mentioning 4 available days
+        $secondRes = $this->postJson('/api/v1/leave-requests', [
+            'leave_type' => 'annual_leave',
+            'start_date' => $range2Start->toDateString(),
+            'end_date' => $range2End->toDateString(),
+            'reason' => 'Second annual leave exceeding quota',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['leave_type']);
+
+        $this->assertStringContainsString('4 day(s)', (string) $secondRes->json('errors.leave_type.0'));
+
+        // Simulate concurrent/legacy state where 10 days are already approved earlier this year and a pending 4-day request exists
+        $approvedStart = Carbon::create($range1Start->year, 2, 1)->next(Carbon::MONDAY);
+        LeaveRequest::create([
+            'employee_id' => $emp->id,
+            'leave_type' => 'annual_leave',
+            'start_date' => $approvedStart->toDateString(),
+            'end_date' => $approvedStart->copy()->addDays(11)->toDateString(), // 10 Mon-Fri working days
+            'total_days' => 10,
+            'reason' => 'Approved block',
+            'status' => 'approved',
+        ]);
+
+        $pendingExcessStart = $approvedStart->copy()->addWeeks(4);
+        $pendingExcess = LeaveRequest::create([
+            'employee_id' => $emp->id,
+            'leave_type' => 'annual_leave',
+            'start_date' => $pendingExcessStart->toDateString(),
+            'end_date' => $pendingExcessStart->copy()->addDays(3)->toDateString(), // 4 working days (> remaining 2)
+            'total_days' => 4,
+            'reason' => 'Would cause negative balance',
+            'status' => 'pending',
+        ]);
+
+        // HR approving the 4-day request when only 2 days remain -> 422, status stays pending
+        Sanctum::actingAs($this->hr);
+        $this->postJson("/api/v1/leave-requests/approve/{$pendingExcess->id}")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['leave_request']);
+
+        $this->assertSame('pending', $pendingExcess->fresh()->status->value ?? (string) $pendingExcess->fresh()->status);
+    }
 }

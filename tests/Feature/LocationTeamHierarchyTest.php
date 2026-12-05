@@ -64,7 +64,7 @@ class LocationTeamHierarchyTest extends TestCase
             'status' => 'active',
             'employment_type' => 'full_time',
             'work_location' => $store->type === Store::TYPE_HEAD_OFFICE ? 'office' : 'store',
-            'start_date' => now()->subMonth()->toDateString(),
+            'start_date' => now()->subMonths(18)->toDateString(),
             'monthly_salary' => 5000000,
             'skill_level' => 'intermediate',
         ]);

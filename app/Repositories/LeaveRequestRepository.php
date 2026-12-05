@@ -195,6 +195,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         return DB::transaction(function () use ($id) {
             $leaveRequest = $this->getById($id);
             $this->assertCanManageLeaveRequest($leaveRequest);
+            $this->leaveBalanceService->assertCanApproveAnnualLeave($leaveRequest);
 
             $data = [
                 'status' => 'approved',

@@ -143,6 +143,8 @@ class LeaveRequestController extends Controller implements HasMiddleware
             $leaveRequest = $this->leaveRequestRepository->approve($id);
 
             return ResponseHelper::jsonResponse(true, 'Leave Request Approved Successfully', new LeaveRequestResource($leaveRequest), 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Leave Request Not Found', null, 404);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {

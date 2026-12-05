@@ -113,15 +113,39 @@ class LeaveBalanceService
             }
         }
 
+        $pendingAnnual = LeaveRequest::query()
+            ->where('employee_id', $employee->id)
+            ->where('status', 'pending')
+            ->where('leave_type', 'annual_leave')
+            ->whereYear('start_date', $targetYear)
+            ->get(['start_date', 'end_date', 'total_days']);
+
+        $pending = 0;
+        foreach ($pendingAnnual as $req) {
+            if ($req->start_date && $req->end_date) {
+                $wd = $this->countWorkingDays(
+                    $employee,
+                    Carbon::parse($req->start_date),
+                    Carbon::parse($req->end_date)
+                );
+                $pending += $wd > 0 ? $wd : (int) $req->total_days;
+            } else {
+                $pending += (int) $req->total_days;
+            }
+        }
+
         $entitled = $isEligible ? $quota : 0;
         $remaining = $isEligible ? max(0, $entitled - $used) : 0;
+        $available = $isEligible ? max(0, $entitled - $used - $pending) : 0;
 
         return [
             'year' => $targetYear,
             'quota' => $quota,
             'entitled' => $entitled,
             'used' => $used,
+            'pending' => $pending,
             'remaining' => $remaining,
+            'available' => $available,
             'eligible' => $isEligible,
             'eligible_from' => $eligibleFrom?->format('Y-m-d'),
             'eligible_from_label' => (! $isEligible && $eligibleFrom)
@@ -155,14 +179,58 @@ class LeaveBalanceService
             ]);
         }
 
-        if ($workingDays > $summary['remaining']) {
+        if ($workingDays > $summary['available']) {
             throw ValidationException::withMessages([
                 'leave_type' => [
-                    "Insufficient annual leave balance. Requested {$workingDays} working day(s), remaining {$summary['remaining']} day(s).",
+                    "Insufficient annual leave balance. Requested {$workingDays} working day(s), available to request: {$summary['available']} day(s) (Remaining: {$summary['remaining']}, Pending: {$summary['pending']}).",
                 ],
             ]);
         }
 
         return $workingDays;
+    }
+
+    /**
+     * Re-check balance at approval time to prevent negative annual leave balance.
+     *
+     * @throws ValidationException
+     */
+    public function assertCanApproveAnnualLeave(LeaveRequest $leaveRequest): void
+    {
+        $leaveTypeVal = $leaveRequest->leave_type instanceof \BackedEnum
+            ? (string) $leaveRequest->leave_type->value
+            : (string) $leaveRequest->leave_type;
+
+        if ($leaveTypeVal !== 'annual_leave') {
+            return;
+        }
+
+        $employee = $leaveRequest->employee;
+        if (! $employee) {
+            return;
+        }
+
+        $startDate = Carbon::parse($leaveRequest->start_date);
+        $endDate = Carbon::parse($leaveRequest->end_date);
+        $wd = $this->countWorkingDays($employee, $startDate, $endDate);
+        $daysNeeded = $wd > 0 ? $wd : (int) $leaveRequest->total_days;
+
+        $summary = $this->getAnnualLeaveSummary($employee, $startDate->year, $startDate);
+
+        if (! $summary['eligible']) {
+            $label = $summary['eligible_from_label'] ?? 'Minimum 12 months tenure required';
+
+            throw ValidationException::withMessages([
+                'leave_request' => ["Cannot approve annual leave: employee is not eligible yet ({$label})."],
+            ]);
+        }
+
+        if ($daysNeeded > $summary['remaining']) {
+            throw ValidationException::withMessages([
+                'leave_request' => [
+                    "Cannot approve annual leave: remaining balance is {$summary['remaining']} day(s), but this request requires {$daysNeeded} working day(s).",
+                ],
+            ]);
+        }
     }
 }
