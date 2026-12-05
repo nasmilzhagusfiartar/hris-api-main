@@ -56,6 +56,9 @@ Route::prefix('v1')
             Route::post('mfa/disable', [MfaController::class, 'disable']);
             Route::post('mfa/recovery-codes/regenerate', [MfaController::class, 'regenerateRecoveryCodes']);
 
+            // Allowed even when MFA setup is required or password change is enforced
+            Route::post('settings/change-password', [SettingController::class, 'changePassword']);
+
             // All other endpoints require MFA enrollment if user's role is enforced
             Route::middleware('mfa.enrolled')->group(function () {
                 // Admin MFA reset
@@ -220,7 +223,6 @@ Route::prefix('v1')
             Route::get('settings', [SettingController::class, 'index']);
             Route::match(['put', 'post'], 'settings/company', [SettingController::class, 'updateCompany']);
             Route::match(['put', 'post'], 'settings/notifications', [SettingController::class, 'updateNotifications']);
-            Route::post('settings/change-password', [SettingController::class, 'changePassword']);
 
             // Notifications routes
             Route::get('notifications', [NotificationController::class, 'index']);

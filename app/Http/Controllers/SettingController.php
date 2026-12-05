@@ -5,16 +5,21 @@ namespace App\Http\Controllers;
 use App\Helpers\ResponseHelper;
 use App\Http\Resources\SettingResource;
 use App\Interfaces\SettingRepositoryInterface;
+use App\Services\MfaAuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
 class SettingController extends Controller implements HasMiddleware
 {
     public function __construct(
-        private SettingRepositoryInterface $settingRepository
+        private SettingRepositoryInterface $settingRepository,
+        private MfaAuditLogger $auditLogger
     ) {}
 
     public static function middleware(): array
@@ -98,18 +103,44 @@ class SettingController extends Controller implements HasMiddleware
     public function changePassword(Request $request)
     {
         $validated = $request->validate([
-            'current_password' => 'required|string',
-            'new_password' => 'required|string|min:8|confirmed',
+            'current_password' => ['required', 'string'],
+            'new_password' => [
+                'required',
+                'string',
+                'confirmed',
+                Password::min(8)->mixedCase()->numbers(),
+            ],
+        ], [
+            'current_password.required' => 'Current password is required.',
+            'new_password.required' => 'New password is required.',
+            'new_password.confirmed' => 'Passwords do not match.',
+            'new_password.min' => 'New password must be at least 8 characters.',
         ]);
 
         try {
+            $user = $request->user();
+
             $this->settingRepository->changePassword(
-                Auth::user(),
+                $user,
                 $validated['current_password'],
                 $validated['new_password']
             );
 
+            // Revoke all other Sanctum tokens except the current session token
+            $currentToken = $user->currentAccessToken();
+            if ($currentToken instanceof PersonalAccessToken) {
+                $user->tokens()->where('id', '!=', $currentToken->id)->delete();
+            } else {
+                $user->tokens()->delete();
+            }
+
+            $this->auditLogger->log('password_changed', $user, $request, [
+                'revoked_other_sessions' => true,
+            ], 200);
+
             return ResponseHelper::jsonResponse(true, 'Password updated successfully.', null, 200);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\InvalidArgumentException $e) {
             return ResponseHelper::jsonResponse(false, $e->getMessage(), null, 422);
         } catch (\Throwable $e) {

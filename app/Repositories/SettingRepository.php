@@ -6,6 +6,7 @@ use App\Interfaces\SettingRepositoryInterface;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class SettingRepository implements SettingRepositoryInterface
 {
@@ -145,7 +146,15 @@ class SettingRepository implements SettingRepositoryInterface
     public function changePassword(User $user, string $currentPassword, string $newPassword): bool
     {
         if (! Hash::check($currentPassword, $user->password)) {
-            throw new \InvalidArgumentException('Current password is incorrect.', 422);
+            throw ValidationException::withMessages([
+                'current_password' => ['Current password is incorrect.'],
+            ]);
+        }
+
+        if (Hash::check($newPassword, $user->password)) {
+            throw ValidationException::withMessages([
+                'new_password' => ['New password must be different from your current password.'],
+            ]);
         }
 
         $user->update([
