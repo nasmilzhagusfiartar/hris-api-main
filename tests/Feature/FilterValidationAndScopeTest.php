@@ -217,8 +217,8 @@ class FilterValidationAndScopeTest extends TestCase
     {
         Project::create([
             'store_id' => $this->storeA->id,
-            'name' => 'Bazaar Store A',
-            'type' => 'bazaar',
+            'name' => 'Event Store A',
+            'type' => 'event_exhibition',
             'priority' => 'high',
             'status' => 'planned',
             'start_date' => now()->addDays(1)->toDateString(),
@@ -229,7 +229,7 @@ class FilterValidationAndScopeTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         // Valid project filters
-        $projRes = $this->getJson("/api/v1/projects/all/paginated?row_per_page=10&store_id={$this->storeA->id}&type=bazaar&status=planned")
+        $projRes = $this->getJson("/api/v1/projects/all/paginated?row_per_page=10&store_id={$this->storeA->id}&type=event_exhibition&status=planned")
             ->assertStatus(200);
         $this->assertCount(1, $projRes->json('data.data'));
 

@@ -258,8 +258,8 @@ class StoreEventProjectsTest extends TestCase
         Sanctum::actingAs($this->managerB);
         $projectBId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeB->id,
-            'name' => 'Bazaar Store B',
-            'type' => 'bazaar',
+            'name' => 'Event Store B',
+            'type' => 'event_exhibition',
             'priority' => 'medium',
             'status' => 'ongoing',
             'start_date' => now()->addDay()->toDateString(),
@@ -442,8 +442,8 @@ class StoreEventProjectsTest extends TestCase
 
         $projectAId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
-            'name' => 'Bazaar Ramadhan A',
-            'type' => 'bazaar',
+            'name' => 'Event Ramadhan A',
+            'type' => 'event_exhibition',
             'priority' => 'high',
             'status' => 'ongoing',
             'start_date' => now()->addDays(2)->toDateString(),
@@ -456,8 +456,8 @@ class StoreEventProjectsTest extends TestCase
 
         $projectBId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeB->id,
-            'name' => 'Bazaar Ramadhan B',
-            'type' => 'bazaar',
+            'name' => 'Event Ramadhan B',
+            'type' => 'event_exhibition',
             'priority' => 'medium',
             'status' => 'planned',
             'start_date' => now()->addDays(5)->toDateString(),
