@@ -1,0 +1,329 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Helpers\ResponseHelper;
+use App\Helpers\StorageUrlHelper;
+use App\Models\User;
+use App\Notifications\AccountUnlockedNotification;
+use App\Services\MfaAuditLogger;
+use App\Services\MfaService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+
+class AccountSecurityController extends Controller implements HasMiddleware
+{
+    public function __construct(
+        private MfaAuditLogger $auditLogger,
+        private MfaService $mfaService
+    ) {}
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware(PermissionMiddleware::using(['account-lock'])),
+        ];
+    }
+
+    /**
+     * GET /api/v1/account-security/users
+     * List all users with security-only metadata (NO sensitive HR/payroll/identity fields).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'string', 'in:active,locked'],
+            'role' => ['nullable', 'string', 'max:50'],
+            'row_per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $actor = $request->user();
+        $perPage = (int) ($validated['row_per_page'] ?? 15);
+        $search = isset($validated['search']) ? trim((string) $validated['search']) : '';
+        $status = $validated['status'] ?? null;
+        $role = $validated['role'] ?? null;
+
+        $query = User::query()
+            ->with([
+                'roles:id,name',
+                'lockedBy:id,name',
+                'employeeProfile:id,user_id',
+                'employeeProfile.jobInformation:id,employee_id,store_id',
+                'employeeProfile.jobInformation.store:id,name,type',
+                'headedStores:id,head_user_id,name,type',
+            ])
+            ->orderByDesc('locked_at')
+            ->orderBy('name');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status === 'locked') {
+            $query->whereNotNull('locked_at');
+        } elseif ($status === 'active') {
+            $query->whereNull('locked_at');
+        }
+
+        if ($role) {
+            $query->whereHas('roles', fn ($rq) => $rq->where('name', $role));
+        }
+
+        $paginated = $query->paginate($perPage);
+        $userIds = collect($paginated->items())->pluck('id')->all();
+
+        // Fetch last login/activity timestamp per user from personal_access_tokens
+        $lastLoginMap = [];
+        if (! empty($userIds)) {
+            $tokenRows = DB::table('personal_access_tokens')
+                ->selectRaw('tokenable_id, MAX(COALESCE(last_used_at, created_at)) as last_seen')
+                ->where('tokenable_type', User::class)
+                ->whereIn('tokenable_id', $userIds)
+                ->groupBy('tokenable_id')
+                ->get();
+
+            foreach ($tokenRows as $row) {
+                $lastLoginMap[(int) $row->tokenable_id] = $row->last_seen;
+            }
+        }
+
+        $items = collect($paginated->items())->map(function (User $u) use ($actor, $lastLoginMap) {
+            $roles = $u->roles->pluck('name')->values()->all();
+            $locationName = $u->employeeProfile?->jobInformation?->store?->name
+                ?? $u->headedStores->first()?->name
+                ?? 'Head Office';
+
+            $canManage = $this->canManageTarget($actor, $u);
+
+            return [
+                'id' => $u->id,
+                'name' => $u->name,
+                'email' => $u->email,
+                'profile_photo' => StorageUrlHelper::imageUrl($u->profile_photo),
+                'roles' => $roles,
+                'location' => $locationName,
+                'is_active' => (bool) $u->is_active,
+                'is_locked' => $u->isLocked(),
+                'locked_at' => $u->locked_at?->toIso8601String(),
+                'locked_by_name' => $u->lockedBy?->name,
+                'lock_reason' => $u->lock_reason,
+                'must_change_password' => (bool) $u->must_change_password,
+                'mfa_enabled' => $u->hasMfaEnabled(),
+                'mfa_required_by_role' => $u->requiresMfa(),
+                'last_login_at' => $lastLoginMap[$u->id] ?? null,
+                'can_lock' => $actor->id !== $u->id && $canManage && ! $u->isLocked(),
+                'can_unlock' => $actor->id !== $u->id && $canManage && $u->isLocked(),
+                'can_reset_mfa' => $canManage,
+            ];
+        })->values();
+
+        return ResponseHelper::jsonResponse(true, 'Account security users retrieved successfully.', [
+            'data' => $items,
+            'meta' => [
+                'current_page' => $paginated->currentPage(),
+                'last_page' => $paginated->lastPage(),
+                'per_page' => $paginated->perPage(),
+                'total' => $paginated->total(),
+            ],
+        ], 200);
+    }
+
+    /**
+     * POST /api/v1/account-security/users/{user}/lock
+     */
+    public function lock(Request $request, User $user): JsonResponse
+    {
+        $actor = $request->user();
+
+        if ($actor->id === $user->id) {
+            return ResponseHelper::jsonResponse(false, 'You cannot lock your own account.', null, 422);
+        }
+
+        if (! $this->canManageTarget($actor, $user)) {
+            return ResponseHelper::jsonResponse(
+                false,
+                'Only Super Admin can lock Admin or Super Admin accounts.',
+                null,
+                403
+            );
+        }
+
+        if ($user->isLocked()) {
+            return ResponseHelper::jsonResponse(false, 'This account is already locked.', null, 422);
+        }
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+        ], [
+            'reason.required' => 'Lock reason is required.',
+            'reason.min' => 'Lock reason must be at least 10 characters.',
+        ]);
+
+        $reason = trim((string) $validated['reason']);
+
+        DB::transaction(function () use ($user, $actor, $reason): void {
+            $user->forceFill([
+                'locked_at' => now(),
+                'locked_by' => $actor->id,
+                'lock_reason' => $reason,
+            ])->save();
+
+            // Revoke ALL active tokens/sessions immediately
+            $user->tokens()->delete();
+        });
+
+        $this->auditLogger->log('account_locked', $actor, $request, [
+            'target_user_id' => $user->id,
+            'target_email' => $user->email,
+            'target_roles' => $user->getRoleNames()->values()->all(),
+            'reason' => $reason,
+        ], 200);
+
+        return ResponseHelper::jsonResponse(true, 'Account has been locked and all active sessions were revoked.', [
+            'id' => $user->id,
+            'is_locked' => true,
+            'locked_at' => $user->locked_at?->toIso8601String(),
+            'lock_reason' => $user->lock_reason,
+        ], 200);
+    }
+
+    /**
+     * POST /api/v1/account-security/users/{user}/unlock
+     */
+    public function unlock(Request $request, User $user): JsonResponse
+    {
+        $actor = $request->user();
+
+        if (! $this->canManageTarget($actor, $user)) {
+            return ResponseHelper::jsonResponse(
+                false,
+                'Only Super Admin can unlock Admin or Super Admin accounts.',
+                null,
+                403
+            );
+        }
+
+        if (! $user->isLocked()) {
+            return ResponseHelper::jsonResponse(false, 'This account is not locked.', null, 422);
+        }
+
+        $validated = $request->validate([
+            'require_password_change' => ['nullable', 'boolean'],
+            'reset_mfa' => ['nullable', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $requirePasswordChange = (bool) ($validated['require_password_change'] ?? false);
+        $resetMfa = (bool) ($validated['reset_mfa'] ?? false);
+        $reason = isset($validated['reason']) && trim((string) $validated['reason']) !== ''
+            ? trim((string) $validated['reason'])
+            : null;
+
+        DB::transaction(function () use ($user, $requirePasswordChange, $resetMfa): void {
+            $updates = [
+                'locked_at' => null,
+                'locked_by' => null,
+                'lock_reason' => null,
+                'must_change_password' => $requirePasswordChange,
+            ];
+
+            if ($resetMfa) {
+                $updates['mfa_secret'] = null;
+                $updates['mfa_enabled_at'] = null;
+                $updates['mfa_recovery_codes'] = null;
+            }
+
+            $user->forceFill($updates)->save();
+        });
+
+        if ($resetMfa) {
+            $this->mfaService->resetForUser($user, $actor, $request, 'account_security_unlock');
+            $this->auditLogger->log('mfa_reset_by_admin', $actor, $request, [
+                'target_user_id' => $user->id,
+                'target_email' => $user->email,
+                'target_roles' => $user->getRoleNames()->values()->all(),
+                'reason' => $reason ?? 'MFA reset during account unlock',
+            ], 200);
+        }
+
+        $this->auditLogger->log('account_unlocked', $actor, $request, [
+            'target_user_id' => $user->id,
+            'target_email' => $user->email,
+            'target_roles' => $user->getRoleNames()->values()->all(),
+            'require_password_change' => $requirePasswordChange,
+            'reset_mfa' => $resetMfa,
+            'reason' => $reason,
+        ], 200);
+
+        if ($requirePasswordChange) {
+            try {
+                $user->notify(new AccountUnlockedNotification(true));
+            } catch (\Throwable) {
+                // Non-blocking notification failure
+            }
+        }
+
+        return ResponseHelper::jsonResponse(true, 'Account unlocked successfully.', [
+            'id' => $user->id,
+            'is_locked' => false,
+            'must_change_password' => $requirePasswordChange,
+            'mfa_enabled' => $user->fresh()->hasMfaEnabled(),
+        ], 200);
+    }
+
+    /**
+     * POST /api/v1/account-security/users/{user}/reset-mfa
+     */
+    public function resetMfa(Request $request, User $user): JsonResponse
+    {
+        $actor = $request->user();
+
+        if (! $this->canManageTarget($actor, $user)) {
+            return ResponseHelper::jsonResponse(
+                false,
+                'Only Super Admin can reset MFA for Admin or Super Admin accounts.',
+                null,
+                403
+            );
+        }
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $reason = isset($validated['reason']) && trim((string) $validated['reason']) !== ''
+            ? trim((string) $validated['reason'])
+            : 'MFA reset by security/admin';
+
+        $this->mfaService->resetForUser($user, $actor, $request, 'account_security_api');
+
+        $this->auditLogger->log('mfa_reset_by_admin', $actor, $request, [
+            'target_user_id' => $user->id,
+            'target_email' => $user->email,
+            'target_roles' => $user->getRoleNames()->values()->all(),
+            'reason' => $reason,
+        ], 200);
+
+        return ResponseHelper::jsonResponse(true, "MFA has been reset for {$user->name}.", [
+            'id' => $user->id,
+            'mfa_enabled' => false,
+        ], 200);
+    }
+
+    private function canManageTarget(User $actor, User $target): bool
+    {
+        if ($target->hasAnyRole(['admin', 'super-admin'])) {
+            return $actor->hasRole('super-admin');
+        }
+
+        return true;
+    }
+}

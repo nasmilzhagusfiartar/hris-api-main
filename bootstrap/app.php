@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'project.member' => \App\Http\Middleware\EnsureProjectMembership::class,
             'mfa.enrolled' => \App\Http\Middleware\EnsureMfaEnrolled::class,
             'active.user' => \App\Http\Middleware\EnsureUserIsActive::class,
+            'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

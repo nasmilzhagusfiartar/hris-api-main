@@ -203,8 +203,8 @@ test('settings endpoints enforce role permissions for company vs personal settin
 
     $this->postJson('/api/v1/settings/change-password', [
         'current_password' => 'empsecret123',
-        'new_password' => 'newsecret456',
-        'new_password_confirmation' => 'newsecret456',
+        'new_password' => 'NewSecret456',
+        'new_password_confirmation' => 'NewSecret456',
     ])->assertStatus(200);
 });
 

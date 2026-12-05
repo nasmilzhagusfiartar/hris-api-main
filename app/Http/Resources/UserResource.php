@@ -38,6 +38,8 @@ class UserResource extends JsonResource
             'token' => $this->when(isset($this->token), $this->token),
             'mfa_enabled' => $this->hasMfaEnabled(),
             'mfa_setup_required' => config('mfa.enabled', true) && $this->requiresMfa() && ! $this->hasMfaEnabled(),
+            'is_locked' => $this->isLocked(),
+            'must_change_password' => (bool) $this->must_change_password,
             'is_vendor' => $this->isVendorEmployee(),
             'vendor_name' => $this->employeeProfile?->jobInformation?->vendor_name,
             'store_name' => $this->employeeProfile?->jobInformation?->store?->name,

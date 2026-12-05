@@ -9,6 +9,7 @@ use App\Http\Requests\LoginStoreRequest;
 use App\Http\Resources\UserResource;
 use App\Interfaces\AuthRepositoryInterface;
 use App\Models\User;
+use App\Services\MfaAuditLogger;
 use App\Services\MfaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -19,12 +20,16 @@ class AuthController extends Controller
 
     private MfaService $mfaService;
 
+    private MfaAuditLogger $auditLogger;
+
     public function __construct(
         AuthRepositoryInterface $authRepository,
-        MfaService $mfaService
+        MfaService $mfaService,
+        MfaAuditLogger $auditLogger
     ) {
         $this->authRepository = $authRepository;
         $this->mfaService = $mfaService;
+        $this->auditLogger = $auditLogger;
     }
 
     public function login(LoginStoreRequest $request)
@@ -42,6 +47,16 @@ class AuthController extends Controller
 
             if ($user->is_active === false) {
                 return ResponseHelper::jsonResponse(false, EnsureUserIsActive::DEACTIVATED_MESSAGE, null, 403);
+            }
+
+            if ($user->isLocked()) {
+                $this->auditLogger->log('login_blocked_locked_account', $user, $request, [
+                    'target_user_id' => $user->id,
+                    'target_email' => $user->email,
+                    'reason' => $user->lock_reason,
+                ], 403);
+
+                return ResponseHelper::jsonResponse(false, EnsureUserIsActive::LOCKED_MESSAGE, null, 403);
             }
 
             // If MFA is globally enabled, enforce lockout and TOTP challenge
@@ -114,6 +129,17 @@ class AuthController extends Controller
                 $user->tokens()->delete();
 
                 return ResponseHelper::jsonResponse(false, EnsureUserIsActive::DEACTIVATED_MESSAGE, null, 403);
+            }
+
+            if ($user->isLocked()) {
+                $user->tokens()->delete();
+                $this->auditLogger->log('login_blocked_locked_account', $user, $request, [
+                    'target_user_id' => $user->id,
+                    'target_email' => $user->email,
+                    'reason' => $user->lock_reason,
+                ], 403);
+
+                return ResponseHelper::jsonResponse(false, EnsureUserIsActive::LOCKED_MESSAGE, null, 403);
             }
             $user->load(['roles', 'permissions', 'employeeProfile.jobInformation.store']);
             $user->token = $user->createToken('auth_token')->plainTextToken;

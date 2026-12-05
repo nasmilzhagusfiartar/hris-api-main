@@ -33,6 +33,7 @@ class RolePermissionSnapshotTest extends TestCase
     {
         return [
             'admin' => [
+                'account-lock',
                 'attendance-check-in',
                 'attendance-check-out',
                 'attendance-last-attendance',
@@ -111,6 +112,7 @@ class RolePermissionSnapshotTest extends TestCase
                 'team-view',
             ],
             'security' => [
+                'account-lock',
                 'audit-log.view',
                 'cti-brand-scan',
                 'cti-breach-check',

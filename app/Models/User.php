@@ -43,6 +43,10 @@ class User extends Authenticatable
         'email',
         'password',
         'is_active',
+        'locked_at',
+        'locked_by',
+        'lock_reason',
+        'must_change_password',
     ];
 
     /**
@@ -69,10 +73,22 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'locked_at' => 'datetime',
+            'must_change_password' => 'boolean',
             'mfa_secret' => 'encrypted',
             'mfa_enabled_at' => 'datetime',
             'mfa_recovery_codes' => 'encrypted:array',
         ];
+    }
+
+    public function isLocked(): bool
+    {
+        return $this->locked_at !== null;
+    }
+
+    public function lockedBy()
+    {
+        return $this->belongsTo(User::class, 'locked_by');
     }
 
     public function hasMfaEnabled(): bool

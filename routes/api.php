@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountSecurityController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
@@ -27,7 +28,7 @@ use App\Http\Controllers\StoreController;
 use App\Http\Controllers\TeamController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth:sanctum', 'active.user', 'mfa.enrolled'])->get('search', [SearchController::class, 'search']);
+Route::middleware(['auth:sanctum', 'active.user', 'password.changed', 'mfa.enrolled'])->get('search', [SearchController::class, 'search']);
 
 Route::prefix('v1')
     ->group(function () {
@@ -59,10 +60,16 @@ Route::prefix('v1')
             // Allowed even when MFA setup is required or password change is enforced
             Route::post('settings/change-password', [SettingController::class, 'changePassword']);
 
-            // All other endpoints require MFA enrollment if user's role is enforced
-            Route::middleware('mfa.enrolled')->group(function () {
+            // All other endpoints require password change completion and MFA enrollment if enforced
+            Route::middleware(['password.changed', 'mfa.enrolled'])->group(function () {
                 // Admin MFA reset
                 Route::post('users/{user}/mfa/reset', [MfaController::class, 'resetUser']);
+
+                // Account Security (Incident Response: Lock / Unlock / Reset MFA)
+                Route::get('account-security/users', [AccountSecurityController::class, 'index']);
+                Route::post('account-security/users/{user}/lock', [AccountSecurityController::class, 'lock']);
+                Route::post('account-security/users/{user}/unlock', [AccountSecurityController::class, 'unlock']);
+                Route::post('account-security/users/{user}/reset-mfa', [AccountSecurityController::class, 'resetMfa']);
 
             Route::get('teams/statistics', [TeamController::class, 'getStatistics']);
             Route::get('teams/all/paginated', [TeamController::class, 'getAllPaginated']);

@@ -159,6 +159,7 @@ class SettingRepository implements SettingRepositoryInterface
 
         $user->update([
             'password' => Hash::make($newPassword),
+            'must_change_password' => false,
         ]);
 
         return true;
