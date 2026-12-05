@@ -79,7 +79,6 @@
             <tr>
                 <th>Working Days</th>
                 <th>Attended</th>
-                <th>Late</th>
                 <th>Sick</th>
                 <th>Permission</th>
                 <th>Leave</th>
@@ -90,7 +89,6 @@
             <tr>
                 <td>{{ $workingDays }}</td>
                 <td>{{ $attendedDays }}</td>
-                <td>{{ $lateDays }}</td>
                 <td>{{ $sickDays }}</td>
                 <td>{{ $permissionDays }}</td>
                 <td>{{ $leaveDays }}</td>

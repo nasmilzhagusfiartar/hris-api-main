@@ -190,8 +190,7 @@ class ReportController extends Controller implements HasMiddleware
                     $e['employee_code'] ?? '-',
                     $e['name'] ?? '-',
                     $e['department'] ?? '-',
-                    (string) ($e['present'] ?? 0),
-                    (string) ($e['late'] ?? 0),
+                    (string) (((int) ($e['present'] ?? 0)) + ((int) ($e['late'] ?? 0))),
                     (string) ($e['permission'] ?? 0),
                     (string) ($e['sick'] ?? 0),
                     (string) ($e['absent'] ?? 0),
@@ -211,7 +210,7 @@ class ReportController extends Controller implements HasMiddleware
                     ],
                     [
                         'title' => 'Employee Attendance Breakdown',
-                        'headings' => ['Code', 'Employee', 'Department', 'Present', 'Late', 'Leave', 'Sick', 'Absent', 'Rate'],
+                        'headings' => ['Code', 'Employee', 'Department', 'Present', 'Leave', 'Sick', 'Absent', 'Rate'],
                         'rows' => $empRows,
                     ],
                 ],

@@ -42,12 +42,10 @@ class AttendanceSeeder extends Seeder
 
         foreach ($employees as $employee) {
             foreach ($workDays as $date) {
-                // Random attendance status (60% present, 15% late, 10% sick, 10% permission, 5% absent)
+                // Random attendance status (75% present, 10% sick, 10% permission, 5% absent — shift-based, no late status)
                 $rand = rand(1, 100);
-                if ($rand <= 60) {
+                if ($rand <= 75) {
                     $status = 'present';
-                } elseif ($rand <= 75) {
-                    $status = 'late';
                 } elseif ($rand <= 85) {
                     $status = 'sick';
                 } elseif ($rand <= 95) {
@@ -56,16 +54,15 @@ class AttendanceSeeder extends Seeder
                     $status = 'absent';
                 }
 
-                // Generate check-in/check-out times for present and late
+                // Generate check-in/check-out times for present (shift-based)
                 $checkIn = null;
                 $checkOut = null;
 
                 if ($status === 'present') {
-                    $checkIn = $date.' '.sprintf('%02d:%02d:00', 8, rand(0, 15));
-                    $checkOut = $date.' '.sprintf('%02d:%02d:00', 17, rand(0, 30));
-                } elseif ($status === 'late') {
-                    $checkIn = $date.' '.sprintf('%02d:%02d:00', rand(8, 9), rand(16, 59));
-                    $checkOut = $date.' '.sprintf('%02d:%02d:00', 17, rand(0, 30));
+                    $startHour = rand(8, 10);
+                    $startMin = rand(0, 59);
+                    $checkIn = $date.' '.sprintf('%02d:%02d:00', $startHour, $startMin);
+                    $checkOut = $date.' '.sprintf('%02d:%02d:00', $startHour + 9, $startMin);
                 }
 
                 $attendanceBatch[] = [

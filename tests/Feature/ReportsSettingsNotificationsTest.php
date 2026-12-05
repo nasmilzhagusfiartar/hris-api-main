@@ -144,11 +144,15 @@ test('manager only sees attendance report for employees in their managed team wh
     expect($managerSummary)->toHaveCount(1);
     expect($managerSummary[0]['name'])->toBe('Alice Alpha');
 
-    // 2. HR sees both Alice Alpha and Bob Beta
+    // 2. HR sees both Alice Alpha and Bob Beta (historical 'late' is still counted in attendance_rate, and Excel export omits 'Late' column)
     Sanctum::actingAs($hrUser);
     $hrRes = $this->getJson('/api/v1/reports/attendance');
     $hrRes->assertStatus(200);
     expect($hrRes->json('data.employees_summary'))->toHaveCount(2);
+
+    $exportHeadings = (new \App\Exports\AttendanceReportExport($hrRes->json('data.employees_summary')))->headings();
+    expect($exportHeadings)->not->toContain('Late')
+        ->and($exportHeadings)->toContain('Present');
 
     // 3. Employee is forbidden from accessing reports
     Sanctum::actingAs($empUserA);
