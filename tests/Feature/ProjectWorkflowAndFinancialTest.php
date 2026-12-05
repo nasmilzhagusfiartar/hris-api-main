@@ -13,7 +13,6 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -56,14 +55,16 @@ class ProjectWorkflowAndFinancialTest extends TestCase
         $this->seed(PermissionSeeder::class);
         $this->seed(RolePermissionSeeder::class);
 
-        $this->headOffice = Store::create([
-            'code' => 'HO-PRJ',
-            'name' => 'Head Office',
-            'brand' => 'HIP',
-            'city' => 'Jakarta',
-            'type' => Store::TYPE_HEAD_OFFICE,
-            'is_active' => true,
-        ]);
+        $this->headOffice = Store::firstOrCreate(
+            ['code' => 'HO-PRJ'],
+            [
+                'name' => 'Head Office',
+                'brand' => 'HIP',
+                'city' => 'Jakarta',
+                'type' => Store::TYPE_HEAD_OFFICE,
+                'is_active' => true,
+            ]
+        );
 
         $this->storeA = Store::create([
             'code' => 'STR-PRJ-A',
@@ -141,145 +142,90 @@ class ProjectWorkflowAndFinancialTest extends TestCase
         return [$user, $emp];
     }
 
-    public function test_auto_ongoing_on_create_and_daily_scheduler_command(): void
+    public function test_date_based_status_upcoming_ongoing_finished_and_read_only_description_edit(): void
     {
-        $today = now('Asia/Jakarta')->toDateString();
-        $future = now('Asia/Jakarta')->addDays(5)->toDateString();
-
+        $today = now('Asia/Jakarta');
         Sanctum::actingAs($this->managerA);
 
-        // 1. Project created with start_date = today & status = planned -> immediately ongoing
-        $resToday = $this->postJson('/api/v1/projects', [
+        // 1. Upcoming (today < start_date)
+        $upcomingRes = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
-            'name' => 'Today Bazaar',
+            'name' => 'Upcoming Bazaar',
             'type' => 'bazaar',
-            'status' => 'planned',
-            'start_date' => $today,
-            'end_date' => $future,
-            'budget' => 10000000,
-            'target_sales' => 30000000,
+            'start_date' => $today->copy()->addDays(3)->toDateString(),
+            'end_date' => $today->copy()->addDays(10)->toDateString(),
             'project_leader_id' => $this->picEmp->id,
-            'member_ids' => [$this->picEmp->id, $this->memberAEmp->id],
         ])->assertStatus(201);
 
-        $this->assertSame('ongoing', $resToday->json('data.status'));
-        $this->assertNotNull($resToday->json('data.started_at'));
-        // Checklist template auto-created as tasks
-        $this->assertGreaterThan(0, $resToday->json('data.tasks_count'));
+        $this->assertSame('upcoming', $upcomingRes->json('data.status'));
+        $this->assertSame('Upcoming', $upcomingRes->json('data.status_label'));
+        $this->assertFalse($upcomingRes->json('data.is_read_only'));
+        $this->assertTrue(DB::table('audit_logs')->where('event', 'project_created')->exists());
 
-        // 2. Planned project with start_date <= today in DB -> daily command activates to ongoing
-        $dueProject = Project::create([
+        // 2. Ongoing (start_date <= today <= end_date)
+        $ongoingRes = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
-            'name' => 'Due Planned Event',
+            'name' => 'Ongoing Promo',
             'type' => 'promo_campaign',
-            'status' => 'planned',
-            'start_date' => now('Asia/Jakarta')->subDay()->toDateString(),
-            'end_date' => $future,
+            'start_date' => $today->copy()->subDay()->toDateString(),
+            'end_date' => $today->copy()->addDays(2)->toDateString(),
             'project_leader_id' => $this->picEmp->id,
-        ]);
-
-        Artisan::call('projects:activate-due');
-
-        $dueProject->refresh();
-        $this->assertSame('ongoing', $dueProject->status);
-        $this->assertNotNull($dueProject->started_at);
-        $this->assertTrue(
-            DB::table('audit_logs')->where('event', 'project_started')->exists()
-        );
-    }
-
-    public function test_complete_and_cancel_validation_audit_logs_and_read_only_lock(): void
-    {
-        $future = now('Asia/Jakarta')->addDays(5)->toDateString();
-        Sanctum::actingAs($this->managerA);
-
-        // Create project with target_sales and 1 task
-        $createRes = $this->postJson('/api/v1/projects', [
-            'store_id' => $this->storeA->id,
-            'name' => 'Grand Opening Alpha',
-            'type' => 'store_opening',
-            'status' => 'planned',
-            'start_date' => $future,
-            'budget' => 20000000,
-            'target_sales' => 50000000,
-            'project_leader_id' => $this->picEmp->id,
-            'member_ids' => [$this->picEmp->id, $this->memberAEmp->id],
-            'checklist_tasks' => ['Setup Booth'],
         ])->assertStatus(201);
 
-        $projectId = $createRes->json('data.id');
-        $task = ProjectTask::where('project_id', $projectId)->firstOrFail();
+        $this->assertSame('ongoing', $ongoingRes->json('data.status'));
+        $this->assertFalse($ongoingRes->json('data.is_read_only'));
 
-        // Start manually by PIC
-        Sanctum::actingAs($this->picUser);
-        $this->postJson("/api/v1/projects/{$projectId}/start")
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', 'ongoing');
+        // 3. Finished (today > end_date) -> read-only except owner may update description
+        $finishedRes = $this->postJson('/api/v1/projects', [
+            'store_id' => $this->storeA->id,
+            'name' => 'Past Event',
+            'type' => 'event_exhibition',
+            'start_date' => $today->copy()->subDays(10)->toDateString(),
+            'end_date' => $today->copy()->subDays(2)->toDateString(),
+            'project_leader_id' => $this->picEmp->id,
+        ])->assertStatus(201);
 
-        // Complete while task is unfinished -> 422 with unfinished_tasks
-        $this->postJson("/api/v1/projects/{$projectId}/complete", [
-            'actual_cost' => 18000000,
-            'actual_sales' => 55000000,
-        ])
-            ->assertStatus(422)
-            ->assertJsonStructure(['data' => ['unfinished_tasks']]);
+        $finishedId = $finishedRes->json('data.id');
+        $this->assertSame('finished', $finishedRes->json('data.status'));
+        $this->assertTrue($finishedRes->json('data.is_read_only'));
 
-        // Mark task done
-        $task->update(['status' => 'done']);
-
-        // Complete without actual_cost -> 422
-        $this->postJson("/api/v1/projects/{$projectId}/complete", [
-            'actual_sales' => 55000000,
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['actual_cost']);
-
-        // Complete without actual_sales when target_sales is set -> 422
-        $this->postJson("/api/v1/projects/{$projectId}/complete", [
-            'actual_cost' => 18000000,
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['actual_sales']);
-
-        // Complete with valid actual_cost & actual_sales -> 200
-        $this->postJson("/api/v1/projects/{$projectId}/complete", [
-            'actual_cost' => 18000000,
-            'actual_sales' => 55000000,
-            'cost_notes' => 'Under budget by 2M',
-        ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', 'completed')
-            ->assertJsonPath('data.is_read_only', true);
-
-        $this->assertTrue(
-            DB::table('audit_logs')->where('event', 'project_completed')->exists()
-        );
-
-        // Completed project is read-only -> edit returns 422
-        Sanctum::actingAs($this->managerA);
-        $this->putJson("/api/v1/projects/{$projectId}", [
-            'name' => 'Should Fail Edit',
+        // Editing name on finished project -> 422
+        $this->putJson("/api/v1/projects/{$finishedId}", [
+            'name' => 'Cannot Rename Finished',
         ])->assertStatus(422);
 
-        // Cancel flow on a separate project
-        $cancelRes = $this->postJson('/api/v1/projects', [
+        // Editing ONLY description by owner -> 200
+        $this->putJson("/api/v1/projects/{$finishedId}", [
+            'description' => 'Updated post-event wrap-up notes.',
+        ])->assertStatus(200)
+            ->assertJsonPath('data.description', 'Updated post-event wrap-up notes.');
+    }
+
+    public function test_cancel_by_owner_succeeds_with_optional_reason_and_member_gets_403(): void
+    {
+        $today = now('Asia/Jakarta');
+        Sanctum::actingAs($this->managerA);
+
+        $projectId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
-            'name' => 'Cancelled Promo',
+            'name' => 'Cancellable Event',
             'type' => 'promo_campaign',
-            'status' => 'planned',
-            'start_date' => $future,
-            'use_checklist_template' => false,
-        ])->assertStatus(201);
-        $cancelId = $cancelRes->json('data.id');
+            'start_date' => $today->copy()->addDays(2)->toDateString(),
+            'project_leader_id' => $this->picEmp->id,
+            'members' => [
+                ['employee_id' => $this->picEmp->id, 'duty' => 'Lead Coordinator'],
+                ['employee_id' => $this->memberAEmp->id, 'duty' => 'Booth keeper'],
+            ],
+        ])->assertStatus(201)->json('data.id');
 
-        // Cancel without reason or short reason -> 422
-        $this->postJson("/api/v1/projects/{$cancelId}/cancel", [
-            'cancellation_reason' => 'Too short',
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['cancellation_reason']);
+        // Member cannot cancel -> 403
+        Sanctum::actingAs($this->memberAUser);
+        $this->postJson("/api/v1/projects/{$projectId}/cancel")
+            ->assertStatus(403);
 
-        // Cancel with valid reason -> 200 + audit log
-        $this->postJson("/api/v1/projects/{$cancelId}/cancel", [
-            'cancellation_reason' => 'Venue cancelled by mall management due to renovation.',
-        ])
+        // Owner cancels with optional reason (blank allowed) -> 200 + audit log
+        Sanctum::actingAs($this->managerA);
+        $this->postJson("/api/v1/projects/{$projectId}/cancel", [])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'cancelled')
             ->assertJsonPath('data.is_read_only', true);
@@ -289,162 +235,133 @@ class ProjectWorkflowAndFinancialTest extends TestCase
         );
     }
 
-    public function test_task_status_workflow_permissions_and_invalid_transitions(): void
+    public function test_member_duty_saved_no_auto_tasks_and_simple_task_transitions(): void
     {
         $today = now('Asia/Jakarta')->toDateString();
         Sanctum::actingAs($this->managerA);
 
-        $projectId = $this->postJson('/api/v1/projects', [
+        $res = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
-            'name' => 'Workflow Event',
-            'type' => 'event_exhibition',
-            'status' => 'planned',
+            'name' => 'Weekend Bazaar',
+            'type' => 'bazaar',
             'start_date' => $today,
             'project_leader_id' => $this->picEmp->id,
-            'member_ids' => [$this->picEmp->id, $this->memberAEmp->id, $this->memberBEmp->id],
-            'use_checklist_template' => false,
-        ])->assertStatus(201)->json('data.id');
+            'members' => [
+                ['employee_id' => $this->picEmp->id, 'duty' => 'PIC Booth'],
+                ['employee_id' => $this->memberAEmp->id, 'duty' => 'Event cashier'],
+                ['employee_id' => $this->memberBEmp->id, 'duty' => 'Stock runner'],
+            ],
+        ])->assertStatus(201);
 
-        // Create two tasks assigned to Member A and Member B
+        $projectId = $res->json('data.id');
+
+        // 1. Tasks are NOT created automatically
+        $this->assertSame(0, $res->json('data.tasks_count'));
+
+        // 2. Member duties are persisted and returned
+        $duties = collect($res->json('data.members'))->pluck('duty', 'employee_id')->all();
+        $this->assertSame('PIC Booth', $duties[$this->picEmp->id]);
+        $this->assertSame('Event cashier', $duties[$this->memberAEmp->id]);
+        $this->assertSame('Stock runner', $duties[$this->memberBEmp->id]);
+
+        // 3. Optional apply-checklist-template adds template tasks
+        Sanctum::actingAs($this->picUser);
+        $tplRes = $this->postJson("/api/v1/projects/{$projectId}/apply-checklist-template")
+            ->assertStatus(200);
+        $this->assertGreaterThan(0, $tplRes->json('data.tasks_count'));
+
+        // 4. Task status rules: assignee / PIC / owner can move freely (including todo -> done); other member -> 403
         $taskA = ProjectTask::create([
             'project_id' => $projectId,
-            'name' => 'Task for Member A',
+            'name' => 'Prepare Cash Register',
             'assignee_id' => $this->memberAEmp->id,
-            'priority' => 'high',
-            'status' => 'todo',
-        ]);
-        $taskB = ProjectTask::create([
-            'project_id' => $projectId,
-            'name' => 'Task for Member B',
-            'assignee_id' => $this->memberBEmp->id,
             'priority' => 'medium',
             'status' => 'todo',
         ]);
 
-        // 1. Member A tries to update Member B's task -> 403
+        // Other member (memberB) -> 403
+        Sanctum::actingAs($this->memberBUser);
+        $this->putJson("/api/v1/project-tasks/{$taskA->id}", ['status' => 'done'])
+            ->assertStatus(403);
+
+        // Assignee (memberA) direct transition todo -> done -> 200
         Sanctum::actingAs($this->memberAUser);
-        $this->putJson("/api/v1/project-tasks/{$taskB->id}", [
-            'status' => 'in_progress',
-        ])->assertStatus(403);
-
-        // 2. Invalid transition (todo -> done) -> 422
-        $this->putJson("/api/v1/project-tasks/{$taskA->id}", [
-            'status' => 'done',
-        ])->assertStatus(422);
-
-        // 3. Valid member transitions: todo -> in_progress -> review
-        $this->putJson("/api/v1/project-tasks/{$taskA->id}", [
-            'status' => 'in_progress',
-        ])->assertStatus(200)->assertJsonPath('data.status', 'in_progress');
-
-        $this->putJson("/api/v1/project-tasks/{$taskA->id}", [
-            'status' => 'review',
-        ])->assertStatus(200)->assertJsonPath('data.status', 'review');
-
-        // 4. Regular member CANNOT move review -> done -> 403
-        $this->putJson("/api/v1/project-tasks/{$taskA->id}", [
-            'status' => 'done',
-        ])->assertStatus(403);
-
-        // 5. PIC returns review -> in_progress with note -> 200
-        Sanctum::actingAs($this->picUser);
-        $this->putJson("/api/v1/project-tasks/{$taskA->id}", [
-            'status' => 'in_progress',
-            'review_note' => 'Please attach booth photo before approval.',
-        ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', 'in_progress')
-            ->assertJsonPath('data.review_note', 'Please attach booth photo before approval.');
-
-        // Member resubmits for review -> PIC approves to done -> 200
-        Sanctum::actingAs($this->memberAUser);
-        $this->putJson("/api/v1/project-tasks/{$taskA->id}", ['status' => 'review'])->assertStatus(200);
-
-        Sanctum::actingAs($this->picUser);
         $this->putJson("/api/v1/project-tasks/{$taskA->id}", ['status' => 'done'])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'done');
 
-        // 6. Project owner (managerA) as fallback can also approve review -> done
-        $taskB->update(['status' => 'review']);
+        // PIC can also update task status -> 200
+        Sanctum::actingAs($this->picUser);
+        $this->putJson("/api/v1/project-tasks/{$taskA->id}", ['status' => 'in_progress'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'in_progress');
+
+        // Project owner (managerA) can update task status -> 200
         Sanctum::actingAs($this->managerA);
-        $this->putJson("/api/v1/project-tasks/{$taskB->id}", ['status' => 'done'])
+        $this->putJson("/api/v1/project-tasks/{$taskA->id}", ['status' => 'done'])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'done');
     }
 
-    public function test_financial_visibility_stock_opname_ignores_sales_and_report_scope(): void
+    public function test_budget_visibility_removed_endpoints_404_and_store_scope(): void
     {
         $today = now('Asia/Jakarta')->toDateString();
 
-        // 1. Stock Opname ignores target_sales
+        // HR creates project in Store A with budget & target_sales
         Sanctum::actingAs($this->hr);
-        $stockRes = $this->postJson('/api/v1/projects', [
+        $projectId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
-            'name' => 'Q4 Stock Opname',
-            'type' => 'stock_opname',
-            'status' => 'planned',
+            'name' => 'Alpha Store Opening',
+            'type' => 'store_opening',
             'start_date' => $today,
-            'budget' => 5000000,
-            'target_sales' => 99000000,
+            'budget' => 25000000,
+            'target_sales' => 80000000,
             'project_leader_id' => $this->picEmp->id,
             'member_ids' => [$this->picEmp->id, $this->memberAEmp->id],
-            'use_checklist_template' => false,
-        ])->assertStatus(201);
+        ])->assertStatus(201)->json('data.id');
 
-        $this->assertNull($stockRes->json('data.target_sales'));
-        $this->assertFalse($stockRes->json('data.supports_sales_target'));
-
-        // Create a Store B project with budget & target_sales
-        $storeBRes = $this->postJson('/api/v1/projects', [
-            'store_id' => $this->storeB->id,
-            'name' => 'Bandung Bazaar',
-            'type' => 'bazaar',
-            'status' => 'planned',
-            'start_date' => $today,
-            'budget' => 12000000,
-            'target_sales' => 40000000,
-            'use_checklist_template' => false,
-        ])->assertStatus(201);
-
-        $stockProjectId = $stockRes->json('data.id');
-        $storeBProjectId = $storeBRes->json('data.id');
-
-        // 2. Regular member does NOT receive financial fields
+        // Regular member does NOT receive budget or target_sales
         Sanctum::actingAs($this->memberAUser);
-        $memberView = $this->getJson("/api/v1/projects/{$stockProjectId}")->assertStatus(200)->json('data');
-        $this->assertArrayNotHasKey('budget', $memberView);
-        $this->assertArrayNotHasKey('actual_cost', $memberView);
-        $this->assertArrayNotHasKey('target_sales', $memberView);
-        $this->assertArrayNotHasKey('actual_sales', $memberView);
+        $memberData = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200)->json('data');
+        $this->assertArrayNotHasKey('budget', $memberData);
+        $this->assertArrayNotHasKey('target_sales', $memberData);
 
-        // 3. PIC, HR, Finance, Manager (owner) DO receive financial fields
-        foreach ([$this->picUser, $this->hr, $this->finance, $this->managerA] as $authorized) {
-            Sanctum::actingAs($authorized);
-            $view = $this->getJson("/api/v1/projects/{$stockProjectId}")->assertStatus(200)->json('data');
-            $this->assertArrayHasKey('budget', $view);
-            $this->assertArrayHasKey('actual_cost', $view);
+        // Authorized roles (PIC, owner/managerA, HR, Finance, Admin) receive budget & target_sales (and NOT actual_cost)
+        foreach ([$this->picUser, $this->managerA, $this->hr, $this->finance, $this->admin] as $authUser) {
+            Sanctum::actingAs($authUser);
+            $data = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200)->json('data');
+            $this->assertEquals(25000000, $data['budget']);
+            $this->assertEquals(80000000, $data['target_sales']);
+            $this->assertArrayNotHasKey('actual_cost', $data);
+            $this->assertArrayNotHasKey('actual_sales', $data);
         }
 
-        // 4. Project Financial Summary report:
-        //    - Employee -> 403
-        Sanctum::actingAs($this->memberAUser);
-        $this->getJson('/api/v1/reports/project-financial-summary')->assertStatus(403);
-
-        //    - Finance sees all locations & can export Excel
+        // Removed endpoints return 404
         Sanctum::actingAs($this->finance);
-        $finReport = $this->getJson('/api/v1/reports/project-financial-summary')->assertStatus(200);
-        $finIds = collect($finReport->json('data.rows'))->pluck('id')->all();
-        $this->assertContains($stockProjectId, $finIds);
-        $this->assertContains($storeBProjectId, $finIds);
+        $this->getJson('/api/v1/reports/project-financial-summary')->assertStatus(404);
+        $this->get('/api/v1/reports/project-financial-summary/export')->assertStatus(404);
 
-        $this->get('/api/v1/reports/project-financial-summary/export')->assertStatus(200);
-
-        //    - Manager A sees ONLY Store A projects (not Store B)
         Sanctum::actingAs($this->managerA);
-        $mgrReport = $this->getJson('/api/v1/reports/project-financial-summary')->assertStatus(200);
-        $mgrIds = collect($mgrReport->json('data.rows'))->pluck('id')->all();
-        $this->assertContains($stockProjectId, $mgrIds);
-        $this->assertNotContains($storeBProjectId, $mgrIds);
+        $this->postJson("/api/v1/projects/{$projectId}/start")->assertStatus(404);
+        $this->postJson("/api/v1/projects/{$projectId}/complete")->assertStatus(404);
+
+        // Store scope: Manager A cannot create/edit/cancel project in Store B -> 403
+        $this->postJson('/api/v1/projects', [
+            'store_id' => $this->storeB->id,
+            'name' => 'Unauthorized Beta Event',
+            'type' => 'bazaar',
+            'start_date' => $today,
+        ])->assertStatus(403);
+
+        $storeBProject = Project::create([
+            'store_id' => $this->storeB->id,
+            'name' => 'Store Beta Promo',
+            'type' => 'promo_campaign',
+            'status' => 'planned',
+            'start_date' => $today,
+        ]);
+
+        $this->putJson("/api/v1/projects/{$storeBProject->id}", ['description' => 'Hijack'])->assertStatus(403);
+        $this->postJson("/api/v1/projects/{$storeBProject->id}/cancel")->assertStatus(403);
     }
 }
