@@ -91,10 +91,9 @@ class ProjectResource extends JsonResource
 
         if ($canViewFinancials) {
             $data['budget'] = $this->budget !== null ? (float) (string) $this->budget : null;
-            $data['actual_cost'] = $this->actual_cost !== null ? (float) (string) $this->actual_cost : null;
-            $data['target_sales'] = $this->target_sales !== null ? (float) (string) $this->target_sales : null;
-            $data['actual_sales'] = $this->actual_sales !== null ? (float) (string) $this->actual_sales : null;
-            $data['cost_notes'] = $this->cost_notes;
+            $data['target_sales'] = $this->supportsSalesTarget() && $this->target_sales !== null
+                ? (float) (string) $this->target_sales
+                : null;
         }
 
         return $data;
