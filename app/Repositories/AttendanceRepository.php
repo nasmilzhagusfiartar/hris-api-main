@@ -153,27 +153,64 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 'present_days' => 0,
                 'sick_days' => 0,
                 'absent_days' => 0,
+                'average_hours' => null,
+                'leave_balance' => 12,
             ];
         }
 
-        $startOfMonth = now()->startOfMonth();
-        $endOfMonth = now()->endOfMonth();
+        $startOfMonth = now()->startOfMonth()->toDateString();
+        $endOfMonth = now()->endOfMonth()->toDateString();
 
-        // Single optimized query instead of 3 separate queries
-        $stats = Attendance::where('employee_id', $employeeId)
+        $monthRecords = Attendance::where('employee_id', $employeeId)
             ->whereBetween('date', [$startOfMonth, $endOfMonth])
-            ->selectRaw("
-                COUNT(CASE WHEN status = 'present' THEN 1 END) as present_days,
-                COUNT(CASE WHEN status = 'sick' THEN 1 END) as sick_days,
-                COUNT(CASE WHEN status = 'absent' THEN 1 END) as absent_days
-            ")
-            ->first();
+            ->get(['status', 'check_in', 'check_out']);
+
+        $presentDays = 0;
+        $sickDays = 0;
+        $absentDays = 0;
+        $totalMinutes = 0;
+        $completedSessions = 0;
+
+        foreach ($monthRecords as $rec) {
+            $statusVal = $rec->status instanceof \BackedEnum ? $rec->status->value : (string) $rec->status;
+            if ($statusVal === 'present') {
+                $presentDays++;
+            } elseif ($statusVal === 'sick' || $statusVal === 'sick_leave') {
+                $sickDays++;
+            } elseif ($statusVal === 'absent') {
+                $absentDays++;
+            }
+
+            if ($rec->check_in && $rec->check_out) {
+                $in = Carbon::parse($rec->check_in);
+                $out = Carbon::parse($rec->check_out);
+                if ($out->greaterThan($in)) {
+                    $totalMinutes += $in->diffInMinutes($out);
+                    $completedSessions++;
+                }
+            }
+        }
+
+        $averageHours = $completedSessions > 0
+            ? round(($totalMinutes / 60) / $completedSessions, 1)
+            : null;
+
+        $usedAnnualLeave = (int) DB::table('leave_requests')
+            ->where('employee_id', $employeeId)
+            ->where('status', 'approved')
+            ->where('leave_type', 'annual_leave')
+            ->whereYear('start_date', now()->year)
+            ->sum('total_days');
+
+        $leaveBalance = max(0, 12 - $usedAnnualLeave);
 
         return [
             'total_days' => $totalDays,
-            'present_days' => (int) $stats->present_days,
-            'sick_days' => (int) $stats->sick_days,
-            'absent_days' => (int) $stats->absent_days,
+            'present_days' => $presentDays,
+            'sick_days' => $sickDays,
+            'absent_days' => $absentDays,
+            'average_hours' => $averageHours,
+            'leave_balance' => $leaveBalance,
         ];
     }
 
