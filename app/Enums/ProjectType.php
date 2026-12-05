@@ -5,7 +5,6 @@ namespace App\Enums;
 enum ProjectType: string
 {
     case EVENT_EXHIBITION = 'event_exhibition';
-    case BAZAAR = 'bazaar';
     case PROMO_CAMPAIGN = 'promo_campaign';
     case STOCK_OPNAME = 'stock_opname';
     case STORE_OPENING = 'store_opening';
@@ -16,7 +15,6 @@ enum ProjectType: string
     {
         return match ($this) {
             self::EVENT_EXHIBITION => 'Event / Exhibition',
-            self::BAZAAR => 'Bazaar',
             self::PROMO_CAMPAIGN => 'Promo Campaign',
             self::STOCK_OPNAME => 'Stock Opname',
             self::STORE_OPENING => 'Store Opening',
@@ -49,13 +47,6 @@ enum ProjectType: string
                 'Promosi media sosial & materi promo',
                 'Penjadwalan staf jaga event',
                 'Evaluasi & laporan penjualan event',
-            ],
-            self::BAZAAR->value => [
-                'Konfirmasi slot & lokasi bazaar',
-                'Seleksi & pengiriman barang bazaar',
-                'Setup kasir/POS portable',
-                'Penjadwalan staf jaga bazaar',
-                'Rekonsiliasi stok & laporan pasca bazaar',
             ],
             self::PROMO_CAMPAIGN->value => [
                 'Finalisasi mekanisme & daftar produk promo',

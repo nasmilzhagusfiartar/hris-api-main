@@ -13,7 +13,6 @@ class Project extends Model
 
     public const SALES_ELIGIBLE_TYPES = [
         'event_exhibition',
-        'bazaar',
         'promo_campaign',
         'store_opening',
     ];

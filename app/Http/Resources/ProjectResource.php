@@ -34,7 +34,8 @@ class ProjectResource extends JsonResource
             $photoPath = ltrim(substr($photoPath, strpos($photoPath, '/storage/') + 9), '/');
         }
 
-        $typeEnum = ProjectType::tryFrom((string) $this->type);
+        $normalizedType = (string) $this->type === 'bazaar' ? 'event_exhibition' : (string) $this->type;
+        $typeEnum = ProjectType::tryFrom($normalizedType);
         $computedStatus = $this->computedStatus();
 
         $isOwner = $user ? $accessService->canManageProject($user, $this->store_id) : false;
@@ -55,8 +56,8 @@ class ProjectResource extends JsonResource
                 ] : null;
             }),
             'name' => $this->name,
-            'type' => $this->type,
-            'type_label' => $typeEnum?->label() ?? ucwords(str_replace('_', ' ', (string) $this->type)),
+            'type' => $normalizedType,
+            'type_label' => $typeEnum?->label() ?? ucwords(str_replace('_', ' ', $normalizedType)),
             'supports_sales_target' => $this->supportsSalesTarget(),
             'venue' => $this->venue,
             'priority' => $this->priority,
