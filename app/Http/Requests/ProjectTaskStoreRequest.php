@@ -28,8 +28,8 @@ class ProjectTaskStoreRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'assignee_id' => ['nullable', 'integer', 'exists:employee_profiles,id'],
-            'priority' => ['required', 'string', 'in:'.implode(',', array_column(TaskPriority::cases(), 'value'))],
-            'status' => ['required', 'string', 'in:'.implode(',', array_column(TaskStatus::cases(), 'value'))],
+            'priority' => ['nullable', 'string', 'in:'.implode(',', array_column(TaskPriority::cases(), 'value'))],
+            'status' => ['nullable', 'string', 'in:'.implode(',', array_column(TaskStatus::cases(), 'value'))],
             'due_date' => ['nullable', 'date', 'after_or_equal:today'],
         ];
     }
