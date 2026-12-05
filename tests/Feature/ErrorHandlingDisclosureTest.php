@@ -46,7 +46,7 @@ class ErrorHandlingDisclosureTest extends TestCase
         $this->assertStringNotContainsString('secret_table_name', (string) $res->json('message'));
     }
 
-    public function test_server_error_shows_details_when_app_debug_is_true(): void
+    public function test_server_error_hides_details_even_when_app_debug_is_true(): void
     {
         config(['app.debug' => true]);
 
@@ -55,7 +55,9 @@ class ErrorHandlingDisclosureTest extends TestCase
         });
 
         $res = $this->getJson('/api/v1/_test-boom-debug')->assertStatus(500);
-        $this->assertStringContainsString('Detailed debug error message', (string) $res->json('message'));
+        $this->assertSame('Something went wrong. Please try again later.', (string) $res->json('message'));
+        $this->assertStringNotContainsString('Detailed debug error message', $res->getContent());
+        $this->assertMatchesRegularExpression('/^ERR-[A-F0-9]{8}$/', (string) $res->json('error_ref'));
     }
 
     public function test_validation_not_found_and_forbidden_still_return_clear_messages_when_debug_is_false(): void

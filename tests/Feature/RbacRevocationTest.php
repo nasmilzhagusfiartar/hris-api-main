@@ -131,11 +131,11 @@ class RbacRevocationTest extends TestCase
         $this->getJson('/api/v1/employees')->assertStatus(403);
         $this->getJson('/api/v1/employees/all/paginated?row_per_page=10')->assertStatus(403);
 
-        // Self-service & dashboard endpoints remain fully functional
+        // Self-service & dashboard endpoints remain fully functional; global search is restricted (403)
         $this->getJson('/api/v1/my-profile')->assertStatus(200);
         $this->getJson('/api/v1/my-team/projects')->assertStatus(200);
         $this->getJson('/api/v1/dashboard/my-statistics')->assertStatus(200);
         $this->getJson('/api/v1/dashboard/quick-action-counts')->assertStatus(200);
-        $this->getJson('/api/v1/search?q=test')->assertStatus(200);
+        $this->getJson('/api/v1/search?q=test')->assertStatus(403);
     }
 }
