@@ -33,7 +33,7 @@ class ProjectController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['project-list|project-create|project-edit|project-delete']), only: ['index', 'getAllPaginated', 'show', 'getStatistics', 'upcoming', 'eligibleMembers', 'update', 'applyChecklistTemplate']),
+            new Middleware(PermissionMiddleware::using(['project-list|project-create|project-edit|project-delete']), only: ['index', 'getAllPaginated', 'show', 'getStatistics', 'upcoming', 'eligibleMembers', 'update', 'applyChecklistTemplate', 'markFinished']),
             new Middleware(PermissionMiddleware::using(['project-create']), only: ['store']),
             new Middleware(PermissionMiddleware::using(['project-edit|project-delete']), only: ['cancel']),
             new Middleware(PermissionMiddleware::using(['project-delete']), only: ['destroy']),
@@ -188,13 +188,79 @@ class ProjectController extends Controller implements HasMiddleware
     {
         try {
             $existing = Project::findOrFail($id);
-            if (! $this->accessService->canManageProject($request->user(), $existing->store_id)) {
+            $user = $request->user();
+            $isFullAdmin = $this->accessService->isFullAdmin($user);
+            $isOwner = $this->accessService->canManageProject($user, $existing->store_id);
+
+            if (! $isFullAdmin && ! $isOwner) {
                 return ResponseHelper::jsonResponse(false, 'You do not have permission to delete this project.', null, 403);
+            }
+
+            $computedStatus = $existing->computedStatus();
+            if (! $isFullAdmin && ! in_array($computedStatus, ['upcoming', 'cancelled'], true)) {
+                return ResponseHelper::jsonResponse(
+                    false,
+                    'Only Upcoming or Cancelled projects can be deleted. Ongoing or Finished projects can only be deleted by Admin or Super Admin.',
+                    null,
+                    422
+                );
             }
 
             $this->projectRepository->delete($id);
 
+            $this->auditLogger->log('project_deleted', $user, $request, [
+                'project_id' => $existing->id,
+                'project_name' => $existing->name,
+                'store_id' => $existing->store_id,
+                'status_at_deletion' => $computedStatus,
+            ], 200);
+
             return ResponseHelper::jsonResponse(true, 'Project Deleted Successfully', null, 200);
+        } catch (ModelNotFoundException $e) {
+            return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * POST /api/v1/projects/{id}/finish
+     * Mark an Upcoming or Ongoing project as Finished (project owner or PIC).
+     */
+    public function markFinished(Request $request, string $id): JsonResponse
+    {
+        try {
+            $project = Project::findOrFail($id);
+            $user = $request->user();
+
+            $isOwner = $this->accessService->canManageProject($user, $project->store_id);
+            $isPic = $this->accessService->isProjectPic($user, $project);
+
+            if (! $isOwner && ! $isPic) {
+                return ResponseHelper::jsonResponse(false, 'Only the project owner or PIC can mark this project as finished.', null, 403);
+            }
+
+            if ($project->isReadOnlyStatus()) {
+                return ResponseHelper::jsonResponse(false, 'This project is already finished or cancelled.', null, 422);
+            }
+
+            $now = now();
+            $project->update([
+                'status' => 'completed',
+                'finished_at' => $now,
+                'completed_at' => $project->completed_at ?? $now,
+            ]);
+
+            $this->auditLogger->log('project_marked_finished', $user, $request, [
+                'project_id' => $project->id,
+                'project_name' => $project->name,
+                'store_id' => $project->store_id,
+                'finished_at' => $now->toIso8601String(),
+            ], 200);
+
+            $fresh = $this->projectRepository->getById((string) $project->id);
+
+            return ResponseHelper::jsonResponse(true, 'Project marked as finished.', new ProjectResource($fresh), 200);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Project Not Found', null, 404);
         } catch (\Throwable $e) {

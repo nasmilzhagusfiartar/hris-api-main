@@ -38,9 +38,12 @@ class ProjectResource extends JsonResource
         $typeEnum = ProjectType::tryFrom($normalizedType);
         $computedStatus = $this->computedStatus();
 
+        $isFullAdmin = $user ? $accessService->isFullAdmin($user) : false;
         $isOwner = $user ? $accessService->canManageProject($user, $this->store_id) : false;
         $isPic = $user ? $accessService->isProjectPic($user, $this->resource) : false;
         $canViewFinancials = $user ? $accessService->canViewFinancials($user, $this->resource) : false;
+        $canMarkFinished = ! $this->isReadOnlyStatus() && ($isOwner || $isPic);
+        $canDelete = $isFullAdmin || ($isOwner && in_array($computedStatus, ['upcoming', 'cancelled'], true));
 
         $data = [
             'id' => $this->id,
@@ -66,12 +69,15 @@ class ProjectResource extends JsonResource
             'is_read_only' => $this->isReadOnlyStatus(),
             'is_owner' => $isOwner,
             'is_pic' => $isPic,
+            'can_mark_finished' => $canMarkFinished,
+            'can_delete' => $canDelete,
             'can_cancel' => ! $this->isReadOnlyStatus() && $isOwner,
             'can_edit_description' => $isOwner,
             'can_manage_members' => ! $this->isReadOnlyStatus() && ($isOwner || $isPic),
             'can_view_financials' => $canViewFinancials,
             'start_date' => $this->start_date instanceof \DateTimeInterface ? $this->start_date->format('Y-m-d') : $this->start_date,
             'end_date' => $this->end_date instanceof \DateTimeInterface ? $this->end_date->format('Y-m-d') : $this->end_date,
+            'finished_at' => $this->finished_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancellation_reason' => $this->cancellation_reason,
             'description' => $this->description,

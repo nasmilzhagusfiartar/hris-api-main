@@ -36,6 +36,7 @@ class Project extends Model
         'cancellation_reason',
         'started_at',
         'completed_at',
+        'finished_at',
         'cancelled_at',
         'project_leader_id',
     ];
@@ -51,6 +52,7 @@ class Project extends Model
             'end_date' => 'date',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'finished_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
     }
@@ -71,7 +73,7 @@ class Project extends Model
         if ($raw === 'cancelled') {
             return 'cancelled';
         }
-        if ($raw === 'completed') {
+        if ($raw === 'completed' || $this->finished_at !== null) {
             return 'finished';
         }
 
@@ -122,16 +124,19 @@ class Project extends Model
         return match ($normalized) {
             'cancelled' => $query->where('status', 'cancelled'),
             'upcoming' => $query->whereNotIn('status', ['cancelled', 'completed'])
+                ->whereNull('finished_at')
                 ->whereDate('start_date', '>', $today),
             'finished' => $query->where('status', '!=', 'cancelled')
                 ->where(function (Builder $q) use ($today) {
                     $q->where('status', 'completed')
+                        ->orWhereNotNull('finished_at')
                         ->orWhere(function (Builder $dq) use ($today) {
                             $dq->whereNotNull('end_date')
                                 ->whereDate('end_date', '<', $today);
                         });
                 }),
             'ongoing' => $query->whereNotIn('status', ['cancelled', 'completed'])
+                ->whereNull('finished_at')
                 ->whereDate('start_date', '<=', $today)
                 ->where(function (Builder $q) use ($today) {
                     $q->whereNull('end_date')
