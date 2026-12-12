@@ -9,6 +9,7 @@ use App\Http\Controllers\BreachCheckController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DnsMonitorController;
+use App\Http\Controllers\EmployeeImportController;
 use App\Http\Controllers\EmployeeProfileController;
 use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\MfaController;
@@ -112,6 +113,11 @@ Route::prefix('v1')
             Route::get('employees/{id}/export-pdf', [EmployeeProfileController::class, 'exportPdf'])->middleware('throttle:10,1');
             Route::get('employees/{id}/sensitive-data', [EmployeeProfileController::class, 'getSensitiveData'])->middleware('throttle:20,1');
             Route::get('employees/all/paginated', [EmployeeProfileController::class, 'getAllPaginated']);
+            Route::get('employees/import/template', [EmployeeImportController::class, 'downloadTemplate']);
+            Route::post('employees/import/preview', [EmployeeImportController::class, 'preview'])->middleware('throttle:10,60');
+            Route::post('employees/import/commit', [EmployeeImportController::class, 'commit'])->middleware('throttle:10,60');
+            Route::get('employees/import/{token}/credentials', [EmployeeImportController::class, 'downloadCredentials']);
+            Route::get('employees/import/{token}/errors', [EmployeeImportController::class, 'downloadErrors']);
             Route::apiResource('employees', EmployeeProfileController::class);
 
             Route::get('projects/statistics', [ProjectController::class, 'getStatistics']);
