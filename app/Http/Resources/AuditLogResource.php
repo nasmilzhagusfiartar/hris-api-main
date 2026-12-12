@@ -114,6 +114,7 @@ class AuditLogResource extends JsonResource
                 'profile_photo' => $profilePhoto,
             ],
             'ip_address' => $ipAddress,
+            'ip_reputation_links' => \App\Helpers\IpReputationHelper::linksFor($ipAddress),
             'user_agent' => $rawUserAgent,
             'device' => $parsedDevice,
             'activity' => $activity,
