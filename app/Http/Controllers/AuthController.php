@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\MfaVerificationException;
 use App\Helpers\ResponseHelper;
+use App\Helpers\SafeUploadHelper;
+use App\Helpers\StorageUrlHelper;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Requests\LoginStoreRequest;
 use App\Http\Resources\UserResource;
 use App\Interfaces\AuthRepositoryInterface;
 use App\Models\User;
+use App\Rules\SafeImageFile;
 use App\Services\MfaAuditLogger;
 use App\Services\MfaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 
 class AuthController extends Controller
 {
@@ -198,6 +202,75 @@ class AuthController extends Controller
                 return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $code);
             }
 
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * POST /api/v1/my-profile/photo
+     * Self-service profile photo upload for the currently authenticated user only.
+     */
+    public function uploadProfilePhoto(Request $request)
+    {
+        $request->validate([
+            'photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', new SafeImageFile],
+        ], [
+            'photo.required' => 'Please select an image file to upload.',
+            'photo.image' => 'The uploaded file must be a valid image.',
+            'photo.mimes' => 'Profile photo must be a JPG, JPEG, PNG, or WebP image.',
+            'photo.max' => 'Profile photo must not exceed 2 MB.',
+        ]);
+
+        try {
+            $user = $request->user();
+            $oldPath = $user->profile_photo;
+
+            $newPath = SafeUploadHelper::storeImage($request->file('photo'), 'users', 'public');
+
+            $user->forceFill(['profile_photo' => $newPath])->save();
+
+            if ($oldPath && ! str_starts_with($oldPath, 'profile-pictures/') && Storage::disk('public')->exists($oldPath)) {
+                Storage::disk('public')->delete($oldPath);
+            }
+
+            $this->auditLogger->log('profile_photo_updated', $user, $request, [
+                'user_id' => $user->id,
+                'email' => $user->email,
+            ], 200);
+
+            return ResponseHelper::jsonResponse(true, 'Profile photo updated successfully.', [
+                'profile_photo' => StorageUrlHelper::imageUrl($user->profile_photo),
+            ], 200);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    /**
+     * DELETE /api/v1/my-profile/photo
+     * Self-service profile photo removal for the currently authenticated user only.
+     */
+    public function deleteProfilePhoto(Request $request)
+    {
+        try {
+            $user = $request->user();
+            $oldPath = $user->profile_photo;
+
+            if ($oldPath && ! str_starts_with($oldPath, 'profile-pictures/') && Storage::disk('public')->exists($oldPath)) {
+                Storage::disk('public')->delete($oldPath);
+            }
+
+            $user->forceFill(['profile_photo' => null])->save();
+
+            $this->auditLogger->log('profile_photo_removed', $user, $request, [
+                'user_id' => $user->id,
+                'email' => $user->email,
+            ], 200);
+
+            return ResponseHelper::jsonResponse(true, 'Profile photo removed successfully.', [
+                'profile_photo' => null,
+            ], 200);
+        } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
     }
