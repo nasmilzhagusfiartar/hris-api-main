@@ -36,7 +36,7 @@ class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, 
 
         $rows = [
             ['REKAP GAJI KARYAWAN (CONFIDENTIAL)'],
-            ['Perusahaan', $this->meta['company_name'] ?? 'PT Hero Intiputra'],
+            ['Perusahaan', $this->meta['company_name'] ?? 'PT Toys City'],
             ['Periode Payroll', $activePeriod['label'] ?? '-'],
             ['Dibuat Oleh', ($this->meta['actor_name'] ?? 'User').' ('.($this->meta['actor_role'] ?? 'User').')'],
             ['Waktu Generate', $this->meta['generated_at_wib'] ?? now('Asia/Jakarta')->format('d M Y, H:i').' WIB'],

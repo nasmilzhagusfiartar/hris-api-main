@@ -184,7 +184,7 @@
             <tr>
                 <td>
                     <p class="header-title">User Activity Audit Report</p>
-                    <p class="header-sub">{{ $meta['company_name'] ?? 'PT Hero Intiputra' }} — Security &amp; Compliance Audit Trail</p>
+                    <p class="header-sub">{{ $meta['company_name'] ?? 'PT Toys City' }} — Security &amp; Compliance Audit Trail</p>
                 </td>
                 <td style="text-align: right; vertical-align: top;">
                     <span class="badge-conf">CONFIDENTIAL</span>

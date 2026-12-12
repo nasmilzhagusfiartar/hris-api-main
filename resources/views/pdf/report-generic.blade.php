@@ -141,7 +141,7 @@
             <tr>
                 <td>
                     <p class="title">{{ $title }}</p>
-                    <p class="subtitle">{{ $meta['company_name'] ?? 'PT Hero Intiputra' }} — HRIS Management Report</p>
+                    <p class="subtitle">{{ $meta['company_name'] ?? 'PT Toys City' }} — HRIS Management Report</p>
                 </td>
                 <td style="text-align: right; vertical-align: top;">
                     <span class="badge-conf">CONFIDENTIAL</span>

@@ -49,7 +49,7 @@ class LeaveRequestCreated extends Notification implements ShouldQueue
             ->line('Status: Pending Approval')
             ->action('View Details', url('/my-attendance'))
             ->line('You will receive a notification once your request has been reviewed.')
-            ->salutation('Thank you, HIP HRIS HR Team');
+            ->salutation('Thank you, TC HRIS HR Team');
     }
 
     /**

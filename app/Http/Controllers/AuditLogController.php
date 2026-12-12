@@ -206,7 +206,7 @@ class AuditLogController extends Controller implements HasMiddleware
             }
 
             $meta = [
-                'company_name' => 'PT Hero Intiputra',
+                'company_name' => 'PT Toys City',
                 'period_label' => $periodLabel,
                 'filters_label' => empty($filterParts) ? 'Tidak ada filter tambahan' : implode(' | ', $filterParts),
                 'actor_name' => $actor?->name ?? 'System',

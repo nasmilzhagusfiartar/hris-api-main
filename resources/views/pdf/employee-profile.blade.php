@@ -230,7 +230,7 @@
                 @if($companyLogoDataUri)
                     <img src="{{ $companyLogoDataUri }}" alt="Company Logo" class="company-logo"><br>
                 @endif
-                <p class="company-name">{{ $company['name'] ?? 'HIP HRIS' }}</p>
+                <p class="company-name">{{ $company['name'] ?? 'TC HRIS' }}</p>
                 <p class="doc-title">Employee Profile</p>
             </td>
             <td class="doc-meta" style="width: 40%;">

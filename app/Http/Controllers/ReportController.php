@@ -83,7 +83,7 @@ class ReportController extends Controller implements HasMiddleware
         }
 
         $meta = [
-            'company_name' => $company['company_name'] ?? 'PT Hero Intiputra',
+            'company_name' => $company['company_name'] ?? 'PT Toys City',
             'actor_name' => $actor?->name ?? 'User',
             'actor_role' => $actorRoleLabel,
             'generated_at_wib' => $nowWib->format('d M Y, H:i').' WIB',
@@ -415,7 +415,7 @@ class ReportController extends Controller implements HasMiddleware
             }
 
             $meta = [
-                'company_name' => $company['company_name'] ?? 'PT Hero Intiputra',
+                'company_name' => $company['company_name'] ?? 'PT Toys City',
                 'actor_name' => $actor->name ?? 'User',
                 'actor_role' => $actorRoleLabel,
                 'generated_at_wib' => $nowWib->format('d M Y, H:i').' WIB',

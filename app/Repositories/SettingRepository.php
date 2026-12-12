@@ -15,7 +15,7 @@ class SettingRepository implements SettingRepositoryInterface
     private function defaultCompanySettings(): array
     {
         return [
-            'name' => config('app.name', 'HIP HRIS'),
+            'name' => config('app.name', 'TC HRIS'),
             'email' => 'hr@herointiputra.com',
             'phone' => '+62 21 555 0100',
             'address' => 'Jakarta, Indonesia',

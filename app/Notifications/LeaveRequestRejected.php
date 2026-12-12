@@ -49,7 +49,7 @@ class LeaveRequestRejected extends Notification implements ShouldQueue
             ->line('Status: **Rejected**')
             ->action('View Details', url('/my-attendance'))
             ->line('If you have any questions, please contact the HR Team for further information.')
-            ->salutation('Thank you, HIP HRIS HR Team');
+            ->salutation('Thank you, TC HRIS HR Team');
     }
 
     /**

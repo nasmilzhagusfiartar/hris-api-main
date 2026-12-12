@@ -49,7 +49,7 @@
 
     <div class="header">
         <h1 class="title">SALARY PAYSLIP</h1>
-        <p class="subtitle">HIP HRIS &bull; Period: {{ $periodLabel }} ({{ $periodRange }})</p>
+        <p class="subtitle">TC HRIS &bull; Period: {{ $periodLabel }} ({{ $periodRange }})</p>
     </div>
 
     <table class="info-table">

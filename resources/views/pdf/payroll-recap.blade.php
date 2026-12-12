@@ -137,7 +137,7 @@
     <div class="watermark">CONFIDENTIAL</div>
 
     <div class="header">
-        <p class="company-name">{{ $meta['company_name'] ?? 'PT Hero Intiputra' }}</p>
+        <p class="company-name">{{ $meta['company_name'] ?? 'PT Toys City' }}</p>
         <p class="report-title">REKAP GAJI KARYAWAN (READ-ONLY REPORT)</p>
         <p class="meta-line">
             Periode Payroll: <strong>{{ $report['active_period']['label'] ?? '-' }}</strong>

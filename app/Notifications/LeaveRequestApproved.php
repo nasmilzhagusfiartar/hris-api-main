@@ -49,7 +49,7 @@ class LeaveRequestApproved extends Notification implements ShouldQueue
             ->line('Status: **Approved**')
             ->action('View Details', url('/my-attendance'))
             ->line('Please ensure your work is properly handed over before your leave begins.')
-            ->salutation('Thank you, HIP HRIS HR Team');
+            ->salutation('Thank you, TC HRIS HR Team');
     }
 
     /**

@@ -59,7 +59,7 @@ class PayrollPaid extends Notification implements ShouldQueue
             })
             ->action('View Payslip', url('/admin/my-payslips'))
             ->line('Thank you for your contribution.')
-            ->salutation('Regards, HIP HRIS Finance Team');
+            ->salutation('Regards, TC HRIS Finance Team');
     }
 
     /**

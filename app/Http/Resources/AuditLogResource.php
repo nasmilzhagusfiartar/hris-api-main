@@ -344,7 +344,7 @@ class AuditLogResource extends JsonResource
             return [
                 'type' => 'login',
                 'label' => 'Login',
-                'description' => 'Successfully logged in to HIP HRIS',
+                'description' => 'Successfully logged in to TC HRIS',
                 'module' => 'Authentication',
             ];
         }

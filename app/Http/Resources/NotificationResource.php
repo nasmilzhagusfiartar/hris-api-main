@@ -60,7 +60,7 @@ class NotificationResource extends JsonResource
                 ? "Your leave request for {$days} day(s) could not be approved."
                 : 'Your leave request has been rejected.',
             'PayrollPaid', 'payroll_paid' => 'Your salary payment has been processed.',
-            default => 'You have a new update in HIP HRIS.',
+            default => 'You have a new update in TC HRIS.',
         };
     }
 

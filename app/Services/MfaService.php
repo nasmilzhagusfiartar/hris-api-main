@@ -37,7 +37,7 @@ class MfaService
     public function generateSetup(User $user): array
     {
         $secret = $this->google2fa->generateSecretKey();
-        $issuer = (string) config('mfa.issuer', 'HIP HRIS');
+        $issuer = (string) config('mfa.issuer', 'TC HRIS');
         $otpauthUrl = $this->google2fa->getQRCodeUrl($issuer, $user->email, $secret);
 
         Cache::put(
