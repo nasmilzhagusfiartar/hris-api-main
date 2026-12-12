@@ -24,6 +24,7 @@ class MonitoredDomainTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.brand_protection' => true]);
 
         $this->seed(RoleSeeder::class);
         $this->seed(PermissionSeeder::class);
