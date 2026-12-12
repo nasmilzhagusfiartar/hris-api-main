@@ -127,7 +127,9 @@ Route::prefix('v1')
 
             Route::get('attendances/all/paginated', [AttendanceController::class, 'getAllPaginated']);
             Route::get('attendances/statistics', [AttendanceController::class, 'getStatistics']);
+            Route::get('attendances/weekly', [AttendanceController::class, 'getTeamWeeklyAttendance']);
             Route::get('my-attendances', [AttendanceController::class, 'getMyAttendances']);
+            Route::get('my-attendances/weekly', [AttendanceController::class, 'getMyWeeklyAttendance']);
             Route::get('my-attendance-statistics', [AttendanceController::class, 'getMyAttendanceStatistics']);
             Route::get('attendances/last-attendance', [AttendanceController::class, 'getLastAttendance']);
             Route::post('attendances/check-in', [AttendanceController::class, 'checkIn']);
