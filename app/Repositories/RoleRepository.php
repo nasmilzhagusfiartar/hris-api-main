@@ -22,6 +22,7 @@ class RoleRepository implements RoleRepositoryInterface
         $query = Role::with(['permissions'])
             ->withCount('permissions')
             ->where('guard_name', 'sanctum')
+            ->where('name', '!=', 'admin')
             ->when($search, function ($q) use ($search) {
                 $q->where('name', 'like', '%'.$search.'%');
             })
@@ -52,6 +53,7 @@ class RoleRepository implements RoleRepositoryInterface
         return Role::with(['permissions'])
             ->withCount('permissions')
             ->where('guard_name', 'sanctum')
+            ->where('name', '!=', 'admin')
             ->findOrFail($id);
     }
 

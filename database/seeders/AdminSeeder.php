@@ -74,6 +74,6 @@ class AdminSeeder extends Seeder
             ]
         );
 
-        $adminUser->syncRoles(['admin']);
+        $adminUser->syncRoles(['super-admin']);
     }
 }

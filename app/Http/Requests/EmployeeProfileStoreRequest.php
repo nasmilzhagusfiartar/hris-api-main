@@ -128,7 +128,16 @@ class EmployeeProfileStoreRequest extends FormRequest
             'password' => ['required', 'string', 'min:8'],
             'profile_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', new \App\Rules\SafeImageFile],
             'roles' => ['required', 'array'],
-            'roles.*' => ['required', 'string', Rule::exists('roles', 'name')->where('guard_name', 'sanctum')],
+            'roles.*' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (strtolower(trim((string) $value)) === 'admin') {
+                        $fail('The admin role has been merged into super-admin and cannot be assigned.');
+                    }
+                },
+                Rule::exists('roles', 'name')->where('guard_name', 'sanctum'),
+            ],
 
             // Employee Profile fields
             'identity_number' => ['required', 'string', 'max:20', 'unique:employee_profiles,identity_number'],

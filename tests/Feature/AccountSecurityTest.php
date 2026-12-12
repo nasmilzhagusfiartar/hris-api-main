@@ -253,72 +253,62 @@ class AccountSecurityTest extends TestCase
         }
 
         $security = $this->makeUserWithRole('security');
-        $admin = $this->makeUserWithRole('admin');
         $superAdmin = $this->makeUserWithRole('super-admin');
 
-        // Self-lock -> 422 for security, admin, super-admin
-        foreach ([$security, $admin, $superAdmin] as $actor) {
+        // Self-lock -> 422 for security and super-admin
+        foreach ([$security, $superAdmin] as $actor) {
             Sanctum::actingAs($actor);
             $this->postJson("/api/v1/account-security/users/{$actor->id}/lock", [
                 'reason' => 'Self lock should always be rejected',
             ])->assertStatus(422);
         }
 
-        // Security & Admin CANNOT lock/unlock/reset-mfa Admin or Super Admin -> 403
-        $targetAdmin = $this->makeUserWithRole('admin');
+        // Security CANNOT lock/unlock/reset-mfa Super Admin -> 403
         $targetSuperAdmin = $this->makeUserWithRole('super-admin');
 
-        foreach ([$security, $admin] as $actor) {
-            Sanctum::actingAs($actor);
-            foreach ([$targetAdmin, $targetSuperAdmin] as $privilegedTarget) {
-                $this->postJson("/api/v1/account-security/users/{$privilegedTarget->id}/lock", [
-                    'reason' => 'Attempt to lock privileged account',
-                ])->assertStatus(403);
-                $this->postJson("/api/v1/account-security/users/{$privilegedTarget->id}/reset-mfa")
-                    ->assertStatus(403);
-            }
-        }
+        Sanctum::actingAs($security);
+        $this->postJson("/api/v1/account-security/users/{$targetSuperAdmin->id}/lock", [
+            'reason' => 'Attempt to lock privileged account',
+        ])->assertStatus(403);
+        $this->postJson("/api/v1/account-security/users/{$targetSuperAdmin->id}/reset-mfa")
+            ->assertStatus(403);
 
-        // Security & Admin CAN lock, unlock, and reset MFA for non-admin roles (employee, manager, hr, finance, security)
+        // Security CAN lock, unlock, and reset MFA for non-super-admin roles (employee, manager, hr, finance, security)
         $nonPrivilegedRoles = ['employee', 'manager', 'hr', 'finance', 'security'];
-        foreach ([$security, $admin] as $actor) {
-            Sanctum::actingAs($actor);
-            foreach ($nonPrivilegedRoles as $targetRole) {
-                $target = $this->makeUserWithRole($targetRole);
+        Sanctum::actingAs($security);
+        foreach ($nonPrivilegedRoles as $targetRole) {
+            $target = $this->makeUserWithRole($targetRole);
 
-                // Standalone Reset MFA -> 200
-                $this->postJson("/api/v1/account-security/users/{$target->id}/reset-mfa", [
-                    'reason' => 'Lost phone',
-                ])->assertStatus(200);
-                $this->assertNull($target->fresh()->mfa_secret);
-
-                // Lock -> 200
-                $this->postJson("/api/v1/account-security/users/{$target->id}/lock", [
-                    'reason' => 'Incident response test lock reason',
-                ])->assertStatus(200);
-
-                // Unlock -> 200
-                $this->postJson("/api/v1/account-security/users/{$target->id}/unlock", [
-                    'require_password_change' => false,
-                ])->assertStatus(200);
-            }
-        }
-
-        // Super Admin CAN lock, unlock, and reset MFA for ALL other roles including Admin & another Super Admin
-        Sanctum::actingAs($superAdmin);
-        foreach ([$targetAdmin, $targetSuperAdmin] as $privilegedTarget) {
-            $this->postJson("/api/v1/account-security/users/{$privilegedTarget->id}/reset-mfa", [
-                'reason' => 'Super admin emergency reset',
+            // Standalone Reset MFA -> 200
+            $this->postJson("/api/v1/account-security/users/{$target->id}/reset-mfa", [
+                'reason' => 'Lost phone',
             ])->assertStatus(200);
-            $this->assertNull($privilegedTarget->fresh()->mfa_secret);
+            $this->assertNull($target->fresh()->mfa_secret);
 
-            $this->postJson("/api/v1/account-security/users/{$privilegedTarget->id}/lock", [
-                'reason' => 'Super admin incident lock test',
+            // Lock -> 200
+            $this->postJson("/api/v1/account-security/users/{$target->id}/lock", [
+                'reason' => 'Incident response test lock reason',
             ])->assertStatus(200);
 
-            $this->postJson("/api/v1/account-security/users/{$privilegedTarget->id}/unlock", [
+            // Unlock -> 200
+            $this->postJson("/api/v1/account-security/users/{$target->id}/unlock", [
                 'require_password_change' => false,
             ])->assertStatus(200);
         }
+
+        // Super Admin CAN lock, unlock, and reset MFA for ALL other roles including another Super Admin
+        Sanctum::actingAs($superAdmin);
+        $this->postJson("/api/v1/account-security/users/{$targetSuperAdmin->id}/reset-mfa", [
+            'reason' => 'Super admin emergency reset',
+        ])->assertStatus(200);
+        $this->assertNull($targetSuperAdmin->fresh()->mfa_secret);
+
+        $this->postJson("/api/v1/account-security/users/{$targetSuperAdmin->id}/lock", [
+            'reason' => 'Super admin incident lock test',
+        ])->assertStatus(200);
+
+        $this->postJson("/api/v1/account-security/users/{$targetSuperAdmin->id}/unlock", [
+            'require_password_change' => false,
+        ])->assertStatus(200);
     }
 }

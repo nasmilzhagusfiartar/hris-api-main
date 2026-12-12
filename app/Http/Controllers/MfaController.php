@@ -144,15 +144,15 @@ class MfaController extends Controller implements HasMiddleware
     }
 
     /**
-     * POST /api/v1/users/{user}/mfa/reset (Admin / Super Admin)
-     * Only Super Admin may reset MFA for Admin or Super Admin accounts.
+     * POST /api/v1/users/{user}/mfa/reset (Super Admin / Security)
+     * Only Super Admin may reset MFA for Super Admin accounts.
      */
     public function resetUser(Request $request, User $user)
     {
-        if ($user->hasAnyRole(['admin', 'super-admin']) && ! $request->user()->hasRole('super-admin')) {
+        if ($user->hasRole('super-admin') && ! $request->user()->hasRole('super-admin')) {
             return ResponseHelper::jsonResponse(
                 false,
-                'Only Super Admin can reset MFA for Admin or Super Admin accounts.',
+                'Only Super Admin can reset MFA for Super Admin accounts.',
                 null,
                 403
             );

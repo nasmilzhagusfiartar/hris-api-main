@@ -85,34 +85,37 @@
 
 ## e. Matriks Hak Akses Akhir (Terverifikasi)
 
+> **Pembaruan RBAC (12 Desember 2026)**: Role `admin` telah digabung ke `super-admin`. Role `admin` tetap ada di database untuk kompatibilitas historis, tetapi disembunyikan dari API/UI, tidak dapat di-assign (`422`), dan tidak lagi dimiliki user mana pun. MFA untuk `super-admin` bersifat opsional (dikeluarkan dari `MFA_ENFORCE_ROLES` default).
+
 Legenda: **Penuh** = CRUD penuh, **Scope** = Terbatas pada store/project/data milik sendiri, **Read** = Hanya baca (GET), **Own** = Hanya milik sendiri, **–** = Tidak ada akses (`403` di API & tersembunyi di UI).
 
-| Menu / Fitur | super-admin | admin | hr | finance | manager | security | employee |
-|---|---|---|---|---|---|---|---|
-| Dashboard Statistics | Penuh | Penuh | Penuh | Finance | Scope | Security | Own |
-| Locations (Stores / HO) | Penuh | Penuh | Penuh | Read | Scope (My Store) | – | – |
-| Departments (Master Data) | Penuh | Penuh | Penuh | – | – | – | – |
-| Teams | Penuh | Penuh | Penuh | Own (My Team) | Scope (CRUD, delete tanpa anggota aktif) + Own (My Team) | Own (My Team) | Own (My Team) |
-| Employees | Penuh | Penuh | Penuh | Read | Read (Scope, masked) | – | – |
-| Export PDF Employee | Penuh | Penuh | Penuh | Own (My Profile) | Own (My Profile) | Own (My Profile) | Own (My Profile) |
-| Projects & Events | Penuh | Penuh | Penuh (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
-| Project Tasks | Penuh | Penuh | Penuh | Read | Scope (terkunci jika selesai) | – | Own Status Only |
-| Attendance (Admin Recap) | Penuh | Penuh | Penuh | Read | Read (Scope) | – | – |
-| Clock In/Out & My Attendance | Own* | Own | Own | Own | Own | – | Own (internal & vendor) |
-| Leave Requests (Approval) | Penuh | Penuh | Penuh | Read | Scope | – | – |
-| My Leave Requests | Own* | Own | Own | Own | Own | Own | Own (non-vendor) |
-| Payroll Management | Penuh | Penuh | – | Penuh | – | – | – |
-| My Payslips | Own* | Own | Own | Own | Own | Own | Own (non-vendor) |
-| Reports: Rekap Gaji (Read-Only & Export) | Penuh | Penuh | Read + Export | Read + Export | – | – | – |
-| Reports (Non-Payroll) | Penuh | Penuh | Penuh | Penuh | Scope | – | – |
-| CTI: Brand Protection | Penuh | Penuh | – | – | – | Penuh | – |
-| CTI: Monitored Domains | Penuh | – (hanya endpoint `/options`) | – | – | – | Penuh | – |
-| CTI: Email Breach | Check-Any | Check-Any | Check-Own | Check-Own | Check-Own | Check-Any | Check-Own |
-| CTI: Audit User Logs | Read + Export | Read + Export | – | – | – | Read + Export | – |
-| RBAC (Roles & Permissions) | Penuh | – | – | – | – | – | – |
-| Reset MFA User Lain | Penuh | Non-Admin | – | – | – | – | – |
-| Settings (Company) | Penuh | Penuh | – | – | – | – | – |
-| Settings (Personal & Password) | Own | Own | Own | Own | Own | Own | Own |
-| Notifications & My Profile | Own | Own | Own | Own | Own | Own | Own |
+| Menu / Fitur | super-admin | hr | finance | manager | security | employee |
+|---|---|---|---|---|---|---|
+| Dashboard Statistics | Penuh | Penuh | Finance | Scope | Security | Own |
+| Locations (Stores / HO) | Penuh | Penuh | Read | Scope (My Store) | – | – |
+| Departments (Master Data) | Penuh | Penuh | – | – | – | – |
+| Teams | Penuh | Penuh | Own (My Team) | Scope (CRUD, delete tanpa anggota aktif) + Own (My Team) | Own (My Team) | Own (My Team) |
+| Employees | Penuh | Penuh | Read | Read (Scope, masked) | – | – |
+| Export PDF Employee | Penuh | Penuh | Own (My Profile) | Own (My Profile) | Own (My Profile) | Own (My Profile) |
+| Projects & Events | Penuh | Penuh (tanpa budget) | Read (dengan budget) | Scope (dengan budget) | – | Scope (tanpa budget) |
+| Project Tasks | Penuh | Penuh | Read | Scope (terkunci jika selesai) | – | Own Status Only |
+| Attendance (Admin Recap) | Penuh | Penuh | Read | Read (Scope) | – | – |
+| Clock In/Out & My Attendance | Own* | Own | Own | Own | – | Own (internal & vendor) |
+| Leave Requests (Approval) | Penuh | Penuh | Read | Scope | – | – |
+| My Leave Requests | Own* | Own | Own | Own | Own | Own |
+| Payroll Management | Penuh | – | Penuh | – | – | – |
+| My Payslips | Own* | Own | Own | Own | Own | Own (non-vendor) |
+| Reports: Rekap Gaji (Read-Only & Export) | Penuh | Read + Export | Read + Export | – | – | – |
+| Reports (Non-Payroll) | Penuh | Penuh | Penuh | Scope | – | – |
+| CTI: Brand Protection | Penuh | – | – | – | Penuh | – |
+| CTI: Monitored Domains | Penuh | – | – | – | Penuh | – |
+| CTI: Email Breach | Check-Any | Check-Own | Check-Own | Check-Own | Check-Any | Check-Own |
+| CTI: Audit User Logs | Read + Export | – | – | – | Read + Export | – |
+| CTI: Account Security (Lock/Unlock/Reset MFA) | Penuh (termasuk Super Admin lain) | – | – | – | Non-Super Admin | – |
+| RBAC (Roles) | Penuh (`admin` disembunyikan) | – | – | – | – | – |
+| Reset MFA User Lain | Penuh | – | – | – | Non-Super Admin | – |
+| Settings (Company) | Penuh | Penuh | – | – | – | – |
+| Settings (Personal, Password & MFA) | Own (MFA opsional) | Own | Own | Own | Own | Own |
+| Notifications & My Profile | Own | Own | Own | Own | Own | Own |
 
 > *Catatan `super-admin`*: jika akun `super-admin` tidak terhubung ke `EmployeeProfile`, menu self-service disembunyikan di sidebar dan endpoint self-service mengembalikan empty state / validasi `422` dengan aman (tanpa error `500`).

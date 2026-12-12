@@ -155,7 +155,7 @@ class SuperAdminRoleAndSeederTest extends TestCase
 
         // Cannot downgrade super-admin role via API
         $this->putJson("/api/v1/employees/{$superAdminProfile->id}", [
-            'roles' => ['admin'],
+            'roles' => ['hr'],
         ])->assertStatus(403);
 
         // Model-level safeguard prevents deleting the last super-admin
@@ -185,15 +185,15 @@ class SuperAdminRoleAndSeederTest extends TestCase
         $this->assertTrue($targetUser->fresh()->hasRole('super-admin'));
     }
 
-    public function test_admin_cannot_reset_mfa_of_admin_or_super_admin_but_can_reset_employee_and_super_admin_can_reset_all(): void
+    public function test_non_super_admin_cannot_reset_mfa_of_super_admin_but_super_admin_can_reset_all(): void
     {
         $superAdmin = $this->createUserWithRole('super-admin');
+        $otherSuperAdmin = $this->createUserWithRole('super-admin');
         $admin = $this->createUserWithRole('admin');
-        $otherAdmin = $this->createUserWithRole('admin');
         $employee = $this->createUserWithRole('employee');
 
         // Enable dummy MFA state on targets
-        foreach ([$superAdmin, $otherAdmin, $employee] as $target) {
+        foreach ([$superAdmin, $otherSuperAdmin, $employee] as $target) {
             $target->forceFill([
                 'mfa_secret' => 'JBSWY3DPEHPK3PXP',
                 'mfa_enabled_at' => now(),
@@ -201,19 +201,18 @@ class SuperAdminRoleAndSeederTest extends TestCase
             ])->save();
         }
 
-        // Admin is forbidden from resetting MFA of super-admin or another admin
+        // Non-super-admin is forbidden from resetting MFA of super-admin
         Sanctum::actingAs($admin);
         $this->postJson("/api/v1/users/{$superAdmin->id}/mfa/reset")->assertStatus(403);
-        $this->postJson("/api/v1/users/{$otherAdmin->id}/mfa/reset")->assertStatus(403);
 
-        // Admin CAN reset MFA of employee
+        // Non-super-admin with mfa.reset-user CAN reset MFA of employee
         $this->postJson("/api/v1/users/{$employee->id}/mfa/reset")->assertStatus(200);
         $this->assertFalse($employee->fresh()->hasMfaEnabled());
 
-        // Super Admin CAN reset MFA of admin
+        // Super Admin CAN reset MFA of another super-admin
         Sanctum::actingAs($superAdmin);
-        $this->postJson("/api/v1/users/{$otherAdmin->id}/mfa/reset")->assertStatus(200);
-        $this->assertFalse($otherAdmin->fresh()->hasMfaEnabled());
+        $this->postJson("/api/v1/users/{$otherSuperAdmin->id}/mfa/reset")->assertStatus(200);
+        $this->assertFalse($otherSuperAdmin->fresh()->hasMfaEnabled());
     }
 
     public function test_seeders_are_idempotent_when_run_twice(): void
@@ -253,7 +252,8 @@ class SuperAdminRoleAndSeederTest extends TestCase
 
         $admin = User::where('email', 'admin@gmail.com')->first();
         $this->assertNotNull($admin);
-        $this->assertTrue($admin->hasRole('admin'));
+        $this->assertTrue($admin->hasRole('super-admin'));
+        $this->assertFalse($admin->hasRole('admin'));
         $this->assertNotNull($admin->employeeProfile);
         $this->assertNotNull($admin->employeeProfile->jobInformation);
         $this->assertNotNull($admin->employeeProfile->bankInformation);

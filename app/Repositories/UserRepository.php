@@ -24,6 +24,13 @@ class UserRepository implements UserRepositoryInterface
             $roles = [];
             if (isset($data['roles'])) {
                 $roles = $this->resolveRoleNames($data['roles']);
+                $normalizedIncoming = array_map(fn ($r) => strtolower((string) $r), $roles);
+
+                if (in_array('admin', $normalizedIncoming, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'roles' => ['The admin role has been merged into super-admin and cannot be assigned.'],
+                    ]);
+                }
 
                 if (in_array('super-admin', $roles, true)) {
                     $actor = auth()->user();
@@ -65,6 +72,14 @@ class UserRepository implements UserRepositoryInterface
 
             if (isset($data['roles'])) {
                 $roles = $this->resolveRoleNames($data['roles']);
+                $normalizedIncoming = array_map(fn ($r) => strtolower((string) $r), $roles);
+
+                if (in_array('admin', $normalizedIncoming, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'roles' => ['The admin role has been merged into super-admin and cannot be assigned.'],
+                    ]);
+                }
+
                 $targetIsSuperAdmin = $user->hasRole('super-admin');
                 $assigningSuperAdmin = in_array('super-admin', $roles, true);
 

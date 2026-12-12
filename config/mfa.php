@@ -12,7 +12,7 @@ return [
     |--------------------------------------------------------------------------
     | Roles Requiring Mandatory MFA Enrollment
     |--------------------------------------------------------------------------
-    | Comma-separated role names, e.g. "admin,security". Empty = optional.
+    | Comma-separated role names, e.g. "security". Empty = optional.
     */
     'enforce_roles' => array_values(array_filter(
         array_map(

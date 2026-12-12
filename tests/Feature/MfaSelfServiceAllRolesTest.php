@@ -17,7 +17,7 @@ class MfaSelfServiceAllRolesTest extends TestCase
     public function test_employee_can_enable_regenerate_and_disable_mfa_with_audit_logs_and_no_secret_leak(): void
     {
         config()->set('mfa.enabled', true);
-        config()->set('mfa.enforce_roles', ['super-admin', 'admin', 'security']);
+        config()->set('mfa.enforce_roles', ['security']);
 
         Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'sanctum']);
 
@@ -83,7 +83,7 @@ class MfaSelfServiceAllRolesTest extends TestCase
     public function test_enforced_role_cannot_disable_mfa(): void
     {
         config()->set('mfa.enabled', true);
-        config()->set('mfa.enforce_roles', ['super-admin', 'admin', 'security']);
+        config()->set('mfa.enforce_roles', ['security']);
 
         Role::firstOrCreate(['name' => 'security', 'guard_name' => 'sanctum']);
 

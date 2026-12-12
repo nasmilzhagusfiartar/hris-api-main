@@ -38,7 +38,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'string', 'in:active,locked'],
-            'role' => ['nullable', 'string', 'max:50'],
+            'role' => ['nullable', 'string', 'max:50', 'not_in:admin,Admin,ADMIN'],
             'row_per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -150,7 +150,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
         if (! $this->canManageTarget($actor, $user)) {
             return ResponseHelper::jsonResponse(
                 false,
-                'Only Super Admin can lock Admin or Super Admin accounts.',
+                'Only Super Admin can lock Super Admin accounts.',
                 null,
                 403
             );
@@ -205,7 +205,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
         if (! $this->canManageTarget($actor, $user)) {
             return ResponseHelper::jsonResponse(
                 false,
-                'Only Super Admin can unlock Admin or Super Admin accounts.',
+                'Only Super Admin can unlock Super Admin accounts.',
                 null,
                 403
             );
@@ -289,7 +289,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
         if (! $this->canManageTarget($actor, $user)) {
             return ResponseHelper::jsonResponse(
                 false,
-                'Only Super Admin can reset MFA for Admin or Super Admin accounts.',
+                'Only Super Admin can reset MFA for Super Admin accounts.',
                 null,
                 403
             );
@@ -320,7 +320,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
 
     private function canManageTarget(User $actor, User $target): bool
     {
-        if ($target->hasAnyRole(['admin', 'super-admin'])) {
+        if ($target->hasRole('super-admin')) {
             return $actor->hasRole('super-admin');
         }
 
