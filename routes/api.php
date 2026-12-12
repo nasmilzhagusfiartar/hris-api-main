@@ -187,23 +187,25 @@ Route::prefix('v1')
             Route::post('cti/breach-checks/check-all', [BreachCheckController::class, 'checkAll']);
             Route::get('cti/breach-checks/all/paginated', [BreachCheckController::class, 'getAllPaginated']);
 
-            Route::get('cti/monitored-domains/options', [MonitoredDomainController::class, 'options']);
-            Route::get('cti/monitored-domains', [MonitoredDomainController::class, 'index']);
-            Route::get('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'show']);
-            Route::post('cti/monitored-domains', [MonitoredDomainController::class, 'store']);
-            Route::put('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'update']);
-            Route::patch('cti/monitored-domains/{id}/toggle-active', [MonitoredDomainController::class, 'toggleActive']);
-            Route::delete('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'destroy']);
+            Route::middleware('feature:brand_protection')->group(function () {
+                Route::get('cti/monitored-domains/options', [MonitoredDomainController::class, 'options']);
+                Route::get('cti/monitored-domains', [MonitoredDomainController::class, 'index']);
+                Route::get('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'show']);
+                Route::post('cti/monitored-domains', [MonitoredDomainController::class, 'store']);
+                Route::put('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'update']);
+                Route::patch('cti/monitored-domains/{id}/toggle-active', [MonitoredDomainController::class, 'toggleActive']);
+                Route::delete('cti/monitored-domains/{id}', [MonitoredDomainController::class, 'destroy']);
 
-            Route::post('cti/brand-scans', [BrandScanController::class, 'store']);
-            Route::get('cti/brand-scans/latest', [BrandScanController::class, 'latest']);
-            Route::get('cti/brand-scans/{id}', [BrandScanController::class, 'show']);
-            Route::post('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'submitUrlscan']);
-            Route::get('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'getUrlscan']);
+                Route::post('cti/brand-scans', [BrandScanController::class, 'store']);
+                Route::get('cti/brand-scans/latest', [BrandScanController::class, 'latest']);
+                Route::get('cti/brand-scans/{id}', [BrandScanController::class, 'show']);
+                Route::post('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'submitUrlscan']);
+                Route::get('cti/brand-scan-results/{id}/urlscan', [BrandScanController::class, 'getUrlscan']);
 
-            Route::get('cti/dns-monitor', [DnsMonitorController::class, 'index']);
-            Route::post('cti/dns-monitor/refresh', [DnsMonitorController::class, 'refresh'])->middleware('throttle:5,1');
-            Route::get('cti/resolve-ip', [DnsMonitorController::class, 'resolveIp'])->middleware('throttle:30,1');
+                Route::get('cti/dns-monitor', [DnsMonitorController::class, 'index']);
+                Route::post('cti/dns-monitor/refresh', [DnsMonitorController::class, 'refresh'])->middleware('throttle:5,1');
+                Route::get('cti/resolve-ip', [DnsMonitorController::class, 'resolveIp'])->middleware('throttle:30,1');
+            });
 
             Route::get('cti/audit-logs', [AuditLogController::class, 'index']);
             Route::get('cti/audit-logs/export', [AuditLogController::class, 'export'])

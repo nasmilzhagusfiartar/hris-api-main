@@ -8,5 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('brand-scans:fail-stale')->everyFiveMinutes();
-Schedule::command('brand-scans:run-scheduled')->dailyAt('02:00');
+if (config('features.brand_protection', false)) {
+    Schedule::command('brand-scans:fail-stale')->everyFiveMinutes();
+    Schedule::command('brand-scans:run-scheduled')->dailyAt('02:00');
+}

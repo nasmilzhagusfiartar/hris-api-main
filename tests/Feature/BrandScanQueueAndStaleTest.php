@@ -27,6 +27,7 @@ class BrandScanQueueAndStaleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.brand_protection' => true]);
 
         $perm = Permission::firstOrCreate(['name' => 'cti.brand-protection.view', 'guard_name' => 'sanctum']);
         $role = Role::firstOrCreate(['name' => 'super-admin', 'guard_name' => 'sanctum']);

@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'mfa.enrolled' => \App\Http\Middleware\EnsureMfaEnrolled::class,
             'active.user' => \App\Http\Middleware\EnsureUserIsActive::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
+            'feature' => \App\Http\Middleware\EnsureFeatureEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

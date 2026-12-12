@@ -146,6 +146,8 @@ class AdminRoleMergeTest extends TestCase
 
     public function test_super_admin_retains_all_merged_admin_capabilities(): void
     {
+        config(['features.brand_protection' => true]);
+
         $superAdmin = User::factory()->create(['email' => 'sa-caps@example.com']);
         $superAdmin->syncRoles(['super-admin']);
 

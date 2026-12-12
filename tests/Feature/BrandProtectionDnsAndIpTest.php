@@ -18,6 +18,12 @@ class BrandProtectionDnsAndIpTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['features.brand_protection' => true]);
+    }
+
     protected function tearDown(): void
     {
         PublicDomainValidator::setDnsResolver(null);

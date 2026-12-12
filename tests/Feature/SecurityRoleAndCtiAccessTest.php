@@ -22,7 +22,7 @@ use Laravel\Sanctum\Sanctum;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    config(['scout.driver' => 'null']);
+    config(['scout.driver' => 'null', 'features.brand_protection' => true]);
     Queue::fake();
     Http::fake([
         '*' => Http::response(['breaches' => []], 404),
