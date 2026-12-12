@@ -155,6 +155,10 @@ class ManagerStoreOperationsRbacTest extends TestCase
     {
         Sanctum::actingAs($this->managerA);
 
+        $startDate = now()->addDays(5)->toDateString();
+        $endDate = now()->addDays(15)->toDateString();
+        $updatedEndDate = now()->addDays(16)->toDateString();
+
         // Create project in own store -> 201
         $createRes = $this->postJson('/api/v1/projects', [
             'name' => 'Store Alpha Promo',
@@ -162,8 +166,8 @@ class ManagerStoreOperationsRbacTest extends TestCase
             'priority' => 'medium',
             'status' => 'planned',
             'store_id' => $this->storeA->id,
-            'start_date' => '2026-12-10',
-            'end_date' => '2026-12-20',
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'budget' => 10000000,
             'leader_id' => $this->managerA->id,
         ])->assertStatus(201);
@@ -177,12 +181,12 @@ class ManagerStoreOperationsRbacTest extends TestCase
             'priority' => 'high',
             'status' => 'ongoing',
             'store_id' => $this->storeA->id,
-            'start_date' => '2026-12-10',
-            'end_date' => '2026-12-21',
+            'start_date' => $startDate,
+            'end_date' => $updatedEndDate,
             'leader_id' => $this->managerA->id,
         ])->assertStatus(200);
 
-        // Delete project in own store -> 200
+        // Delete upcoming project in own store -> 200
         $this->deleteJson("/api/v1/projects/{$projectAId}")
             ->assertStatus(200);
 
@@ -193,8 +197,8 @@ class ManagerStoreOperationsRbacTest extends TestCase
             'priority' => 'medium',
             'status' => 'planned',
             'store_id' => $this->storeB->id,
-            'start_date' => '2026-12-10',
-            'end_date' => '2026-12-20',
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'leader_id' => $this->managerA->id,
         ])->assertStatus(403);
 
