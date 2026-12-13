@@ -577,7 +577,7 @@ class ReportController extends Controller implements HasMiddleware
             $payrollModel = ! empty($activePeriod['id'])
                 ? \App\Models\Payroll::find((int) $activePeriod['id'])
                 : null;
-            $payDateRaw = $payrollModel?->payment_date ?? $payrollModel?->pay_date;
+            $payDateRaw = $payrollModel?->pay_date ?? $payrollModel?->payment_date;
             $payDateLabel = $payDateRaw ? IndonesianDateHelper::formatDate($payDateRaw) : '—';
 
             $printedDateId = IndonesianDateHelper::formatDate($nowWib);
