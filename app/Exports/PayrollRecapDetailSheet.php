@@ -2,24 +2,23 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\AppliesStandardReportLayout;
 use App\Exports\Concerns\EscapesSpreadsheetFormulas;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithEvents, WithHeadings, WithStyles, WithTitle
+class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithEvents, WithHeadings, WithTitle
 {
+    use AppliesStandardReportLayout;
     use EscapesSpreadsheetFormulas;
+
     /**
      * @param  array<string, mixed>  $report
      * @param  array<string, mixed>  $meta
@@ -31,24 +30,23 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
 
     public function title(): string
     {
-        return 'Rincian Karyawan';
+        return 'Rincian';
     }
 
     public function headings(): array
     {
         return [
             'No',
-            'Kode Karyawan',
+            'Kode',
             'Nama',
             'Lokasi',
-            'Department',
             'Jabatan',
-            'Gaji Pokok (Rp)',
             'Hari Kerja',
             'Hadir',
             'Alfa',
-            'Potongan (Rp)',
-            'Gaji Bersih (Rp)',
+            'Gaji Pokok',
+            'Potongan',
+            'Gaji Bersih',
             'Status',
         ];
     }
@@ -76,15 +74,14 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
 
             $rows[] = [
                 $no,
-                $emp['code'] ?? '—',
+                (string) ($emp['code'] ?? '—'),
                 $empName,
-                $emp['location'] ?? '—',
-                $emp['department'] ?: '—',
-                $emp['job_title'] ?? '—',
-                (float) ($emp['base_salary'] ?? 0),
+                (string) ($emp['location'] ?? '—'),
+                (string) ($emp['job_title'] ?? '—'),
                 (int) ($emp['working_days'] ?? 0),
                 (int) ($emp['attended_days'] ?? 0),
                 (int) ($emp['absent_days'] ?? 0),
+                (float) ($emp['base_salary'] ?? 0),
                 (float) ($emp['deductions'] ?? 0),
                 (float) ($emp['net_salary'] ?? 0),
                 $empStLabel,
@@ -94,46 +91,69 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
         return $rows;
     }
 
-    public function styles(Worksheet $sheet): array
-    {
-        return [
-            1 => [
-                'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'B91C1C']],
-                'alignment' => [
-                    'horizontal' => Alignment::HORIZONTAL_CENTER,
-                    'vertical' => Alignment::VERTICAL_CENTER,
-                ],
-            ],
-        ];
-    }
-
     public function registerEvents(): array
     {
         return [
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
-                $highestRow = $sheet->getHighestRow();
-                $highestColumn = $sheet->getHighestColumn();
+                $employees = $this->report['employees'] ?? [];
+                $dataCount = count($employees);
 
-                $sheet->getStyle("A1:{$highestColumn}{$highestRow}")->applyFromArray([
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => 'D1D5DB'],
-                        ],
-                    ],
-                ]);
+                $periodStr = $this->meta['period_label'] ?? ($this->report['active_period']['label'] ?? '—');
+                $payDateStr = $this->meta['pay_date_label'] ?? '—';
 
-                if ($highestRow >= 2) {
-                    $sheet->getStyle("G2:G{$highestRow}")->getNumberFormat()->setFormatCode('#,##0');
-                    $sheet->getStyle("K2:L{$highestRow}")->getNumberFormat()->setFormatCode('#,##0');
-                    $sheet->getStyle("G2:G{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("K2:L{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("H2:J{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $this->applyStandardTitleBlock(
+                    $sheet,
+                    'REKAP GAJI KARYAWAN — RINCIAN',
+                    'L',
+                    $this->meta,
+                    "Periode: {$periodStr} | Tanggal Gajian: {$payDateStr}",
+                    'Filter: '.($this->meta['filter_summary'] ?? 'Lokasi: Semua Lokasi')
+                );
+
+                $firstDataRow = 9;
+                $lastDataRow = $firstDataRow + $dataCount - 1;
+
+                if ($dataCount > 0) {
+                    $sheet->getStyle("A{$firstDataRow}:A{$lastDataRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("F{$firstDataRow}:H{$lastDataRow}")
+                        ->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
+                    $sheet->getStyle("F{$firstDataRow}:H{$lastDataRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("I{$firstDataRow}:K{$lastDataRow}")
+                        ->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
+                    $sheet->getStyle("I{$firstDataRow}:K{$lastDataRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("L{$firstDataRow}:L{$lastDataRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                    $totalRow = $lastDataRow + 1;
+                    $sheet->setCellValue("A{$totalRow}", 'TOTAL');
+                    $sheet->mergeCells("A{$totalRow}:E{$totalRow}");
+                    $sheet->getStyle("A{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+
+                    foreach (['F', 'G', 'H'] as $col) {
+                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
+                        $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    }
+                    foreach (['I', 'J', 'K'] as $col) {
+                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
+                        $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    }
+                    $sheet->setCellValue("L{$totalRow}", '');
+
+                    $this->applyTableBorders($sheet, 'A8', "L{$totalRow}");
+                    $this->styleTotalRow($sheet, $totalRow, 'L');
+                } else {
+                    $sheet->setCellValue('A9', 'Belum ada data payroll untuk periode ini.');
+                    $sheet->mergeCells('A9:L9');
+                    $sheet->getStyle('A9')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle('A9')->getFont()->setItalic(true);
+                    $this->applyTableBorders($sheet, 'A8', 'L9');
                 }
-
-                $sheet->getRowDimension(1)->setRowHeight(24);
             },
         ];
     }

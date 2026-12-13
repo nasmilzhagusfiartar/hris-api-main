@@ -713,8 +713,11 @@ class ReportRepository implements ReportRepositoryInterface
                 default => ucfirst($statusVal),
             };
 
-            $startDateFormatted = $emp->jobInformation?->start_date
-                ? \App\Helpers\IndonesianDateHelper::formatDate($emp->jobInformation->start_date)
+            $startDateIso = $emp->jobInformation?->start_date
+                ? Carbon::parse($emp->jobInformation->start_date)->format('Y-m-d')
+                : null;
+            $startDateFormatted = $startDateIso
+                ? \App\Helpers\IndonesianDateHelper::formatDate($startDateIso)
                 : '—';
 
             $employeeRows[] = [
@@ -727,6 +730,7 @@ class ReportRepository implements ReportRepositoryInterface
                 'employment_type' => $typeLabel,
                 'status' => $statusLabel,
                 'start_date' => $startDateFormatted,
+                'start_date_iso' => $startDateIso,
             ];
         }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\AttendanceReportExport;
+use App\Exports\EmployeeDataReportExport;
 use App\Exports\GenericReportExport;
 use App\Exports\PayrollRecapExport;
 use App\Helpers\IndonesianDateHelper;
@@ -214,7 +215,7 @@ class ReportController extends Controller implements HasMiddleware
             $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
 
             if ($format === 'xlsx') {
-                return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? []), $filename);
+                return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? [], $meta), $filename);
             }
 
             $locRows = collect($report['by_location'] ?? [])
@@ -338,7 +339,7 @@ class ReportController extends Controller implements HasMiddleware
 
             if ($format === 'xlsx') {
                 return Excel::download(
-                    new GenericReportExport('Daftar Data Karyawan', $headings, $empRows, $meta),
+                    new EmployeeDataReportExport($report, $meta),
                     $filename
                 );
             }
@@ -456,10 +457,10 @@ class ReportController extends Controller implements HasMiddleware
         }
 
         $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
-        $filename = 'attendance-report-'.Carbon::now('Asia/Jakarta')->format('Ymd-Hi').'.xlsx';
-        $this->buildExportMetaAndLog($request, 'attendance', 'xlsx', $validated, $filename);
+        $filename = 'rekap-absensi_'.Carbon::parse($validated['start_date'])->format('Ymd').'-'.Carbon::parse($validated['end_date'])->format('Ymd').'.xlsx';
+        $meta = $this->buildExportMetaAndLog($request, 'attendance', 'xlsx', $validated, $filename);
 
-        return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? []), $filename);
+        return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? [], $meta), $filename);
     }
 
     public function payroll(Request $request)
