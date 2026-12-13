@@ -303,7 +303,7 @@ class AuditLogController extends Controller implements HasMiddleware
             $query->whereRaw("{$userIdExpr} = ?", [$userId]);
         } elseif ($userFilter !== '') {
             $likeUser = '%'.$userFilter.'%';
-            $matchingIds = User::query()
+            $matchingIds = User::withTrashed()
                 ->where('name', 'like', $likeUser)
                 ->orWhere('email', 'like', $likeUser)
                 ->pluck('id')
@@ -329,7 +329,7 @@ class AuditLogController extends Controller implements HasMiddleware
         if ($search !== '') {
             $like = '%'.$search.'%';
 
-            $matchingUserIds = User::query()
+            $matchingUserIds = User::withTrashed()
                 ->where('name', 'like', $like)
                 ->orWhere('email', 'like', $like)
                 ->pluck('id')
@@ -392,7 +392,8 @@ class AuditLogController extends Controller implements HasMiddleware
         $usersByEmail = [];
 
         if (! empty($userIds) || ! empty($emails)) {
-            $users = User::with('roles')
+            $users = User::withTrashed()
+                ->with('roles')
                 ->where(function ($q) use ($userIds, $emails) {
                     if (! empty($userIds)) {
                         $q->whereIn('id', array_unique($userIds));
@@ -410,6 +411,7 @@ class AuditLogController extends Controller implements HasMiddleware
                     'email' => $u->email,
                     'profile_photo' => $u->profile_photo,
                     'roles' => $u->roles->pluck('name')->values()->all(),
+                    'is_deleted' => $u->trashed(),
                 ];
                 $usersById[$u->id] = $formatted;
                 $usersByEmail[strtolower($u->email)] = $formatted;

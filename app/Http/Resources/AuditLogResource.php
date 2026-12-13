@@ -112,6 +112,7 @@ class AuditLogResource extends JsonResource
                 'role' => $primaryRole,
                 'roles' => $userRoles,
                 'profile_photo' => $profilePhoto,
+                'is_deleted' => (bool) ($enrichedUser['is_deleted'] ?? false),
             ],
             'ip_address' => $ipAddress,
             'ip_reputation_links' => \App\Helpers\IpReputationHelper::linksFor($ipAddress),

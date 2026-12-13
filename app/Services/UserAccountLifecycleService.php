@@ -208,4 +208,54 @@ class UserAccountLifecycleService
 
         return true;
     }
+
+    /**
+     * Soft-delete a user account (and its employee profile if present),
+     * revoke all Sanctum tokens, remove from teams/active projects,
+     * and record account_deleted in Audit Log.
+     * Super Admin accounts are strictly protected and never soft-deleted.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function softDeleteAccount(User $user, string $reason, array $meta = []): bool
+    {
+        if ($user->hasRole('super-admin')) {
+            return false;
+        }
+
+        if ($user->is_active !== false) {
+            $user->forceFill(['is_active' => false])->save();
+        }
+
+        $user->tokens()->delete();
+
+        $this->removeFromTeamsAndUnassignLead($user, $reason, $meta);
+        $this->removeFromActiveProjects($user, $reason, $meta);
+
+        $profile = $user->employeeProfile()->first();
+        if ($profile && ! $profile->trashed()) {
+            $profile->delete();
+        }
+
+        if (! $user->trashed()) {
+            $user->delete();
+        }
+
+        $this->auditLogger->log(
+            'account_deleted',
+            auth()->user(),
+            request(),
+            array_merge([
+                'target_user_id' => $user->id,
+                'target_name' => $user->name,
+                'target_email' => $user->email,
+                'employee_profile_id' => $profile?->id ?? ($meta['employee_profile_id'] ?? null),
+                'reason' => $reason,
+                'deleted_at' => now()->toIso8601String(),
+            ], $meta),
+            200
+        );
+
+        return true;
+    }
 }
