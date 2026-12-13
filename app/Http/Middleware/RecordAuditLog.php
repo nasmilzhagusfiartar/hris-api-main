@@ -55,8 +55,23 @@ class RecordAuditLog
         }
 
         $uri = '/'.ltrim($request->path(), '/');
-        if (str_contains($uri, '/api/v1/health') || str_contains($uri, '/cti/audit-logs')) {
-            return $response;
+        $uriLower = strtolower($uri);
+
+        // Skip health checks, audit-log self-requests, and high-volume/low-value self-service noise
+        $ignoredFragments = [
+            '/api/v1/health',
+            '/cti/audit-logs',
+            '/attendances/check-in',
+            '/attendances/check-out',
+            '/logout',
+            '/notifications/',
+            '/refresh-token',
+            '/sanctum/csrf-cookie',
+        ];
+        foreach ($ignoredFragments as $fragment) {
+            if (str_contains($uriLower, $fragment)) {
+                return $response;
+            }
         }
 
         if (! Schema::hasTable('audit_logs')) {

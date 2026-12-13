@@ -25,6 +25,10 @@ class AuditLogController extends Controller implements HasMiddleware
 {
     public const MAX_EXPORT_ROWS = 5000;
 
+    public const DEFAULT_RANGE_DAYS = 7;
+
+    public const MAX_RANGE_DAYS = 90;
+
     private const ALLOWED_ACTIVITIES = 'all,auth,export,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported,monitored_domain_created,monitored_domain_updated,monitored_domain_activated,monitored_domain_deactivated,monitored_domain_deleted,store_deleted';
 
     private const SENSITIVE_EVENT_TYPES = [
@@ -63,10 +67,16 @@ class AuditLogController extends Controller implements HasMiddleware
             'user' => 'nullable|string|max:150',
             'module' => 'nullable|string|max:100',
             'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
             'row_per_page' => 'nullable|integer|min:5|max:100',
             'page' => 'nullable|integer|min:1',
         ]);
+
+        if ($rangeError = $this->validateDateRange($validated)) {
+            return ResponseHelper::jsonResponse(false, $rangeError, [
+                'errors' => ['end_date' => [$rangeError]],
+            ], 422);
+        }
 
         try {
             $perPage = (int) ($validated['row_per_page'] ?? 15);
@@ -129,6 +139,12 @@ class AuditLogController extends Controller implements HasMiddleware
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
         ]);
+
+        if ($rangeError = $this->validateDateRange($validated)) {
+            return ResponseHelper::jsonResponse(false, $rangeError, [
+                'errors' => ['end_date' => [$rangeError]],
+            ], 422);
+        }
 
         try {
             $format = $validated['format'] ?? 'pdf';
@@ -265,6 +281,11 @@ class AuditLogController extends Controller implements HasMiddleware
         $endDate = $validated['end_date'] ?? null;
         $userId = isset($validated['user_id']) ? (int) $validated['user_id'] : null;
         $userFilter = isset($validated['user']) ? trim((string) $validated['user']) : '';
+
+        // Default window: last 7 days when no date filter is specified
+        if (! $startDate && ! $endDate) {
+            $startDate = Carbon::now('Asia/Jakarta')->subDays(self::DEFAULT_RANGE_DAYS - 1)->toDateString();
+        }
 
         $query = $this->buildBaseQuery();
 
@@ -498,6 +519,26 @@ class AuditLogController extends Controller implements HasMiddleware
                 $q->whereRaw("{$uriExpr} NOT LIKE '%/cti/audit-logs%'")
                     ->orWhereRaw("{$mfaEventExpr} = 'audit_log_exported'");
             });
+    }
+
+    private function validateDateRange(array $validated): ?string
+    {
+        $start = $validated['start_date'] ?? null;
+        $end = $validated['end_date'] ?? null;
+
+        if ($start && $end) {
+            $diffDays = Carbon::parse($start)->diffInDays(Carbon::parse($end), false);
+            if ($diffDays > self::MAX_RANGE_DAYS) {
+                return 'Date range cannot exceed '.self::MAX_RANGE_DAYS.' days.';
+            }
+        } elseif ($start && ! $end) {
+            $diffDays = Carbon::parse($start)->diffInDays(Carbon::now('Asia/Jakarta'), false);
+            if ($diffDays > self::MAX_RANGE_DAYS) {
+                return 'Date range cannot exceed '.self::MAX_RANGE_DAYS.' days.';
+            }
+        }
+
+        return null;
     }
 
     /**
