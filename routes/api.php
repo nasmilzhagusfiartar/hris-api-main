@@ -223,19 +223,16 @@ Route::prefix('v1')
             Route::get('audit-logs/export', [AuditLogController::class, 'export'])
                 ->middleware('throttle:10,1');
 
-            // Reports routes (overview disabled -> 404)
-            Route::get('reports/attendance', [ReportController::class, 'attendance']);
+            // Reports export center routes (chart/summary endpoints disabled -> 404)
             Route::get('reports/attendance/export', [ReportController::class, 'exportAttendance'])
                 ->middleware('throttle:10,1');
             Route::get('reports/attendance/export-excel', [ReportController::class, 'exportAttendanceExcel'])
                 ->middleware('throttle:10,1');
-            Route::get('reports/payroll', [ReportController::class, 'payroll']);
-            Route::get('reports/payroll/export', [ReportController::class, 'exportPayroll'])
-                ->middleware('throttle:10,1');
-            Route::get('reports/employees', [ReportController::class, 'employees']);
             Route::get('reports/employees/export', [ReportController::class, 'exportEmployees'])
                 ->middleware('throttle:10,1');
-            Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
+            Route::get('reports/payroll/periods', [ReportController::class, 'payrollPeriods']);
+            Route::get('reports/payroll/export', [ReportController::class, 'exportPayroll'])
+                ->middleware('throttle:10,1');
 
             // Settings routes (notification email preferences disabled -> 404)
             Route::get('settings', [SettingController::class, 'index']);

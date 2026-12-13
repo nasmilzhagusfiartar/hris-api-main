@@ -89,23 +89,44 @@ class AllExportsVerificationTest extends TestCase
             'absent_days' => 0,
         ]);
 
-        // 1. Unauthorized roles get 403 on active report exports; overview endpoints return 404
+        $exportStart = now()->subDays(14)->toDateString();
+        $exportEnd = now()->toDateString();
+
+        // 0. Disabled chart/summary endpoints return 404
+        Sanctum::actingAs($hr);
+        $this->getJson('/api/v1/reports/overview')->assertStatus(404);
+        $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(404);
+        $this->getJson('/api/v1/reports/attendance')->assertStatus(404);
+        $this->getJson('/api/v1/reports/employees')->assertStatus(404);
+        $this->getJson('/api/v1/reports/payroll')->assertStatus(404);
+        $this->getJson('/api/v1/reports/activity-log')->assertStatus(404);
+
+        // 1. Unauthorized roles (employee, security) get 403 on all 3 report exports
         foreach ([$employee, $security] as $blocked) {
             Sanctum::actingAs($blocked);
-            $this->get('/api/v1/reports/overview')->assertStatus(404);
-            $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(404);
-            $this->get('/api/v1/reports/attendance/export?format=pdf')->assertStatus(403);
+            $this->get("/api/v1/reports/attendance/export?format=pdf&start_date={$exportStart}&end_date={$exportEnd}")->assertStatus(403);
             $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
             $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
         }
 
-        // 2. HR can export Attendance, Employees, and Payroll Recap in both PDF & XLSX (overview disabled -> 404)
-        Sanctum::actingAs($hr);
-        $this->getJson('/api/v1/reports/overview')->assertStatus(404);
-        $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(404);
+        // 1b. Manager: attendance 200, employees 403, payroll 403
+        $manager = User::factory()->create(['email' => 'mgr-exp@example.com']);
+        $manager->syncRoles(['manager']);
+        Sanctum::actingAs($manager);
+        $this->get("/api/v1/reports/attendance/export?format=pdf&start_date={$exportStart}&end_date={$exportEnd}")->assertStatus(200);
+        $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
+        $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
 
-        $exportStart = now()->subDays(14)->toDateString();
-        $exportEnd = now()->toDateString();
+        // 1c. Finance: attendance 200, payroll 200, employees 403
+        $finance = User::factory()->create(['email' => 'fin-exp@example.com']);
+        $finance->syncRoles(['finance']);
+        Sanctum::actingAs($finance);
+        $this->get("/api/v1/reports/attendance/export?format=pdf&start_date={$exportStart}&end_date={$exportEnd}")->assertStatus(200);
+        $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(200);
+        $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
+
+        // 2. HR can export Attendance, Employees, and Payroll Recap in both PDF & XLSX
+        Sanctum::actingAs($hr);
 
         // Attendance export requires start_date & end_date and rejects range > 31 days (422)
         $this->getJson('/api/v1/reports/attendance/export?format=pdf')->assertStatus(422);
@@ -114,7 +135,7 @@ class AllExportsVerificationTest extends TestCase
 
         $reportEndpoints = [
             "/api/v1/reports/attendance/export?start_date={$exportStart}&end_date={$exportEnd}&",
-            '/api/v1/reports/employees/export?',
+            '/api/v1/reports/employees/export?status=active&',
             '/api/v1/reports/payroll/export?',
         ];
 

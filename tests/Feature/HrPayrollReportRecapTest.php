@@ -169,25 +169,22 @@ class HrPayrollReportRecapTest extends TestCase
     {
         Sanctum::actingAs($this->hr);
 
-        // 1. View payroll recap
-        $res = $this->getJson("/api/v1/reports/payroll?payroll_id={$this->payroll->id}")
-            ->assertStatus(200);
-
-        $data = $res->json('data');
-        $this->assertEquals('16 Okt – 15 Nov 2026', $data['active_period']['label']);
-        $this->assertEquals(1, $data['summary']['total_employees_paid']);
-        $this->assertEquals(6000000, (int) $data['summary']['total_base_salary']);
-        $this->assertEquals(300000, (int) $data['summary']['total_deductions']);
-        $this->assertEquals(5700000, (int) $data['summary']['total_net_salary']);
-        $this->assertArrayNotHasKey('average_net_salary', $data['summary']);
-        $this->assertArrayNotHasKey('employees', $data);
-        $this->assertStringNotContainsString('888877776666', $res->getContent());
+        // 1. Payroll chart/summary endpoint disabled (404), periods endpoint returns available periods (200)
+        $this->getJson("/api/v1/reports/payroll?payroll_id={$this->payroll->id}")
+            ->assertStatus(404);
+        $periodsRes = $this->getJson('/api/v1/reports/payroll/periods')->assertStatus(200);
+        $this->assertEquals('16 Okt – 15 Nov 2026', $periodsRes->json('data.0.label'));
 
         // Export repository payload excludes vendor & bank account number
         $exportPayload = app(\App\Interfaces\ReportRepositoryInterface::class)->getPayrollReport(['payroll_id' => $this->payroll->id], $this->hr);
+        $this->assertEquals(1, $exportPayload['summary']['total_employees_paid']);
+        $this->assertEquals(6000000, (int) $exportPayload['summary']['total_base_salary']);
+        $this->assertEquals(300000, (int) $exportPayload['summary']['total_deductions']);
+        $this->assertEquals(5700000, (int) $exportPayload['summary']['total_net_salary']);
         $this->assertCount(1, $exportPayload['employees']);
         $this->assertEquals('Budi Internal', $exportPayload['employees'][0]['name']);
         $this->assertArrayNotHasKey('account_number', $exportPayload['employees'][0]);
+        $this->assertStringNotContainsString('888877776666', json_encode($exportPayload));
 
         // 2. Export XLSX
         $xlsxRes = $this->get("/api/v1/reports/payroll/export?format=xlsx&payroll_id={$this->payroll->id}");
@@ -225,18 +222,18 @@ class HrPayrollReportRecapTest extends TestCase
 
         // Manager cannot view or export payroll recap
         Sanctum::actingAs($this->manager);
-        $this->getJson('/api/v1/reports/payroll')->assertStatus(403);
+        $this->getJson('/api/v1/reports/payroll/periods')->assertStatus(403);
         $this->getJson('/api/v1/reports/payroll/export?format=xlsx')->assertStatus(403);
         $this->getJson('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
 
         // Employee cannot view or export payroll recap
         Sanctum::actingAs($this->employee);
-        $this->getJson('/api/v1/reports/payroll')->assertStatus(403);
+        $this->getJson('/api/v1/reports/payroll/periods')->assertStatus(403);
         $this->getJson('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
 
-        // Finance can view and export payroll recap
+        // Finance can access payroll periods and export payroll recap
         Sanctum::actingAs($this->finance);
-        $this->getJson('/api/v1/reports/payroll')->assertStatus(200);
+        $this->getJson('/api/v1/reports/payroll/periods')->assertStatus(200);
         $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(200);
     }
 }

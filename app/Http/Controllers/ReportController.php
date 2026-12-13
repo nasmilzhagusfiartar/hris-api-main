@@ -30,20 +30,16 @@ class ReportController extends Controller implements HasMiddleware
     {
         return [
             new Middleware(
-                PermissionMiddleware::using(['report-view']),
-                only: ['overview', 'attendance', 'employees', 'activityLog']
-            ),
-            new Middleware(
                 PermissionMiddleware::using(['report-export']),
-                only: ['exportOverview', 'exportAttendance', 'exportAttendanceExcel', 'exportEmployees']
+                only: ['exportAttendance', 'exportAttendanceExcel']
             ),
             new Middleware(
-                PermissionMiddleware::using(['payroll-report-view']),
-                only: ['payroll']
+                PermissionMiddleware::using(['employee-export']),
+                only: ['exportEmployees']
             ),
             new Middleware(
                 PermissionMiddleware::using(['payroll-report-export']),
-                only: ['exportPayroll']
+                only: ['exportPayroll', 'payrollPeriods']
             ),
         ];
     }
@@ -256,6 +252,7 @@ class ReportController extends Controller implements HasMiddleware
             'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
             'store_id' => 'nullable|integer',
+            'status' => 'nullable|string|in:active,on_leave,resigned,inactive,terminated',
             'employment_type' => 'nullable|string|max:50',
             'vendor_name' => 'nullable|string|max:255',
         ]);
@@ -403,6 +400,41 @@ class ReportController extends Controller implements HasMiddleware
             }
 
             return ResponseHelper::jsonResponse(true, 'Payroll Report Retrieved Successfully', $data, 200);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
+    public function payrollPeriods()
+    {
+        try {
+            $monthNamesId = [
+                1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+                5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+                9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+            ];
+
+            $periods = \App\Models\Payroll::query()
+                ->orderByDesc('salary_month')
+                ->get()
+                ->map(function (\App\Models\Payroll $p) use ($monthNamesId): array {
+                    $sm = Carbon::parse($p->salary_month);
+                    $ps = $p->period_start ? Carbon::parse($p->period_start) : $sm->copy()->subMonthNoOverflow()->day(16);
+                    $pe = $p->period_end ? Carbon::parse($p->period_end) : $sm->copy()->day(15);
+                    $startStr = $ps->day.' '.$monthNamesId[$ps->month].($ps->year !== $pe->year ? ' '.$ps->year : '');
+                    $endStr = $pe->day.' '.$monthNamesId[$pe->month].' '.$pe->year;
+
+                    return [
+                        'id' => $p->id,
+                        'salary_month' => $sm->format('Y-m'),
+                        'label' => "{$startStr} – {$endStr}",
+                        'status' => $p->status,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            return ResponseHelper::jsonResponse(true, 'Payroll Periods Retrieved Successfully', $periods, 200);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

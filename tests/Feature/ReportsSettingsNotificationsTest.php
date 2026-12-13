@@ -134,12 +134,9 @@ test('manager only sees attendance report for employees in their managed team wh
         'status' => 'late',
     ]);
 
-    // 1. Attendance report endpoint omits employees_summary table payload, while repository/export respects Manager scope
+    // 1. Chart endpoint is disabled (404), while repository/export respects Manager scope
     Sanctum::actingAs($managerUser);
-    $managerRes = $this->getJson('/api/v1/reports/attendance');
-    $managerRes->assertStatus(200)
-        ->assertJsonPath('success', true);
-    expect($managerRes->json('data'))->not->toHaveKey('employees_summary');
+    $this->getJson('/api/v1/reports/attendance')->assertStatus(404);
 
     $repo = app(\App\Interfaces\ReportRepositoryInterface::class);
     $managerSummary = $repo->getAttendanceReport([
@@ -151,9 +148,7 @@ test('manager only sees attendance report for employees in their managed team wh
 
     // 2. HR sees both Alice Alpha and Bob Beta in bounded export (historical 'late' is still counted in attendance_rate, Excel omits 'Late')
     Sanctum::actingAs($hrUser);
-    $hrRes = $this->getJson('/api/v1/reports/attendance');
-    $hrRes->assertStatus(200);
-    expect($hrRes->json('data'))->not->toHaveKey('employees_summary');
+    $this->getJson('/api/v1/reports/attendance')->assertStatus(404);
 
     $hrSummary = $repo->getAttendanceReport([
         'start_date' => now()->subDays(7)->toDateString(),
@@ -172,10 +167,10 @@ test('manager only sees attendance report for employees in their managed team wh
     $this->get('/api/v1/reports/attendance/export?format=xlsx&start_date='.now()->subDays(7)->toDateString().'&end_date='.now()->toDateString())
         ->assertStatus(200);
 
-    // 3. Employee is forbidden from accessing reports
+    // 3. Employee is forbidden from exporting reports
     Sanctum::actingAs($empUserA);
-    $empRes = $this->getJson('/api/v1/reports/attendance');
-    $empRes->assertStatus(403);
+    $this->getJson('/api/v1/reports/attendance/export?format=xlsx&start_date='.now()->subDays(7)->toDateString().'&end_date='.now()->toDateString())
+        ->assertStatus(403);
 });
 
 test('settings endpoints enforce role permissions for company vs personal settings', function () {

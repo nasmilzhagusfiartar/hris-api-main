@@ -145,7 +145,7 @@ test('Security role receives 403 on all attendance and HRIS management endpoints
     $this->getJson('/api/v1/projects')->assertStatus(403);
     $this->getJson('/api/v1/payrolls')->assertStatus(403);
     $this->getJson('/api/v1/leave-requests')->assertStatus(403);
-    $this->getJson('/api/v1/reports/attendance')->assertStatus(403);
+    $this->getJson('/api/v1/reports/attendance/export?format=pdf&start_date='.now()->subDays(7)->toDateString().'&end_date='.now()->toDateString())->assertStatus(403);
     $this->getJson('/api/v1/dashboard/statistics')->assertStatus(403);
 
     // Allowed own profile and leave requests
@@ -157,9 +157,11 @@ test('Security role receives 403 on all attendance and HRIS management endpoints
     $hr->assignRole('hr');
     Sanctum::actingAs($hr);
 
-    $reportRes = $this->getJson('/api/v1/reports/attendance');
-    $reportRes->assertStatus(200);
-    $summaryEmails = collect($reportRes->json('data.employees_summary'))->pluck('email')->all();
+    $reportData = app(\App\Interfaces\ReportRepositoryInterface::class)->getAttendanceReport([
+        'start_date' => now()->subDays(7)->toDateString(),
+        'end_date' => now()->toDateString(),
+    ], $hr);
+    $summaryEmails = collect($reportData['employees_summary'])->pluck('email')->all();
     expect($summaryEmails)->not->toContain('security@gmail.com');
 });
 

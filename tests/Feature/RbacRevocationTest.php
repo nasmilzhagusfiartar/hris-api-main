@@ -104,17 +104,17 @@ class RbacRevocationTest extends TestCase
         $this->getJson('/api/v1/payrolls/all/paginated?row_per_page=10')->assertStatus(403);
         $this->getJson('/api/v1/payrolls/statistics')->assertStatus(403);
         $this->postJson('/api/v1/payrolls/generate', ['salary_month' => now()->format('Y-m')])->assertStatus(403);
-        $this->getJson('/api/v1/reports/payroll')->assertStatus(403);
+        $this->getJson('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
 
         // Manager still has normal non-payroll access
         $this->getJson('/api/v1/dashboard/statistics')->assertStatus(200);
-        $this->getJson('/api/v1/reports/attendance')->assertStatus(200);
+        $this->get('/api/v1/reports/attendance/export?format=pdf&start_date='.now()->subDays(7)->toDateString().'&end_date='.now()->toDateString())->assertStatus(200);
 
         // Super-admin, admin, and finance still retain payroll access
         foreach ([$this->superAdmin, $this->admin, $this->finance] as $allowed) {
             Sanctum::actingAs($allowed);
             $this->getJson('/api/v1/payrolls/all/paginated?row_per_page=10')->assertStatus(200);
-            $this->getJson('/api/v1/reports/payroll')->assertStatus(200);
+            $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(200);
         }
     }
 

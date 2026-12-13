@@ -232,14 +232,17 @@ class RetailStoresAndVendorSalesTest extends TestCase
         $this->assertCount(1, $resVendor->json('data'));
         $this->assertSame('Lego Indonesia', $resVendor->json('data.0.job_information.vendor_name'));
 
-        // Filter attendance report by employment_type=vendor & store_id
-        $this->getJson("/api/v1/reports/attendance?employment_type=vendor&store_id={$storeA->id}")
+        // Filter attendance export by employment_type=vendor & store_id
+        $this->get("/api/v1/reports/attendance/export?format=pdf&employment_type=vendor&store_id={$storeA->id}&start_date=".now()->subDays(7)->toDateString().'&end_date='.now()->toDateString())
             ->assertStatus(200);
 
-        // Filter employee report by department=store_operations
-        $resReport = $this->getJson('/api/v1/reports/employees?department=store_operations')
+        // Filter employee report export by department=store_operations
+        $empReportData = app(\App\Interfaces\ReportRepositoryInterface::class)->getEmployeeReport([
+            'department' => 'store_operations',
+        ], auth()->user());
+        $this->assertSame(1, $empReportData['total_employees']);
+        $this->get('/api/v1/reports/employees/export?format=pdf&department=store_operations')
             ->assertStatus(200);
-        $this->assertSame(1, $resReport->json('data.total_employees'));
         $this->assertNotNull($regularB);
     }
 }

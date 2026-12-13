@@ -142,6 +142,11 @@ class ReportRepository implements ReportRepositoryInterface
             $query->where('id', (int) $filters['employee_id']);
         }
 
+        if (! empty($filters['status'])) {
+            $statusVal = strtolower(trim((string) $filters['status']));
+            $query->whereHas('jobInformation', fn (Builder $jq) => $jq->whereRaw('LOWER(status) = ?', [$statusVal]));
+        }
+
         if (! empty($filters['team_id'])) {
             $teamId = (int) $filters['team_id'];
             $query->where(function (Builder $q) use ($teamId) {
