@@ -104,20 +104,28 @@ class AllExportsVerificationTest extends TestCase
         $this->getJson('/api/v1/reports/overview')->assertStatus(404);
         $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(404);
 
+        $exportStart = now()->subDays(14)->toDateString();
+        $exportEnd = now()->toDateString();
+
+        // Attendance export requires start_date & end_date and rejects range > 31 days (422)
+        $this->getJson('/api/v1/reports/attendance/export?format=pdf')->assertStatus(422);
+        $this->getJson('/api/v1/reports/attendance/export?format=xlsx&start_date='.now()->subDays(45)->toDateString().'&end_date='.$exportEnd)
+            ->assertStatus(422);
+
         $reportEndpoints = [
-            '/api/v1/reports/attendance/export',
-            '/api/v1/reports/employees/export',
-            '/api/v1/reports/payroll/export',
+            "/api/v1/reports/attendance/export?start_date={$exportStart}&end_date={$exportEnd}&",
+            '/api/v1/reports/employees/export?',
+            '/api/v1/reports/payroll/export?',
         ];
 
         foreach ($reportEndpoints as $endpoint) {
-            $pdfRes = $this->get($endpoint.'?format=pdf&period=last_6_months');
+            $pdfRes = $this->get($endpoint.'format=pdf&period=last_6_months');
             $pdfRes->assertStatus(200);
             $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
             $this->assertStringContainsString('filename=', (string) $pdfRes->headers->get('content-disposition'));
             $this->assertStringStartsWith('%PDF-', (string) $pdfRes->getContent());
 
-            $xlsxRes = $this->get($endpoint.'?format=xlsx&period=last_6_months');
+            $xlsxRes = $this->get($endpoint.'format=xlsx&period=last_6_months');
             $xlsxRes->assertStatus(200);
             $this->assertStringContainsString(
                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

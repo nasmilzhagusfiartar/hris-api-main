@@ -152,13 +152,24 @@ class ReportController extends Controller implements HasMiddleware
         }
     }
 
+    private function validateAttendanceExportDateRange(array $validated): ?string
+    {
+        $start = Carbon::parse($validated['start_date'])->startOfDay();
+        $end = Carbon::parse($validated['end_date'])->startOfDay();
+        if ($start->diffInDays($end) > 30) {
+            return 'Date range cannot exceed 31 days.';
+        }
+
+        return null;
+    }
+
     public function exportAttendance(Request $request)
     {
         $validated = $request->validate([
             'format' => 'nullable|string|in:pdf,xlsx',
             'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
-            'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date',
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
             'team_id' => 'nullable|integer',
             'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
@@ -166,7 +177,17 @@ class ReportController extends Controller implements HasMiddleware
             'employment_type' => 'nullable|string|max:50',
             'vendor_name' => 'nullable|string|max:255',
             'employee_id' => 'nullable|integer',
+        ], [
+            'start_date.required' => 'Start date is required for attendance export.',
+            'end_date.required' => 'End date is required for attendance export.',
+            'end_date.after_or_equal' => 'End date must be on or after start date.',
         ]);
+
+        if ($rangeError = $this->validateAttendanceExportDateRange($validated)) {
+            return ResponseHelper::jsonResponse(false, $rangeError, [
+                'errors' => ['end_date' => [$rangeError]],
+            ], 422);
+        }
 
         try {
             $format = $validated['format'] ?? 'pdf';
@@ -319,6 +340,7 @@ class ReportController extends Controller implements HasMiddleware
 
         try {
             $data = $this->reportRepository->getAttendanceReport($validated, Auth::user());
+            unset($data['employees_summary']);
 
             return ResponseHelper::jsonResponse(true, 'Attendance Report Retrieved Successfully', $data, 200);
         } catch (\Throwable $e) {
@@ -330,8 +352,8 @@ class ReportController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
-            'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date',
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
             'team_id' => 'nullable|integer',
             'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
@@ -339,7 +361,17 @@ class ReportController extends Controller implements HasMiddleware
             'employment_type' => 'nullable|string|max:50',
             'vendor_name' => 'nullable|string|max:255',
             'employee_id' => 'nullable|integer',
+        ], [
+            'start_date.required' => 'Start date is required for attendance export.',
+            'end_date.required' => 'End date is required for attendance export.',
+            'end_date.after_or_equal' => 'End date must be on or after start date.',
         ]);
+
+        if ($rangeError = $this->validateAttendanceExportDateRange($validated)) {
+            return ResponseHelper::jsonResponse(false, $rangeError, [
+                'errors' => ['end_date' => [$rangeError]],
+            ], 422);
+        }
 
         $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
         $filename = 'attendance-report-'.Carbon::now('Asia/Jakarta')->format('Ymd-Hi').'.xlsx';

@@ -134,25 +134,43 @@ test('manager only sees attendance report for employees in their managed team wh
         'status' => 'late',
     ]);
 
-    // 1. Manager A only sees Alice Alpha (Team Alpha), NOT Bob Beta (Team Beta)
+    // 1. Attendance report endpoint omits employees_summary table payload, while repository/export respects Manager scope
     Sanctum::actingAs($managerUser);
     $managerRes = $this->getJson('/api/v1/reports/attendance');
     $managerRes->assertStatus(200)
         ->assertJsonPath('success', true);
+    expect($managerRes->json('data'))->not->toHaveKey('employees_summary');
 
-    $managerSummary = $managerRes->json('data.employees_summary');
+    $repo = app(\App\Interfaces\ReportRepositoryInterface::class);
+    $managerSummary = $repo->getAttendanceReport([
+        'start_date' => now()->subDays(7)->toDateString(),
+        'end_date' => now()->toDateString(),
+    ], $managerUser)['employees_summary'];
     expect($managerSummary)->toHaveCount(1);
     expect($managerSummary[0]['name'])->toBe('Alice Alpha');
 
-    // 2. HR sees both Alice Alpha and Bob Beta (historical 'late' is still counted in attendance_rate, and Excel export omits 'Late' column)
+    // 2. HR sees both Alice Alpha and Bob Beta in bounded export (historical 'late' is still counted in attendance_rate, Excel omits 'Late')
     Sanctum::actingAs($hrUser);
     $hrRes = $this->getJson('/api/v1/reports/attendance');
     $hrRes->assertStatus(200);
-    expect($hrRes->json('data.employees_summary'))->toHaveCount(2);
+    expect($hrRes->json('data'))->not->toHaveKey('employees_summary');
 
-    $exportHeadings = (new \App\Exports\AttendanceReportExport($hrRes->json('data.employees_summary')))->headings();
+    $hrSummary = $repo->getAttendanceReport([
+        'start_date' => now()->subDays(7)->toDateString(),
+        'end_date' => now()->toDateString(),
+    ], $hrUser)['employees_summary'];
+    expect($hrSummary)->toHaveCount(2);
+
+    $exportHeadings = (new \App\Exports\AttendanceReportExport($hrSummary))->headings();
     expect($exportHeadings)->not->toContain('Late')
         ->and($exportHeadings)->toContain('Present');
+
+    // Bounded attendance export enforces required dates and max 31 days
+    $this->getJson('/api/v1/reports/attendance/export?format=xlsx')->assertStatus(422);
+    $this->getJson('/api/v1/reports/attendance/export?format=xlsx&start_date='.now()->subDays(40)->toDateString().'&end_date='.now()->toDateString())
+        ->assertStatus(422);
+    $this->get('/api/v1/reports/attendance/export?format=xlsx&start_date='.now()->subDays(7)->toDateString().'&end_date='.now()->toDateString())
+        ->assertStatus(200);
 
     // 3. Employee is forbidden from accessing reports
     Sanctum::actingAs($empUserA);
