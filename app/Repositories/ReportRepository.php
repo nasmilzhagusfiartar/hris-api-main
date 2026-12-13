@@ -441,24 +441,41 @@ class ReportRepository implements ReportRepositoryInterface
             $selectedPayroll = $allPayrolls->first();
         }
 
-        // Details query for the selected period (or date range if none)
+        // Details query for the selected period (or date range if none) — preserves historical soft-deleted employees!
         $detailsQuery = PayrollDetail::query()
             ->with([
                 'payroll',
-                'employee.user',
+                'employee' => fn ($eq) => $eq->withTrashed(),
+                'employee.user' => fn ($uq) => $uq->withTrashed(),
                 'employee.jobInformation.store',
                 'employee.jobInformation.departmentModel',
                 'employee.jobInformation.team',
                 'employee.teams',
             ])
-            ->whereDoesntHave('employee.jobInformation', function (Builder $jq) {
-                $jq->whereRaw("LOWER(employment_type) = 'vendor'");
+            ->whereDoesntHave('employee', function (Builder $eq) {
+                $eq->withTrashed()->whereHas('jobInformation', function (Builder $jq) {
+                    $jq->whereRaw("LOWER(employment_type) = 'vendor'");
+                });
             });
 
-        if (empty($employeeIds)) {
-            $detailsQuery->whereRaw('1 = 0');
-        } else {
-            $detailsQuery->whereIn('employee_id', $employeeIds);
+        // Respect role scope & optional filters (store_id / department_id / department) INCLUDING soft-deleted employees
+        $scopedIds = $this->getScopedEmployeeIds($user);
+        if ($scopedIds !== null) {
+            $detailsQuery->whereIn('employee_id', $scopedIds);
+        }
+        if (! empty($filters['store_id'])) {
+            $storeId = (int) $filters['store_id'];
+            $detailsQuery->whereHas('employee', fn (Builder $eq) => $eq->withTrashed()->whereHas('jobInformation', fn (Builder $jq) => $jq->where('store_id', $storeId)));
+        }
+        if (! empty($filters['department_id'])) {
+            $deptId = (int) $filters['department_id'];
+            $detailsQuery->whereHas('employee', fn (Builder $eq) => $eq->withTrashed()->whereHas('jobInformation', fn (Builder $jq) => $jq->where('department_id', $deptId)));
+        } elseif (! empty($filters['department'])) {
+            $deptVal = strtolower(trim((string) $filters['department']));
+            $detailsQuery->whereHas('employee', fn (Builder $eq) => $eq->withTrashed()->whereHas('jobInformation', function (Builder $jq) use ($deptVal) {
+                $jq->whereRaw('LOWER(department) = ?', [$deptVal])
+                    ->orWhereHas('departmentModel', fn (Builder $dq) => $dq->whereRaw('LOWER(code) = ?', [$deptVal])->orWhereRaw('LOWER(name) = ?', [$deptVal]));
+            }));
         }
 
         if ($selectedPayroll) {
@@ -481,7 +498,7 @@ class ReportRepository implements ReportRepositoryInterface
 
         $details = $detailsQuery->get();
 
-        // Build per-employee recap rows (NO bank account numbers)
+        // Build per-employee recap rows (NO bank account numbers; uses snapshots for historical immutability)
         $employeeRows = [];
         $locationMap = [];
         $deptMap = [];
@@ -495,11 +512,11 @@ class ReportRepository implements ReportRepositoryInterface
             $ji = $emp?->jobInformation;
             $team = $ji?->team ?: $emp?->teams?->first();
 
-            $locationName = $ji?->store?->name ?: 'Head Office';
+            $locationName = $detail->employee_location_snapshot ?: ($ji?->store?->name ?: 'Head Office');
             $deptRaw = $ji?->departmentModel?->name ?: ($ji?->department ?: $team?->department);
             $deptName = is_object($deptRaw) && isset($deptRaw->value)
                 ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? (string) $deptRaw : 'Unassigned');
+                : (trim((string) $deptRaw) !== '' ? (string) $deptRaw : '—');
 
             $baseSalary = round((float) ($detail->original_salary ?? 0), 2);
             $netSalary = round((float) ($detail->final_salary ?? 0), 2);
@@ -507,6 +524,7 @@ class ReportRepository implements ReportRepositoryInterface
                 ? round((float) $detail->deduction_amount, 2)
                 : round(max(0, $baseSalary - $netSalary), 2);
             $status = $detail->payroll?->status ?? 'pending';
+            $empAccountStatus = $detail->resolveEmployeeAccountStatus();
 
             $totalBase += $baseSalary;
             $totalDeductions += $deductions;
@@ -514,12 +532,13 @@ class ReportRepository implements ReportRepositoryInterface
 
             $employeeRows[] = [
                 'id' => $detail->id,
-                'employee_id' => $emp?->id,
-                'code' => $emp?->code ?? '-',
-                'name' => $emp?->user?->name ?? 'N/A',
+                'employee_id' => $detail->employee_id,
+                'code' => $detail->employee_code_snapshot ?: ($emp?->code ?? '—'),
+                'name' => $detail->employee_name_snapshot ?: ($emp?->user?->name ?? '—'),
+                'employee_account_status' => $empAccountStatus,
                 'location' => $locationName,
                 'department' => $deptName,
-                'job_title' => $ji?->job_title ?? '-',
+                'job_title' => $detail->employee_job_title_snapshot ?: ($ji?->job_title ?? '—'),
                 'base_salary' => $baseSalary,
                 'working_days' => (int) ($detail->working_days ?: 0),
                 'attended_days' => (int) ($detail->attended_days ?? 0),

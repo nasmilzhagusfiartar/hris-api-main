@@ -18,10 +18,18 @@ class PayrollDetailResource extends JsonResource
             ? (float) $this->deduction_amount
             : max(0.0, (float) $this->original_salary - (float) $this->final_salary);
 
+        $emp = $this->relationLoaded('employee') ? $this->employee : null;
+        $empUser = $emp && $emp->relationLoaded('user') ? $emp->user : null;
+
         return [
             'id' => $this->id,
             'payroll_id' => $this->payroll_id,
             'employee_id' => $this->employee_id,
+            'employee_name' => $this->employee_name_snapshot ?: ($empUser?->name ?? '—'),
+            'employee_code' => $this->employee_code_snapshot ?: ($emp?->code ?? '—'),
+            'employee_location' => $this->employee_location_snapshot ?: ($emp?->jobInformation?->store?->name ?? 'Head Office'),
+            'employee_job_title' => $this->employee_job_title_snapshot ?: ($emp?->jobInformation?->job_title ?? '—'),
+            'employee_account_status' => $this->resolveEmployeeAccountStatus(),
             'original_salary' => (float) $this->original_salary,
             'final_salary' => (float) $this->final_salary,
             'working_days' => (int) ($this->working_days ?? 0),

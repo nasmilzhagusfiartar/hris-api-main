@@ -77,11 +77,13 @@
                         'processing' => 'Diproses',
                         default => 'Draft',
                     };
+                    $accSt = $emp['employee_account_status'] ?? 'active';
+                    $accBadge = $accSt === 'deleted' ? ' (Dihapus)' : ($accSt === 'inactive' ? ' (Nonaktif)' : '');
                 @endphp
                 <tr>
                     <td class="text-center">{{ $idx + 1 }}</td>
                     <td>{{ $emp['code'] ?? '—' }}</td>
-                    <td class="font-bold">{{ $emp['name'] ?? '—' }}</td>
+                    <td class="font-bold">{{ $emp['name'] ?? '—' }}@if($accBadge)<span class="text-muted" style="font-weight: normal; font-size: 7px;">{{ $accBadge }}</span>@endif</td>
                     <td>{{ $emp['location'] ?? '—' }}</td>
                     <td>{{ $emp['department'] ?: '—' }}</td>
                     <td>{{ $emp['job_title'] ?? '—' }}</td>

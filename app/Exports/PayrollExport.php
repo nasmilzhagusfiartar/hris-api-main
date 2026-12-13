@@ -42,7 +42,8 @@ class PayrollExport extends DefaultValueBinder implements FromCollection, Should
     {
         return PayrollDetail::where('payroll_id', $this->payrollId)
             ->with([
-                'employee.user',
+                'employee' => fn ($q) => $q->withTrashed(),
+                'employee.user' => fn ($q) => $q->withTrashed(),
                 'employee.jobInformation.team',
                 'employee.jobInformation.departmentModel',
                 'employee.bankInformation',
@@ -84,17 +85,26 @@ class PayrollExport extends DefaultValueBinder implements FromCollection, Should
     {
         $this->rowNumber++;
 
+        $accountStatus = $detail->resolveEmployeeAccountStatus();
+        $baseName = $detail->employee_name_snapshot
+            ?: ($detail->employee?->user?->name ?? 'N/A');
+        $displayName = match ($accountStatus) {
+            'deleted' => "{$baseName} (Dihapus)",
+            'inactive' => "{$baseName} (Nonaktif)",
+            default => $baseName,
+        };
+
         return [
             $this->rowNumber,
-            $detail->employee->user->name ?? 'N/A',
-            $detail->employee->code ?? $detail->employee->id,
-            $detail->employee->jobInformation->job_title ?? 'N/A',
-            $detail->employee->jobInformation->departmentModel->name
-                ?? $detail->employee->jobInformation->team->name
+            $displayName,
+            $detail->employee_code_snapshot ?: ($detail->employee?->code ?? $detail->employee?->id ?? '—'),
+            $detail->employee_job_title_snapshot ?: ($detail->employee?->jobInformation?->job_title ?? 'N/A'),
+            $detail->employee?->jobInformation?->departmentModel?->name
+                ?? $detail->employee?->jobInformation?->team?->name
                 ?? 'N/A',
-            $detail->employee->bankInformation->bank_name ?? 'N/A',
-            $detail->employee->bankInformation->account_number ?? 'N/A',
-            $detail->employee->bankInformation->account_holder_name ?? 'N/A',
+            $detail->employee?->bankInformation?->bank_name ?? 'N/A',
+            $detail->employee?->bankInformation?->account_number ?? 'N/A',
+            $detail->employee?->bankInformation?->account_holder_name ?? 'N/A',
             $detail->working_days ?: 22,
             $detail->attended_days ?? 0,
             $detail->sick_days ?? 0,

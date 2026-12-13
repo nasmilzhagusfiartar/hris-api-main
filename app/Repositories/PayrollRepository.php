@@ -87,7 +87,9 @@ class PayrollRepository implements PayrollRepositoryInterface
 
         // Get paginated details with optimized eager loading
         return PayrollDetail::with([
-            'employee.user',
+            'employee' => fn ($eq) => $eq->withTrashed(),
+            'employee.user' => fn ($uq) => $uq->withTrashed(),
+            'employee.jobInformation.store',
             'employee.jobInformation.team',
             'employee.jobInformation.departmentModel',
             'employee.bankInformation',
@@ -95,10 +97,16 @@ class PayrollRepository implements PayrollRepositoryInterface
             ->where('payroll_id', $payrollId)
             ->when($search !== null && trim($search) !== '', function ($q) use ($search) {
                 $like = '%'.trim($search).'%';
-                $q->whereHas('employee', function ($eq) use ($like) {
-                    $eq->where('code', 'like', $like)
-                        ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', $like)->orWhere('email', 'like', $like))
-                        ->orWhereHas('jobInformation', fn ($jq) => $jq->where('job_title', 'like', $like));
+                $q->where(function ($sq) use ($like) {
+                    $sq->where('employee_name_snapshot', 'like', $like)
+                        ->orWhere('employee_code_snapshot', 'like', $like)
+                        ->orWhere('employee_job_title_snapshot', 'like', $like)
+                        ->orWhereHas('employee', function ($eq) use ($like) {
+                            $eq->withTrashed()
+                                ->where('code', 'like', $like)
+                                ->orWhereHas('user', fn ($uq) => $uq->withTrashed()->where('name', 'like', $like)->orWhere('email', 'like', $like))
+                                ->orWhereHas('jobInformation', fn ($jq) => $jq->where('job_title', 'like', $like));
+                        });
                 });
             })
             ->when($departmentId !== null, function ($q) use ($departmentId) {
@@ -191,7 +199,7 @@ class PayrollRepository implements PayrollRepositoryInterface
 
             $inactiveStatuses = \App\Enums\JobStatus::inactiveValues();
 
-            $activeEmployees = EmployeeProfile::with(['jobInformation', 'user'])
+            $activeEmployees = EmployeeProfile::with(['jobInformation.store', 'user'])
                 ->whereDoesntHave('user.roles', function ($query) {
                     $query->where('name', 'security');
                 })
@@ -267,6 +275,10 @@ class PayrollRepository implements PayrollRepositoryInterface
                 $payrollDetails[] = [
                     'payroll_id' => $payroll->id,
                     'employee_id' => $employee->id,
+                    'employee_name_snapshot' => $employee->user?->name,
+                    'employee_code_snapshot' => $employee->code,
+                    'employee_location_snapshot' => $jobInfo->store?->name ?: 'Head Office',
+                    'employee_job_title_snapshot' => $jobInfo->job_title,
                     'original_salary' => $originalSalary,
                     'final_salary' => $finalSalary,
                     'working_days' => $workingDays,

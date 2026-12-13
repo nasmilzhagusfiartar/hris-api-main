@@ -66,10 +66,18 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
                 'processing' => 'Diproses',
                 default => 'Draft',
             };
+            $accountStatus = (string) ($emp['employee_account_status'] ?? 'active');
+            $empName = (string) ($emp['name'] ?? '—');
+            if ($accountStatus === 'deleted') {
+                $empName .= ' (Dihapus)';
+            } elseif ($accountStatus === 'inactive') {
+                $empName .= ' (Nonaktif)';
+            }
+
             $rows[] = [
                 $no,
                 $emp['code'] ?? '—',
-                $emp['name'] ?? '—',
+                $empName,
                 $emp['location'] ?? '—',
                 $emp['department'] ?: '—',
                 $emp['job_title'] ?? '—',
