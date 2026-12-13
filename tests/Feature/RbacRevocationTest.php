@@ -32,6 +32,7 @@ class RbacRevocationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.global_search' => true]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
