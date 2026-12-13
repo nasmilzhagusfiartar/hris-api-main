@@ -57,12 +57,57 @@ class JobInformationDto
                 $resolvedLegacy = strtolower($dept->code);
             }
         } elseif ($resolvedLegacy !== null) {
+            $normalized = trim((string) preg_replace('/\s+/', ' ', $resolvedLegacy));
             $dept = Department::withTrashed()
-                ->whereRaw('LOWER(code) = ?', [strtolower($resolvedLegacy)])
-                ->orWhereRaw('LOWER(name) = ?', [strtolower($resolvedLegacy)])
+                ->whereRaw('LOWER(code) = ?', [strtolower($normalized)])
+                ->orWhereRaw('LOWER(TRIM(name)) = ?', [strtolower($normalized)])
                 ->first();
             if ($dept) {
+                if ($dept->trashed()) {
+                    $dept->restore();
+                }
+                if (! $dept->is_active) {
+                    $dept->update(['is_active' => true]);
+                }
                 $resolvedId = $dept->id;
+                $resolvedLegacy = $dept->code;
+            } elseif ($normalized !== '') {
+                $actor = auth()->user();
+                if ($actor && ! $actor->hasAnyRole(['hr', 'admin', 'super-admin'])) {
+                    throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                        403,
+                        'Only HR or Admin can create a new department.'
+                    );
+                }
+
+                $baseCode = strtoupper((string) preg_replace('/[^A-Za-z0-9]+/', '_', $normalized));
+                $baseCode = trim($baseCode, '_') ?: 'DEPT';
+                $code = substr($baseCode, 0, 24);
+                $suffix = 1;
+                while (Department::withTrashed()->whereRaw('LOWER(code) = ?', [strtolower($code)])->exists()) {
+                    $code = substr($baseCode, 0, 20).'_'.$suffix++;
+                }
+
+                $dept = Department::create([
+                    'code' => $code,
+                    'name' => $normalized,
+                    'is_active' => true,
+                    'sort_order' => 100,
+                ]);
+
+                try {
+                    app(\App\Services\MfaAuditLogger::class)->log('department_created', $actor, request(), [
+                        'department_id' => $dept->id,
+                        'department_code' => $dept->code,
+                        'department_name' => $dept->name,
+                        'via' => 'job_information_combobox',
+                    ], 201);
+                } catch (\Throwable) {
+                    // Non-blocking audit log failure
+                }
+
+                $resolvedId = $dept->id;
+                $resolvedLegacy = $dept->code;
             }
         }
 
@@ -71,9 +116,10 @@ class JobInformationDto
 
     public static function fromArray(array $data): self
     {
+        $deptInput = $data['department_name'] ?? ($data['department'] ?? null);
         [$departmentId, $departmentLegacy] = self::resolveDepartmentPair(
             $data['department_id'] ?? null,
-            $data['department'] ?? null
+            $deptInput
         );
 
         return new self(
@@ -108,11 +154,15 @@ class JobInformationDto
 
         $hasDeptId = array_key_exists('department_id', $data);
         $hasDeptLegacy = array_key_exists('department', $data);
+        $hasDeptName = array_key_exists('department_name', $data);
 
-        if ($hasDeptId || $hasDeptLegacy) {
+        if ($hasDeptId || $hasDeptLegacy || $hasDeptName) {
+            $deptText = $hasDeptName && trim((string) $data['department_name']) !== ''
+                ? $data['department_name']
+                : ($hasDeptLegacy ? $data['department'] : null);
             [$departmentId, $departmentLegacy] = self::resolveDepartmentPair(
                 $hasDeptId ? $data['department_id'] : null,
-                $hasDeptLegacy ? $data['department'] : null
+                $deptText
             );
         } else {
             $departmentId = $existingJob->department_id;

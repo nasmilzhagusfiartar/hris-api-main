@@ -183,6 +183,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'team_id' => ['nullable', 'exists:teams,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'department' => ['nullable', 'string', 'max:100'],
+            'department_name' => ['nullable', 'string', 'max:100'],
             'store_id' => ['nullable', 'exists:stores,id'],
             'years_experience' => ['nullable', 'integer', 'min:0'],
             'status' => ['required', 'string', 'in:'.implode(',', array_column(JobStatus::cases(), 'value'))],

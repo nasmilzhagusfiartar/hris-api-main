@@ -10,4 +10,5 @@ return [
     */
     'brand_protection' => filter_var(env('FEATURE_BRAND_PROTECTION', false), FILTER_VALIDATE_BOOLEAN),
     'global_search' => filter_var(env('FEATURE_GLOBAL_SEARCH', false), FILTER_VALIDATE_BOOLEAN),
+    'departments_crud' => filter_var(env('FEATURE_DEPARTMENTS_CRUD', false), FILTER_VALIDATE_BOOLEAN),
 ];

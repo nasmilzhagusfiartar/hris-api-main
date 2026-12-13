@@ -86,8 +86,10 @@ Route::prefix('v1')
             Route::post('stores/{id}/generate-default-teams', [StoreController::class, 'generateDefaultTeams']);
             Route::apiResource('stores', StoreController::class);
 
-            Route::patch('departments/{id}/toggle-active', [DepartmentController::class, 'toggleActive']);
-            Route::apiResource('departments', DepartmentController::class);
+            Route::middleware('feature:departments_crud')->group(function () {
+                Route::patch('departments/{id}/toggle-active', [DepartmentController::class, 'toggleActive']);
+                Route::apiResource('departments', DepartmentController::class);
+            });
 
             Route::get('my-profile', [EmployeeProfileController::class, 'getMyProfile']);
             Route::put('my-profile', [ProfileChangeRequestController::class, 'updateMyDirectProfile']);

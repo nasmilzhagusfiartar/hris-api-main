@@ -21,6 +21,7 @@ class OptionRepository implements OptionRepositoryInterface
     {
         return DepartmentModel::query()
             ->where('is_active', true)
+            ->whereHas('activeJobInformations')
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get(['id', 'code', 'name'])

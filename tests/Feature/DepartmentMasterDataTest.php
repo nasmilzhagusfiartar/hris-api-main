@@ -28,6 +28,7 @@ class DepartmentMasterDataTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.departments_crud' => true]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
