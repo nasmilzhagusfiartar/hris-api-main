@@ -95,10 +95,22 @@ class RecordAuditLog
                 ] : null,
             ];
 
+            $event = null;
+            if (str_contains(strtolower($uri), '/login') && $status >= 400) {
+                $event = 'failed_login';
+            } elseif (str_contains(strtolower($uri), '/login') && $status < 400) {
+                $event = 'login';
+            } elseif (str_contains(strtolower($uri), '/logout')) {
+                $event = 'logout';
+            }
+
+            $category = \App\Helpers\AuditCategoryHelper::resolve($event, $method, $uri);
+
             DB::table('audit_logs')->insert([
                 'uuid' => (string) Str::uuid(),
                 'type' => 'request',
-                'event' => null,
+                'event' => $event,
+                'category' => $category,
                 'user_id' => $actor?->id,
                 'method' => $method,
                 'uri' => Str::limit($uri, 500, ''),

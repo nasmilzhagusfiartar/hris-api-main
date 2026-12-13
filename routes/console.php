@@ -12,3 +12,5 @@ if (config('features.brand_protection', false)) {
     Schedule::command('brand-scans:fail-stale')->everyFiveMinutes();
     Schedule::command('brand-scans:run-scheduled')->dailyAt('02:00');
 }
+
+Schedule::command('audit-logs:prune')->dailyAt('03:00');

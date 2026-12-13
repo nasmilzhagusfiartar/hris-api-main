@@ -25,7 +25,7 @@ class AuditLogController extends Controller implements HasMiddleware
 {
     public const MAX_EXPORT_ROWS = 5000;
 
-    private const ALLOWED_ACTIVITIES = 'all,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported,monitored_domain_created,monitored_domain_updated,monitored_domain_activated,monitored_domain_deactivated,monitored_domain_deleted,store_deleted';
+    private const ALLOWED_ACTIVITIES = 'all,auth,export,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported,monitored_domain_created,monitored_domain_updated,monitored_domain_activated,monitored_domain_deactivated,monitored_domain_deleted,store_deleted';
 
     private const SENSITIVE_EVENT_TYPES = [
         'sensitive_data_viewed',
@@ -510,6 +510,35 @@ class AuditLogController extends Controller implements HasMiddleware
         $statusExpr = $this->jsonInt('$.response_status');
 
         switch ($activityType) {
+            case 'auth':
+                $query->where(function (Builder $q) use ($uriExpr) {
+                    $q->where('category', 'auth')
+                        ->orWhere(function (Builder $legacy) use ($uriExpr) {
+                            $legacy->whereNull('category')
+                                ->where(function (Builder $sub) use ($uriExpr) {
+                                    $sub->whereRaw("({$uriExpr} LIKE '%/login%' OR {$uriExpr} LIKE '%/logout%' OR {$uriExpr} LIKE '%/mfa%' OR {$uriExpr} LIKE '%/change-password%' OR {$uriExpr} LIKE '%/account-security/%')")
+                                        ->orWhereIn('event', [
+                                            'login', 'logout', 'failed_login', 'account_temporarily_locked',
+                                            'login_blocked_locked_account', 'password_changed', 'account_locked',
+                                            'account_unlocked', 'account_deactivated', 'account_reactivated',
+                                            'mfa_enabled', 'mfa_disabled', 'mfa_success', 'mfa_failed',
+                                            'mfa_recovery_used', 'mfa_locked', 'mfa_reset', 'mfa_reset_by_admin',
+                                        ]);
+                                });
+                        });
+                });
+                break;
+
+            case 'export':
+                $query->where(function (Builder $q) use ($uriExpr) {
+                    $q->where('category', 'export')
+                        ->orWhere(function (Builder $legacy) use ($uriExpr) {
+                            $legacy->whereNull('category')
+                                ->whereRaw("({$uriExpr} LIKE '%/export%' OR {$uriExpr} LIKE '%/sensitive-data%')");
+                        });
+                });
+                break;
+
             case 'failed_login':
                 $query->whereRaw("({$uriExpr} LIKE '%/login%' AND {$statusExpr} >= 400)");
                 break;
@@ -523,19 +552,37 @@ class AuditLogController extends Controller implements HasMiddleware
                 break;
 
             case 'delete':
-                $query->whereRaw("({$methodExpr} = 'DELETE' OR {$uriExpr} LIKE '%/remove-member%')");
+                $query->where(function (Builder $q) use ($methodExpr, $uriExpr) {
+                    $q->where('category', 'delete')
+                        ->orWhere(function (Builder $legacy) use ($methodExpr, $uriExpr) {
+                            $legacy->whereNull('category')
+                                ->whereRaw("({$methodExpr} = 'DELETE' OR {$uriExpr} LIKE '%/remove-member%')");
+                        });
+                });
                 break;
 
             case 'update':
-                $query->whereRaw(
-                    "({$methodExpr} IN ('PUT', 'PATCH') OR ({$methodExpr} = 'POST' AND ({$uriExpr} LIKE '%/approve/%' OR {$uriExpr} LIKE '%/reject/%' OR {$uriExpr} LIKE '%/mark-as-paid%' OR {$uriExpr} LIKE '%/assign-permissions%' OR {$uriExpr} LIKE '%/check-out%')))"
-                );
+                $query->where(function (Builder $q) use ($methodExpr, $uriExpr) {
+                    $q->where('category', 'update')
+                        ->orWhere(function (Builder $legacy) use ($methodExpr, $uriExpr) {
+                            $legacy->whereNull('category')
+                                ->whereRaw(
+                                    "({$methodExpr} IN ('PUT', 'PATCH') OR ({$methodExpr} = 'POST' AND ({$uriExpr} LIKE '%/approve/%' OR {$uriExpr} LIKE '%/reject/%' OR {$uriExpr} LIKE '%/mark-as-paid%' OR {$uriExpr} LIKE '%/assign-permissions%' OR {$uriExpr} LIKE '%/check-out%')))"
+                                );
+                        });
+                });
                 break;
 
             case 'create':
-                $query->whereRaw(
-                    "({$methodExpr} = 'POST' AND {$uriExpr} NOT LIKE '%/login%' AND {$uriExpr} NOT LIKE '%/logout%' AND {$uriExpr} NOT LIKE '%/remove-member%' AND {$uriExpr} NOT LIKE '%/approve/%' AND {$uriExpr} NOT LIKE '%/reject/%' AND {$uriExpr} NOT LIKE '%/mark-as-paid%' AND {$uriExpr} NOT LIKE '%/assign-permissions%' AND {$uriExpr} NOT LIKE '%/check-out%')"
-                );
+                $query->where(function (Builder $q) use ($methodExpr, $uriExpr) {
+                    $q->where('category', 'create')
+                        ->orWhere(function (Builder $legacy) use ($methodExpr, $uriExpr) {
+                            $legacy->whereNull('category')
+                                ->whereRaw(
+                                    "({$methodExpr} = 'POST' AND {$uriExpr} NOT LIKE '%/login%' AND {$uriExpr} NOT LIKE '%/logout%' AND {$uriExpr} NOT LIKE '%/remove-member%' AND {$uriExpr} NOT LIKE '%/approve/%' AND {$uriExpr} NOT LIKE '%/reject/%' AND {$uriExpr} NOT LIKE '%/mark-as-paid%' AND {$uriExpr} NOT LIKE '%/assign-permissions%' AND {$uriExpr} NOT LIKE '%/check-out%')"
+                                );
+                        });
+                });
                 break;
 
             case 'access':

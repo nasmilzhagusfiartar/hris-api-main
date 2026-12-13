@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Helpers;
+
+class AuditCategoryHelper
+{
+    public const AUTH = 'auth';
+
+    public const CREATE = 'create';
+
+    public const UPDATE = 'update';
+
+    public const DELETE = 'delete';
+
+    public const EXPORT = 'export';
+
+    /**
+     * Resolve simplified audit category (auth, export, delete, update, create)
+     * from event name, HTTP method, and request URI.
+     */
+    public static function resolve(?string $event, ?string $method = null, ?string $uri = null): string
+    {
+        $ev = strtolower(trim((string) $event));
+        $m = strtoupper(trim((string) $method));
+        $u = strtolower(trim((string) $uri));
+
+        if ($ev !== '') {
+            if (
+                in_array($ev, [
+                    'login',
+                    'logout',
+                    'failed_login',
+                    'account_temporarily_locked',
+                    'login_blocked_locked_account',
+                    'password_changed',
+                    'account_locked',
+                    'account_unlocked',
+                    'account_deactivated',
+                    'account_reactivated',
+                    'recovery_codes_regenerated',
+                ], true)
+                || str_starts_with($ev, 'mfa_')
+                || str_starts_with($ev, 'role_migrated')
+            ) {
+                return self::AUTH;
+            }
+
+            if ($ev === 'sensitive_data_viewed' || str_ends_with($ev, '_exported')) {
+                return self::EXPORT;
+            }
+
+            if (
+                str_ends_with($ev, '_deleted')
+                || str_ends_with($ev, '_removed')
+                || str_ends_with($ev, '_cancelled')
+            ) {
+                return self::DELETE;
+            }
+
+            if (
+                str_ends_with($ev, '_updated')
+                || str_ends_with($ev, '_approved')
+                || str_ends_with($ev, '_rejected')
+                || str_ends_with($ev, '_activated')
+                || str_ends_with($ev, '_deactivated')
+                || str_ends_with($ev, '_finished')
+                || str_ends_with($ev, '_restored')
+                || str_ends_with($ev, '_unassigned')
+            ) {
+                return self::UPDATE;
+            }
+
+            if (
+                str_ends_with($ev, '_created')
+                || str_ends_with($ev, '_requested')
+                || str_ends_with($ev, '_started')
+                || str_ends_with($ev, '_completed')
+            ) {
+                return self::CREATE;
+            }
+        }
+
+        if (
+            str_contains($u, '/login')
+            || str_contains($u, '/logout')
+            || str_contains($u, '/mfa')
+            || str_contains($u, '/change-password')
+            || str_contains($u, '/account-security/')
+        ) {
+            return self::AUTH;
+        }
+
+        if (str_contains($u, '/export') || str_contains($u, '/sensitive-data')) {
+            return self::EXPORT;
+        }
+
+        return match ($m) {
+            'DELETE' => self::DELETE,
+            'PUT', 'PATCH' => self::UPDATE,
+            default => self::CREATE,
+        };
+    }
+}

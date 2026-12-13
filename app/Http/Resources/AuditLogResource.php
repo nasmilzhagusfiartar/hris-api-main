@@ -117,6 +117,7 @@ class AuditLogResource extends JsonResource
             'ip_reputation_links' => \App\Helpers\IpReputationHelper::linksFor($ipAddress),
             'user_agent' => $rawUserAgent,
             'device' => $parsedDevice,
+            'category' => ($this->category ?? null) ?: \App\Helpers\AuditCategoryHelper::resolve($this->event ?? ($content['mfa_event'] ?? null), $method, $uri),
             'activity' => $activity,
             'request' => [
                 'method' => $method,

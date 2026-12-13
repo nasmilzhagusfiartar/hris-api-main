@@ -56,6 +56,7 @@ class MfaAuditLogger
                 'uuid' => (string) Str::uuid(),
                 'type' => 'request',
                 'event' => $event,
+                'category' => \App\Helpers\AuditCategoryHelper::resolve($event, $method, $uri),
                 'user_id' => $actor?->id,
                 'method' => $method,
                 'uri' => Str::limit($uri, 500, ''),
