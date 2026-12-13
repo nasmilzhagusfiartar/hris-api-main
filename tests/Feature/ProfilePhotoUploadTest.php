@@ -174,7 +174,7 @@ class ProfilePhotoUploadTest extends TestCase
 
     public function test_all_active_roles_can_upload_and_remove_own_profile_photo(): void
     {
-        $roles = ['employee', 'manager', 'hr', 'finance', 'security', 'super-admin'];
+        $roles = ['employee', 'manager', 'hr', 'finance', 'admin'];
 
         foreach ($roles as $role) {
             $user = User::factory()->create(['email' => "photo-{$role}@example.com"]);

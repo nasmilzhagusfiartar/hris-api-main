@@ -132,8 +132,8 @@ class EmployeeProfileStoreRequest extends FormRequest
                 'required',
                 'string',
                 function (string $attribute, mixed $value, \Closure $fail): void {
-                    if (strtolower(trim((string) $value)) === 'admin') {
-                        $fail('The admin role has been merged into super-admin and cannot be assigned.');
+                    if (in_array(strtolower(trim((string) $value)), ['super-admin', 'security'], true)) {
+                        $fail('The selected role is hidden and cannot be assigned.');
                     }
                 },
                 Rule::exists('roles', 'name')->where('guard_name', 'sanctum'),

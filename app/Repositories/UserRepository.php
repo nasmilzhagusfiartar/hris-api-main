@@ -26,17 +26,10 @@ class UserRepository implements UserRepositoryInterface
                 $roles = $this->resolveRoleNames($data['roles']);
                 $normalizedIncoming = array_map(fn ($r) => strtolower((string) $r), $roles);
 
-                if (in_array('admin', $normalizedIncoming, true)) {
+                if (! empty(array_intersect($normalizedIncoming, ['super-admin', 'security']))) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
-                        'roles' => ['The admin role has been merged into super-admin and cannot be assigned.'],
+                        'roles' => ['The selected role is hidden and cannot be assigned.'],
                     ]);
-                }
-
-                if (in_array('super-admin', $roles, true)) {
-                    $actor = auth()->user();
-                    if (! $actor || ! $actor->hasRole('super-admin')) {
-                        throw new HttpException(403, 'Only Super Admin can assign the super-admin role.');
-                    }
                 }
             }
 
@@ -74,9 +67,9 @@ class UserRepository implements UserRepositoryInterface
                 $roles = $this->resolveRoleNames($data['roles']);
                 $normalizedIncoming = array_map(fn ($r) => strtolower((string) $r), $roles);
 
-                if (in_array('admin', $normalizedIncoming, true)) {
+                if (! empty(array_intersect($normalizedIncoming, ['super-admin', 'security']))) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
-                        'roles' => ['The admin role has been merged into super-admin and cannot be assigned.'],
+                        'roles' => ['The selected role is hidden and cannot be assigned.'],
                     ]);
                 }
 

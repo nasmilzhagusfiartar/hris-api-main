@@ -14,7 +14,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
-use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -31,46 +30,47 @@ class AdminRoleMergeTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    public function test_migration_moves_all_admin_users_to_super_admin_revokes_tokens_and_logs_audit(): void
+    public function test_five_role_migration_moves_specified_accounts_to_admin_revokes_tokens_and_logs_audit(): void
     {
-        $legacyAdmin = User::factory()->create([
-            'name' => 'Legacy Admin',
-            'email' => 'legacy-admin@example.com',
+        $secUser = User::factory()->create([
+            'name' => 'Security Officer',
+            'email' => 'security@gmail.com',
             'password' => Hash::make('Secret123!'),
         ]);
-        $legacyAdmin->syncRoles(['admin']);
-        $token = $legacyAdmin->createToken('web-session');
+        $secUser->syncRoles(['security']);
+        $secToken = $secUser->createToken('web');
 
-        $this->assertSame(1, User::role('admin', 'sanctum')->count());
+        $hiddenSa = User::factory()->create([
+            'name' => 'Hidden Super Admin',
+            'email' => 'superadmin@gmail.com',
+        ]);
+        $hiddenSa->syncRoles(['super-admin']);
 
-        $migrated = app(RoleMigrationService::class)->migrateAdminToSuperAdmin();
+        $migrated = app(RoleMigrationService::class)->migrateUsersToAdmin(['security@gmail.com']);
 
         $this->assertCount(1, $migrated);
-        $this->assertSame('legacy-admin@example.com', $migrated[0]['email']);
-        $this->assertSame(0, User::role('admin', 'sanctum')->count());
-
-        $legacyAdmin->refresh();
-        $this->assertTrue($legacyAdmin->hasRole('super-admin'));
-        $this->assertFalse($legacyAdmin->hasRole('admin'));
-        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertTrue($secUser->fresh()->hasRole('admin'));
+        $this->assertFalse($secUser->fresh()->hasRole('security'));
+        $this->assertTrue($hiddenSa->fresh()->hasRole('super-admin'));
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $secToken->accessToken->id]);
 
         $this->assertTrue(
             DB::table('audit_logs')
-                ->where('event', 'role_migrated_admin_to_super_admin')
-                ->where('content', 'like', '%legacy-admin@example.com%')
+                ->where('event', 'role_migrated_to_admin')
+                ->where('content', 'like', '%security@gmail.com%')
                 ->exists()
         );
     }
 
-    public function test_roles_api_excludes_admin_and_assigning_admin_returns_422(): void
+    public function test_roles_api_hides_super_admin_and_security_and_assigning_them_returns_422(): void
     {
-        $superAdmin = User::factory()->create(['email' => 'sa-merge@example.com']);
+        $superAdmin = User::factory()->create(['email' => 'sa-5role@example.com']);
         $superAdmin->syncRoles(['super-admin']);
 
         $store = Store::create([
-            'code' => 'HO-MRG',
+            'code' => 'HO-5R',
             'name' => 'Head Office',
-            'brand' => 'HIP',
+            'brand' => 'TC',
             'city' => 'Jakarta',
             'type' => Store::TYPE_HEAD_OFFICE,
             'is_active' => true,
@@ -78,46 +78,40 @@ class AdminRoleMergeTest extends TestCase
 
         Sanctum::actingAs($superAdmin);
 
-        // /api/v1/roles and paginated endpoint must not contain 'admin'
         $listRes = $this->getJson('/api/v1/roles')->assertOk();
         $roleNames = collect($listRes->json('data'))->pluck('name')->all();
-        $this->assertNotContains('admin', $roleNames);
-        $this->assertContains('super-admin', $roleNames);
+        $this->assertContains('admin', $roleNames);
+        $this->assertNotContains('super-admin', $roleNames);
+        $this->assertNotContains('security', $roleNames);
 
-        $paginatedRes = $this->getJson('/api/v1/roles/all/paginated')->assertOk();
-        $paginatedNames = collect($paginatedRes->json('data.data'))->pluck('name')->all();
-        $this->assertNotContains('admin', $paginatedNames);
+        // Assigning hidden roles via API returns 422
+        foreach (['super-admin', 'security'] as $hiddenRole) {
+            $this->postJson('/api/v1/employees', [
+                'name' => 'Attempt Hidden',
+                'email' => "attempt-{$hiddenRole}@example.com",
+                'password' => 'Secret123!',
+                'roles' => [$hiddenRole],
+                'identity_number' => '317199998888777'.($hiddenRole === 'security' ? '1' : '2'),
+                'phone' => '081234567890',
+                'date_of_birth' => '1995-01-01',
+                'gender' => 'male',
+                'place_of_birth' => 'Jakarta',
+                'address' => 'Jl. Sudirman',
+                'city' => 'Jakarta',
+                'postal_code' => '10110',
+                'store_id' => $store->id,
+            ])->assertStatus(422)
+                ->assertJsonValidationErrors(['roles.0']);
+        }
 
-        // Direct show of legacy admin role ID returns 404
-        $adminRole = Role::where('name', 'admin')->where('guard_name', 'sanctum')->firstOrFail();
-        $this->getJson("/api/v1/roles/{$adminRole->id}")->assertStatus(404);
-
-        // Assigning 'admin' on employee create returns 422
-        $this->postJson('/api/v1/employees', [
-            'name' => 'Attempt Admin',
-            'email' => 'attempt-admin@example.com',
-            'password' => 'Secret123!',
-            'roles' => ['admin'],
-            'identity_number' => '3171999988887777',
-            'phone' => '081234567890',
-            'date_of_birth' => '1995-01-01',
-            'gender' => 'male',
-            'place_of_birth' => 'Jakarta',
-            'address' => 'Jl. Sudirman',
-            'city' => 'Jakarta',
-            'postal_code' => '10110',
-            'store_id' => $store->id,
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['roles.0']);
-
-        // Assigning 'admin' on employee update returns 422
-        $targetUser = User::factory()->create(['email' => 'emp-target@example.com']);
+        // Update employee to hidden role also returns 422
+        $targetUser = User::factory()->create(['email' => 'emp-5r@example.com']);
         $targetUser->syncRoles(['employee']);
         $profile = EmployeeProfile::create([
             'user_id' => $targetUser->id,
-            'code' => 'EMP-MRG-001',
-            'identity_number' => '3171000011112222',
-            'phone' => '081299998888',
+            'code' => 'EMP-5R-001',
+            'identity_number' => '3171000011112229',
+            'phone' => '081299998881',
             'date_of_birth' => '1995-05-05',
             'gender' => 'male',
             'place_of_birth' => 'Jakarta',
@@ -139,80 +133,80 @@ class AdminRoleMergeTest extends TestCase
         ]);
 
         $this->putJson("/api/v1/employees/{$profile->id}", [
-            'roles' => ['admin'],
+            'roles' => ['security'],
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['roles.0']);
     }
 
-    public function test_super_admin_retains_all_merged_admin_capabilities(): void
+    public function test_admin_has_explicit_operational_and_security_permissions_but_403_on_rbac(): void
     {
-        config(['features.brand_protection' => true]);
+        $admin = User::factory()->create(['email' => 'admin-caps@example.com']);
+        $admin->syncRoles(['admin']);
 
-        $superAdmin = User::factory()->create(['email' => 'sa-caps@example.com']);
-        $superAdmin->syncRoles(['super-admin']);
+        $otherAdmin = User::factory()->create(['email' => 'other-admin@example.com']);
+        $otherAdmin->syncRoles(['admin']);
 
-        Sanctum::actingAs($superAdmin);
+        $hiddenSuperAdmin = User::factory()->create(['email' => 'hidden-sa@example.com']);
+        $hiddenSuperAdmin->syncRoles(['super-admin']);
 
-        // Payroll
+        Sanctum::actingAs($admin);
+
+        // Operational & Security endpoints succeed via explicit permissions
         $this->getJson('/api/v1/payrolls/statistics')->assertOk();
-        // Account security (lock/unlock/reset MFA)
         $this->getJson('/api/v1/account-security/users')->assertOk();
-        // Audit log export / view
         $this->getJson('/api/v1/cti/audit-logs')->assertOk();
-        // Profile change request review
         $this->getJson('/api/v1/profile-change-requests')->assertOk();
-        // Brand protection & email breach check-any history
-        $this->getJson('/api/v1/cti/brand-scans/latest')->assertOk();
         $this->getJson('/api/v1/cti/breach-checks/all/paginated')->assertOk();
-        // DNS monitor & monitored domains
-        $this->getJson('/api/v1/cti/dns-monitor')->assertOk();
-        $this->getJson('/api/v1/cti/monitored-domains')->assertOk();
-    }
 
-    public function test_security_cannot_lock_or_reset_mfa_of_super_admin(): void
-    {
-        $security = User::factory()->create(['email' => 'sec-guard@example.com']);
-        $security->syncRoles(['security']);
+        // RBAC management remains 403 for admin
+        $this->getJson('/api/v1/roles')->assertStatus(403);
+        $this->getJson('/api/v1/permissions')->assertStatus(403);
 
-        $superAdmin = User::factory()->create(['email' => 'sa-protected@example.com']);
-        $superAdmin->syncRoles(['super-admin']);
+        // Admin cannot self-lock or self-reset MFA -> 422
+        $this->postJson("/api/v1/account-security/users/{$admin->id}/lock", [
+            'reason' => 'Self lock should fail cleanly',
+        ])->assertStatus(422);
+        $this->postJson("/api/v1/account-security/users/{$admin->id}/reset-mfa")
+            ->assertStatus(422);
 
-        Sanctum::actingAs($security);
+        // Admin CAN lock & reset MFA of another admin
+        $this->postJson("/api/v1/account-security/users/{$otherAdmin->id}/reset-mfa")
+            ->assertOk();
+        $this->postJson("/api/v1/account-security/users/{$otherAdmin->id}/lock", [
+            'reason' => 'Suspicious session detected on another admin',
+        ])->assertOk();
 
-        $this->postJson("/api/v1/account-security/users/{$superAdmin->id}/lock", [
-            'reason' => 'Unauthorized attempt against super admin',
+        // Admin CANNOT lock or reset MFA of hidden super-admin -> 403
+        $this->postJson("/api/v1/account-security/users/{$hiddenSuperAdmin->id}/lock", [
+            'reason' => 'Attempt against hidden super-admin',
         ])->assertStatus(403);
-
-        $this->postJson("/api/v1/account-security/users/{$superAdmin->id}/reset-mfa")
+        $this->postJson("/api/v1/account-security/users/{$hiddenSuperAdmin->id}/reset-mfa")
             ->assertStatus(403);
     }
 
-    public function test_super_admin_without_mfa_can_login_and_access_menus_when_not_enforced(): void
+    public function test_admin_without_mfa_can_login_when_mfa_is_optional(): void
     {
         config([
             'mfa.enabled' => true,
-            'mfa.enforce_roles' => ['security'],
+            'mfa.enforce_roles' => [],
         ]);
 
-        $superAdmin = User::factory()->create([
-            'email' => 'sa-optional-mfa@example.com',
+        $admin = User::factory()->create([
+            'email' => 'admin-opt-mfa@example.com',
             'password' => Hash::make('Secret123!'),
         ]);
-        $superAdmin->syncRoles(['super-admin']);
+        $admin->syncRoles(['admin']);
 
         $loginRes = $this->postJson('/api/v1/login', [
-            'email' => 'sa-optional-mfa@example.com',
+            'email' => 'admin-opt-mfa@example.com',
             'password' => 'Secret123!',
         ])->assertOk()
             ->assertJsonPath('data.mfa_enabled', false)
             ->assertJsonPath('data.mfa_setup_required', false);
 
         $token = $loginRes->json('data.token');
-        $this->assertNotEmpty($token);
-
         app('auth')->forgetGuards();
 
-        $this->withToken($token)->getJson('/api/v1/roles')->assertOk();
-        $this->withToken($token)->getJson('/api/v1/settings')->assertOk();
+        $this->withToken($token)->getJson('/api/v1/cti/audit-logs')->assertOk();
     }
 }

@@ -38,7 +38,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'string', 'in:active,locked'],
-            'role' => ['nullable', 'string', 'max:50', 'not_in:admin,Admin,ADMIN'],
+            'role' => ['nullable', 'string', 'max:50', 'not_in:super-admin,Super-Admin,security,Security'],
             'row_per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -59,6 +59,10 @@ class AccountSecurityController extends Controller implements HasMiddleware
             ])
             ->orderByDesc('locked_at')
             ->orderBy('name');
+
+        if (! $actor->hasRole('super-admin')) {
+            $query->whereDoesntHave('roles', fn ($rq) => $rq->where('name', 'super-admin'));
+        }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -121,7 +125,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
                 'last_login_at' => $lastLoginMap[$u->id] ?? null,
                 'can_lock' => $actor->id !== $u->id && $canManage && ! $u->isLocked(),
                 'can_unlock' => $actor->id !== $u->id && $canManage && $u->isLocked(),
-                'can_reset_mfa' => $canManage,
+                'can_reset_mfa' => $actor->id !== $u->id && $canManage,
             ];
         })->values();
 
@@ -285,6 +289,10 @@ class AccountSecurityController extends Controller implements HasMiddleware
     public function resetMfa(Request $request, User $user): JsonResponse
     {
         $actor = $request->user();
+
+        if ($actor->id === $user->id) {
+            return ResponseHelper::jsonResponse(false, 'You cannot reset MFA for your own account here.', null, 422);
+        }
 
         if (! $this->canManageTarget($actor, $user)) {
             return ResponseHelper::jsonResponse(

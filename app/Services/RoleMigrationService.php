@@ -62,4 +62,61 @@ class RoleMigrationService
 
         return $migrated;
     }
+
+    /**
+     * Consolidate specified accounts (e.g. legacy admin/security accounts) to the 'admin' role,
+     * preserving the hidden system super-admin account(s) untouched.
+     *
+     * @param  array<int, string>  $targetEmails
+     * @return array<int, array{id: int, name: string, email: string, previous_roles: array<int, string>}>
+     */
+    public function migrateUsersToAdmin(array $targetEmails, ?User $actor = null, ?Request $request = null): array
+    {
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'sanctum']);
+
+        $normalizedEmails = array_values(array_filter(array_map(
+            static fn (string $e): string => strtolower(trim($e)),
+            $targetEmails
+        )));
+
+        if (empty($normalizedEmails)) {
+            return [];
+        }
+
+        $users = User::query()
+            ->whereIn(DB::raw('LOWER(email)'), $normalizedEmails)
+            ->orderBy('id')
+            ->get();
+
+        $migrated = [];
+
+        foreach ($users as $user) {
+            DB::transaction(function () use ($user, $actor, $request, &$migrated): void {
+                $previousRoles = $user->getRoleNames()->values()->all();
+
+                $user->syncRoles(['admin']);
+                $user->tokens()->delete();
+
+                $this->auditLogger->log('role_migrated_to_admin', $actor ?? $user, $request, [
+                    'target_user_id' => $user->id,
+                    'target_name' => $user->name,
+                    'target_email' => $user->email,
+                    'previous_roles' => $previousRoles,
+                    'new_role' => 'admin',
+                    'tokens_revoked' => true,
+                ], 200);
+
+                $migrated[] = [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'previous_roles' => $previousRoles,
+                ];
+            });
+        }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $migrated;
+    }
 }

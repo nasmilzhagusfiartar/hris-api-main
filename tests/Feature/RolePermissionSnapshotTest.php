@@ -379,11 +379,17 @@ class RolePermissionSnapshotTest extends TestCase
         }
     }
 
-    public function test_legacy_admin_role_is_hidden_from_roles_repository_listing(): void
+    public function test_hidden_roles_are_excluded_from_roles_repository_listing(): void
     {
         $roles = app(\App\Interfaces\RoleRepositoryInterface::class)->getAll(null, null, true);
+        $names = $roles->pluck('name')->all();
 
-        $this->assertNotContains('admin', $roles->pluck('name')->all());
-        $this->assertContains('super-admin', $roles->pluck('name')->all());
+        $this->assertNotContains('super-admin', $names);
+        $this->assertNotContains('security', $names);
+        $this->assertContains('admin', $names);
+        $this->assertContains('hr', $names);
+        $this->assertContains('finance', $names);
+        $this->assertContains('manager', $names);
+        $this->assertContains('employee', $names);
     }
 }

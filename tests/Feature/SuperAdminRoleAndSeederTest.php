@@ -163,26 +163,23 @@ class SuperAdminRoleAndSeederTest extends TestCase
         $superAdmin->delete();
     }
 
-    public function test_only_super_admin_can_assign_super_admin_role(): void
+    public function test_hidden_super_admin_role_cannot_be_assigned_via_api(): void
     {
         $admin = $this->createUserWithRole('admin');
         $targetUser = $this->createUserWithRole('employee');
         $targetProfile = $this->createEmployeeProfileForUser($targetUser, 'EMP999');
 
-        // Admin cannot promote user to super-admin
+        // Assigning hidden super-admin role via API returns 422
         Sanctum::actingAs($admin);
         $this->putJson("/api/v1/employees/{$targetProfile->id}", [
             'roles' => ['super-admin'],
-        ])->assertStatus(403);
+        ])->assertStatus(422);
 
-        // Super Admin CAN promote user to super-admin
         $superAdmin = $this->createUserWithRole('super-admin');
         Sanctum::actingAs($superAdmin);
         $this->putJson("/api/v1/employees/{$targetProfile->id}", [
             'roles' => ['super-admin'],
-        ])->assertStatus(200);
-
-        $this->assertTrue($targetUser->fresh()->hasRole('super-admin'));
+        ])->assertStatus(422);
     }
 
     public function test_non_super_admin_cannot_reset_mfa_of_super_admin_but_super_admin_can_reset_all(): void
@@ -252,8 +249,8 @@ class SuperAdminRoleAndSeederTest extends TestCase
 
         $admin = User::where('email', 'admin@gmail.com')->first();
         $this->assertNotNull($admin);
-        $this->assertTrue($admin->hasRole('super-admin'));
-        $this->assertFalse($admin->hasRole('admin'));
+        $this->assertTrue($admin->hasRole('admin'));
+        $this->assertFalse($admin->hasRole('super-admin'));
         $this->assertNotNull($admin->employeeProfile);
         $this->assertNotNull($admin->employeeProfile->jobInformation);
         $this->assertNotNull($admin->employeeProfile->bankInformation);
