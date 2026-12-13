@@ -217,17 +217,78 @@ test('settings endpoints enforce role permissions for company vs personal settin
         'work_days_per_week' => 5,
     ])->assertStatus(403);
 
+    // Email notification preferences endpoint is disabled (404)
     $this->putJson('/api/v1/settings/notifications', [
         'email_leave_request' => false,
         'push_task_assigned' => true,
-    ])->assertStatus(200)
-        ->assertJsonPath('data.email_leave_request', false);
+    ])->assertStatus(404);
 
     $this->postJson('/api/v1/settings/change-password', [
         'current_password' => 'empsecret123',
         'new_password' => 'NewSecret456',
         'new_password_confirmation' => 'NewSecret456',
     ])->assertStatus(200);
+});
+
+test('all notifications use database channel only without sending mail', function () {
+    \Illuminate\Support\Facades\Mail::fake();
+
+    $user = User::factory()->create();
+    $user->assignRole('employee');
+
+    $profile = EmployeeProfile::create([
+        'user_id' => $user->id,
+        'code' => 'EMP-MAIL01',
+        'identity_number' => '3333444455556666',
+        'phone' => '081234567890',
+        'date_of_birth' => '1995-01-01',
+        'gender' => 'male',
+        'place_of_birth' => 'Jakarta',
+        'address' => 'Jakarta',
+        'city' => 'Jakarta',
+        'postal_code' => '10110',
+    ]);
+
+    $leave = \App\Models\LeaveRequest::create([
+        'employee_id' => $profile->id,
+        'leave_type' => 'annual_leave',
+        'start_date' => now()->addDays(2)->toDateString(),
+        'end_date' => now()->addDays(3)->toDateString(),
+        'total_days' => 2,
+        'reason' => 'Family trip',
+        'status' => 'pending',
+    ]);
+
+    $payroll = \App\Models\Payroll::create([
+        'salary_month' => now()->format('Y-m-01'),
+        'status' => 'paid',
+    ]);
+    $payrollDetail = \App\Models\PayrollDetail::create([
+        'payroll_id' => $payroll->id,
+        'employee_id' => $profile->id,
+        'original_salary' => 5000000,
+        'final_salary' => 5000000,
+        'working_days' => 22,
+        'attended_days' => 22,
+        'sick_days' => 0,
+        'absent_days' => 0,
+    ]);
+
+    $notifications = [
+        new \App\Notifications\LeaveRequestCreated($leave),
+        new \App\Notifications\LeaveRequestApproved($leave),
+        new \App\Notifications\LeaveRequestRejected($leave),
+        new \App\Notifications\PayrollPaid($payrollDetail),
+        new \App\Notifications\AccountUnlockedNotification(true),
+    ];
+
+    foreach ($notifications as $notification) {
+        expect($notification->via($user))->toBe(['database']);
+        $user->notifyNow($notification);
+    }
+
+    expect($user->notifications()->count())->toBe(count($notifications));
+    \Illuminate\Support\Facades\Mail::assertNothingSent();
 });
 
 test('database notifications endpoints return unread count and mark notifications as read', function () {

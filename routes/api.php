@@ -237,10 +237,9 @@ Route::prefix('v1')
                 ->middleware('throttle:10,1');
             Route::get('reports/activity-log', [ReportController::class, 'activityLog']);
 
-            // Settings routes
+            // Settings routes (notification email preferences disabled -> 404)
             Route::get('settings', [SettingController::class, 'index']);
             Route::match(['put', 'post'], 'settings/company', [SettingController::class, 'updateCompany']);
-            Route::match(['put', 'post'], 'settings/notifications', [SettingController::class, 'updateNotifications']);
 
             // Notifications routes
             Route::get('notifications', [NotificationController::class, 'index']);
