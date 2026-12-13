@@ -25,9 +25,7 @@ class SettingRepository implements SettingRepositoryInterface
             'payroll_pay_day' => 28,
             'work_days_by_location' => [
                 'office' => [1, 2, 3, 4, 5],
-                'event' => [1, 2, 3, 4, 5, 6, 7],
                 'remote' => [1, 2, 3, 4, 5],
-                'store' => [1, 2, 3, 4, 5, 6],
             ],
         ];
     }

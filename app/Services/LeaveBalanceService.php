@@ -11,58 +11,27 @@ use Illuminate\Validation\ValidationException;
 class LeaveBalanceService
 {
     public function __construct(
-        private SettingRepositoryInterface $settingRepository
+        private WorkingDayCalculator $workingDayCalculator
     ) {}
 
     /**
-     * Resolve configured ISO working days (1=Mon..7=Sun) for an employee's work location.
+     * Resolve configured ISO working days (1=Mon..7=Sun) for an employee's schedule.
      *
      * @return list<int>
      */
     public function getWorkingDaysForEmployee(EmployeeProfile $employee): array
     {
-        $employee->loadMissing('jobInformation');
-        $rawLocation = $employee->jobInformation?->work_location;
-        $location = $rawLocation instanceof \BackedEnum
-            ? strtolower((string) $rawLocation->value)
-            : strtolower((string) ($rawLocation ?? 'office'));
-
-        if ($location === 'head_office' || $location === '') {
-            $location = 'office';
-        }
-
-        $companySettings = $this->settingRepository->getCompanySettings();
-        $map = $companySettings['work_days_by_location'] ?? [];
-
-        if (! empty($map[$location]) && is_array($map[$location])) {
-            return array_values(array_map('intval', $map[$location]));
-        }
-
-        return match ($location) {
-            'store' => [1, 2, 3, 4, 5, 6],
-            'event' => [1, 2, 3, 4, 5, 6, 7],
-            default => [1, 2, 3, 4, 5],
-        };
+        return $this->workingDayCalculator->getIsoWorkingDays($employee);
     }
 
     /**
-     * Count working days between $startDate and $endDate (inclusive) based on employee location working days.
+     * Count leave working days between $startDate and $endDate (inclusive) based on employee schedule.
+     * - Office: Mon–Fri working days.
+     * - Shift (store & event): calendar days minus ceil(days / 7) for spans >= 7 days.
      */
     public function countWorkingDays(EmployeeProfile $employee, Carbon $startDate, Carbon $endDate): int
     {
-        $workingDays = $this->getWorkingDaysForEmployee($employee);
-        $cursor = $startDate->copy()->startOfDay();
-        $end = $endDate->copy()->startOfDay();
-
-        $count = 0;
-        while ($cursor->lessThanOrEqualTo($end)) {
-            if (in_array($cursor->dayOfWeekIso, $workingDays, true)) {
-                $count++;
-            }
-            $cursor->addDay();
-        }
-
-        return $count;
+        return $this->workingDayCalculator->countLeaveDays($employee, $startDate, $endDate);
     }
 
     /**

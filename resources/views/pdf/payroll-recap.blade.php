@@ -156,5 +156,6 @@
 
 <div class="footnote">
     Catatan: Karyawan vendor dikecualikan dari perhitungan payroll. Nomor rekening bank tidak ditampilkan demi menjaga kerahasiaan data finansial.
+    Aturan Hari Kerja &amp; Alfa: Kantor/Head Office/Remote = Senin–Jumat tetap (Alfa per tanggal); Toko &amp; Event/Pameran (Shift 6 hari kerja/minggu, 1 hari libur bergilir) = Jatah Libur ceil(hari/7), Hari Kerja = hari - Jatah Libur, Alfa = maks(0, Hari Kerja - (Hadir + Cuti + Sakit + Izin)).
 </div>
 @endsection

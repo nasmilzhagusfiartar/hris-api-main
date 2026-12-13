@@ -228,8 +228,7 @@ class PayrollRepository implements PayrollRepositoryInterface
             $recaps = app(\App\Services\AttendanceRecapCalculator::class)->calculateForEmployees(
                 $activeEmployees,
                 $periodStart,
-                $periodEnd,
-                $workDaysByLocation
+                $periodEnd
             );
 
             $payrollDetails = [];

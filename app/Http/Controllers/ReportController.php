@@ -273,7 +273,7 @@ class ReportController extends Controller implements HasMiddleware
                         'empty_message' => 'Tidak ada data absensi karyawan untuk periode ini.',
                     ],
                 ],
-                'footnote' => 'Catatan: Persentase Kehadiran = Hadir / (Hari Kerja - Cuti - Sakit - Izin) x 100% (tampil "—" jika pembagi 0). Alfa adalah hari kerja tanpa kehadiran dan tanpa cuti/sakit/izin yang disetujui, dihitung dengan aturan yang sama seperti potongan payroll.',
+                'footnote' => 'Catatan: Persentase Kehadiran = Hadir / (Hari Kerja - Cuti - Sakit - Izin) x 100% (tampil "—" jika pembagi 0). Aturan Hari Kerja & Alfa: (1) Kantor/Head Office/Remote = Senin–Jumat tetap, Alfa dihitung per tanggal tanpa absensi/cuti disetujui; (2) Toko & Event/Pameran (Shift 6 hari kerja/minggu, 1 hari libur bergilir) = Jatah Libur ceil(hari/7), Hari Kerja = hari - Jatah Libur, Alfa = maks(0, Hari Kerja - (Hadir + Cuti + Sakit + Izin)). Dihitung mulai tanggal masuk (start date) dan sama dengan aturan potongan payroll.',
             ])
                 ->setOption('isRemoteEnabled', false)
                 ->setOption('isPhpEnabled', true)

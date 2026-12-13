@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
 class WeeklyAttendanceService
 {
     public function __construct(
-        private LeaveBalanceService $leaveBalanceService
+        private WorkingDayCalculator $workingDayCalculator
     ) {}
 
     /**
@@ -168,7 +168,11 @@ class WeeklyAttendanceService
         $rows = [];
 
         foreach ($employees as $employee) {
-            $workingDays = $this->leaveBalanceService->getWorkingDaysForEmployee($employee);
+            $scheduleType = $this->workingDayCalculator->resolveScheduleType($employee);
+            $isShift = $scheduleType === WorkingDayCalculator::SCHEDULE_SHIFT;
+            $workingDays = $this->workingDayCalculator->getIsoWorkingDays($employee);
+            $expectedWorkingDays = $isShift ? 6 : 5;
+
             $empAttendances = ($attendances->get($employee->id) ?? collect())
                 ->keyBy(fn (Attendance $a) => Carbon::parse($a->date)->toDateString());
             $empLeaves = $approvedLeaves->get($employee->id) ?? collect();
@@ -181,6 +185,7 @@ class WeeklyAttendanceService
                 'leave' => 0,
                 'absent' => 0,
                 'non_working' => 0,
+                'off_or_absent' => 0,
             ];
 
             foreach ($days as $day) {
@@ -214,6 +219,9 @@ class WeeklyAttendanceService
                             ? $matchingLeave->leave_type->value
                             : (string) $matchingLeave->leave_type;
                         $status = $this->normalizeLeaveType($leaveType);
+                    } elseif ($isShift) {
+                        // Shift staff have 1 rotating day off per week: do not label a single day as "Absent"
+                        $status = $dateStr <= $todayStr ? 'off_or_absent' : 'upcoming';
                     } elseif (! $isWorkingDay) {
                         $status = 'non_working';
                     } elseif ($dateStr < $todayStr) {
@@ -242,6 +250,8 @@ class WeeklyAttendanceService
                 'employee_code' => $employee->code,
                 'employee_name' => $employee->user?->name ?? 'Employee',
                 'location' => $employee->jobInformation?->store?->name ?? 'Head Office',
+                'schedule_type' => $scheduleType,
+                'expected_working_days' => $expectedWorkingDays,
                 'working_days' => $workingDays,
                 'days' => $dayStatuses,
                 'summary' => $summary,

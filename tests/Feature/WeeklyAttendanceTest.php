@@ -97,7 +97,15 @@ class WeeklyAttendanceTest extends TestCase
 
     public function test_employee_can_view_own_weekly_attendance_with_statuses_and_non_working_days(): void
     {
-        [$empUser, $empProfile] = $this->createEmployee('employee', $this->storeA, 'office');
+        $headOffice = Store::create([
+            'name' => 'Head Office Test',
+            'code' => 'HO-TEST',
+            'brand' => 'Toys City',
+            'city' => 'Jakarta',
+            'type' => 'head_office',
+            'is_active' => true,
+        ]);
+        [$empUser, $empProfile] = $this->createEmployee('employee', $headOffice, 'office');
 
         // Use last week (all days in the past) so Mon-Fri working days are deterministic
         $monday = Carbon::now('Asia/Jakarta')->subWeek()->startOfWeek(Carbon::MONDAY);
