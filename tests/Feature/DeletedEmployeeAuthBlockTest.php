@@ -80,9 +80,10 @@ class DeletedEmployeeAuthBlockTest extends TestCase
         $this->deleteJson("/api/v1/employees/{$empProfile->id}")
             ->assertStatus(200);
 
-        // User is deactivated and all Sanctum tokens are revoked
-        $empUser->refresh();
+        // User is deactivated, soft-deleted, and all Sanctum tokens are revoked
+        $empUser = User::withTrashed()->findOrFail($empUser->id);
         $this->assertFalse((bool) $empUser->is_active);
+        $this->assertNotNull($empUser->deleted_at);
         $this->assertSame(0, $empUser->tokens()->count());
 
         // 3. Old token is rejected
@@ -91,20 +92,18 @@ class DeletedEmployeeAuthBlockTest extends TestCase
             ->getJson('/api/v1/me')
             ->assertStatus(401);
 
-        // 4. Even if a token existed on a deactivated user, active.user middleware blocks it (403)
+        // 4. Even if a token existed on a soft-deleted user, Sanctum rejects it (401)
         $forcedToken = $empUser->createToken('forced')->plainTextToken;
         $this->app['auth']->forgetGuards();
         $this->withHeader('Authorization', 'Bearer '.$forcedToken)
             ->getJson('/api/v1/me')
-            ->assertStatus(403)
-            ->assertJsonPath('message', EnsureUserIsActive::DEACTIVATED_MESSAGE);
+            ->assertStatus(401);
 
-        // 5. Fresh login attempt is rejected with 403 + exact message
+        // 5. Fresh login attempt is rejected (401)
         $this->postJson('/api/v1/login', [
             'email' => 'deleted-emp@example.com',
             'password' => 'Secret123!',
-        ])->assertStatus(403)
-            ->assertJsonPath('message', EnsureUserIsActive::DEACTIVATED_MESSAGE);
+        ])->assertStatus(401);
 
         // 6. Audit log recorded account_deactivated
         if (Schema::hasTable('audit_logs')) {

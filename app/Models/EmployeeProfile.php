@@ -33,6 +33,10 @@ class EmployeeProfile extends Model
                 'employee deleted',
                 ['employee_profile_id' => $profile->id]
             );
+
+            if (! $user->hasRole('super-admin') && ! $user->trashed()) {
+                $user->delete();
+            }
         });
 
         static::restored(function (EmployeeProfile $profile): void {

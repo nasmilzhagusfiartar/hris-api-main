@@ -37,7 +37,7 @@ class AccountSecurityController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
-            'status' => ['nullable', 'string', 'in:active,locked'],
+            'status' => ['nullable', 'string', 'in:active,locked,inactive'],
             'role' => ['nullable', 'string', 'max:50', 'not_in:super-admin,Super-Admin,security,Security'],
             'row_per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
@@ -49,6 +49,8 @@ class AccountSecurityController extends Controller implements HasMiddleware
         $role = $validated['role'] ?? null;
 
         $query = User::query()
+            ->whereDoesntHave('employeeProfile', fn ($q) => $q->onlyTrashed())
+            ->whereDoesntHave('roles', fn ($rq) => $rq->whereIn('name', ['super-admin', 'security']))
             ->with([
                 'roles:id,name',
                 'lockedBy:id,name',
@@ -60,10 +62,6 @@ class AccountSecurityController extends Controller implements HasMiddleware
             ->orderByDesc('locked_at')
             ->orderBy('name');
 
-        if (! $actor->hasRole('super-admin')) {
-            $query->whereDoesntHave('roles', fn ($rq) => $rq->where('name', 'super-admin'));
-        }
-
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
@@ -71,10 +69,15 @@ class AccountSecurityController extends Controller implements HasMiddleware
             });
         }
 
-        if ($status === 'locked') {
-            $query->whereNotNull('locked_at');
+        if ($status === 'inactive') {
+            $query->where('is_active', false);
+        } elseif ($status === 'locked') {
+            $query->where('is_active', true)->whereNotNull('locked_at');
         } elseif ($status === 'active') {
-            $query->whereNull('locked_at');
+            $query->where('is_active', true)->whereNull('locked_at');
+        } else {
+            // Default: hide inactive accounts unless explicitly filtered
+            $query->where('is_active', true);
         }
 
         if ($role) {

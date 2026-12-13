@@ -96,7 +96,7 @@ class AccountSecurityTest extends TestCase
             BankInformation::create([
                 'employee_id' => $profile->id,
                 'bank_name' => 'bca',
-                'account_number' => '1234567890',
+                'account_number' => '123456'.str_pad((string) $n, 4, '0', STR_PAD_LEFT),
                 'account_holder_name' => $user->name,
             ]);
         }
@@ -310,5 +310,56 @@ class AccountSecurityTest extends TestCase
         $this->postJson("/api/v1/account-security/users/{$targetSuperAdmin->id}/unlock", [
             'require_password_change' => false,
         ])->assertStatus(200);
+    }
+
+    public function test_account_security_hides_deleted_employees_inactive_by_default_and_hidden_roles(): void
+    {
+        $admin = $this->makeUserWithRole('admin');
+        $superAdmin = $this->makeUserWithRole('super-admin');
+        $security = $this->makeUserWithRole('security');
+        $activeEmp = $this->makeUserWithRole('employee', false, true);
+        $deletedEmp = $this->makeUserWithRole('employee', false, true);
+        $inactiveEmp = $this->makeUserWithRole('employee', false, false);
+        $inactiveEmp->forceFill(['is_active' => false])->save();
+
+        // Delete employee -> soft-deletes employeeProfile & user
+        Sanctum::actingAs($admin);
+        $this->deleteJson("/api/v1/employees/{$deletedEmp->employeeProfile->id}")
+            ->assertOk();
+
+        $this->assertSoftDeleted('users', ['id' => $deletedEmp->id]);
+
+        // Deleted employee cannot login
+        $this->postJson('/api/v1/login', [
+            'email' => $deletedEmp->email,
+            'password' => 'InitPass123',
+        ])->assertStatus(401);
+
+        // Default list: shows active employee & admin, hides deleted employee, inactive user, super-admin, security
+        $defaultRes = $this->getJson('/api/v1/account-security/users?row_per_page=100')->assertOk();
+        $defaultEmails = collect($defaultRes->json('data.data'))->pluck('email')->all();
+
+        $this->assertContains($activeEmp->email, $defaultEmails);
+        $this->assertNotContains($deletedEmp->email, $defaultEmails);
+        $this->assertNotContains($inactiveEmp->email, $defaultEmails);
+        $this->assertNotContains($superAdmin->email, $defaultEmails);
+        $this->assertNotContains($security->email, $defaultEmails);
+
+        // Inactive filter: shows inactive user, still hides deleted employee, active employee, super-admin, security
+        $inactiveRes = $this->getJson('/api/v1/account-security/users?status=inactive&row_per_page=100')->assertOk();
+        $inactiveEmails = collect($inactiveRes->json('data.data'))->pluck('email')->all();
+
+        $this->assertContains($inactiveEmp->email, $inactiveEmails);
+        $this->assertNotContains($deletedEmp->email, $inactiveEmails);
+        $this->assertNotContains($activeEmp->email, $inactiveEmails);
+        $this->assertNotContains($superAdmin->email, $inactiveEmails);
+        $this->assertNotContains($security->email, $inactiveEmails);
+
+        // Even super-admin cannot see super-admin or security in Account Security list
+        Sanctum::actingAs($superAdmin);
+        $saRes = $this->getJson('/api/v1/account-security/users?row_per_page=100')->assertOk();
+        $saEmails = collect($saRes->json('data.data'))->pluck('email')->all();
+        $this->assertNotContains($superAdmin->email, $saEmails);
+        $this->assertNotContains($security->email, $saEmails);
     }
 }
