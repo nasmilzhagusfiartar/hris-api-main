@@ -17,6 +17,12 @@ class EmployeeDashboardAndSearchTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['features.global_search' => true]);
+    }
+
     public function test_employee_cannot_search_other_employees_and_sees_own_recent_activities(): void
     {
         $empRole = Role::firstOrCreate(['name' => 'employee', 'guard_name' => 'sanctum']);

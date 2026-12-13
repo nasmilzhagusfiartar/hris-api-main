@@ -9,4 +9,5 @@ return [
     | Disabled module endpoints return HTTP 404 and scheduled jobs are skipped.
     */
     'brand_protection' => filter_var(env('FEATURE_BRAND_PROTECTION', false), FILTER_VALIDATE_BOOLEAN),
+    'global_search' => filter_var(env('FEATURE_GLOBAL_SEARCH', false), FILTER_VALIDATE_BOOLEAN),
 ];

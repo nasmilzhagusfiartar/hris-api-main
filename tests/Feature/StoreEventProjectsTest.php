@@ -195,7 +195,7 @@ class StoreEventProjectsTest extends TestCase
         $projectId = $res->json('data.id');
         $this->assertEquals($this->storeA->id, $res->json('data.store_id'));
         $this->assertEquals('Atrium Utama Grand Indonesia', $res->json('data.venue'));
-        $this->assertEquals(15000000, (int) $res->json('data.budget'));
+        $this->assertArrayNotHasKey('budget', $res->json('data'));
 
         // Leader automatically added to project_members with role = PIC
         $this->assertDatabaseHas('project_members', [
@@ -239,8 +239,8 @@ class StoreEventProjectsTest extends TestCase
         ])->assertStatus(201);
 
         $projectAId = $resOwn->json('data.id');
-        // Owning store head sees budget
-        $this->assertEquals(2500000, (int) $resOwn->json('data.budget'));
+        // Budget is hidden across all roles
+        $this->assertArrayNotHasKey('budget', $resOwn->json('data'));
 
         // Create project in store B -> 403
         $this->postJson('/api/v1/projects', [
@@ -396,7 +396,7 @@ class StoreEventProjectsTest extends TestCase
         // HR: GET 200 (can view budget as project owner / HR), CAN create/edit/delete projects & tasks across ALL locations (including Head Office)
         Sanctum::actingAs($this->hr);
         $hrShow = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200);
-        $this->assertEquals(50000000, $hrShow->json('data.budget'));
+        $this->assertArrayNotHasKey('budget', $hrShow->json('data'));
 
         // HR creates a Head Office gathering project
         $hrProjectId = $this->postJson('/api/v1/projects', [
@@ -422,10 +422,10 @@ class StoreEventProjectsTest extends TestCase
         ])->assertStatus(201);
         $this->deleteJson("/api/v1/projects/{$hrProjectId}")->assertStatus(200);
 
-        // Finance: GET 200 (WITH budget), POST/PUT/DELETE 403
+        // Finance: GET 200 (budget hidden), POST/PUT/DELETE 403
         Sanctum::actingAs($this->finance);
         $finShow = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200);
-        $this->assertEquals(50000000, (int) $finShow->json('data.budget'));
+        $this->assertArrayNotHasKey('budget', $finShow->json('data'));
         $this->postJson('/api/v1/projects', ['store_id' => $this->storeA->id, 'name' => 'X'])->assertStatus(403);
         $this->putJson("/api/v1/projects/{$projectId}", ['name' => 'Y'])->assertStatus(403);
         $this->deleteJson("/api/v1/projects/{$projectId}")->assertStatus(403);

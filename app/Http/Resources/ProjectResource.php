@@ -74,7 +74,7 @@ class ProjectResource extends JsonResource
             'can_cancel' => ! $this->isReadOnlyStatus() && $isOwner,
             'can_edit_description' => $isOwner,
             'can_manage_members' => ! $this->isReadOnlyStatus() && ($isOwner || $isPic),
-            'can_view_financials' => $canViewFinancials,
+            'can_view_financials' => false,
             'start_date' => $this->start_date instanceof \DateTimeInterface ? $this->start_date->format('Y-m-d') : $this->start_date,
             'end_date' => $this->end_date instanceof \DateTimeInterface ? $this->end_date->format('Y-m-d') : $this->end_date,
             'finished_at' => $this->finished_at?->toIso8601String(),
@@ -95,13 +95,6 @@ class ProjectResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
-
-        if ($canViewFinancials) {
-            $data['budget'] = $this->budget !== null ? (float) (string) $this->budget : null;
-            $data['target_sales'] = $this->supportsSalesTarget() && $this->target_sales !== null
-                ? (float) (string) $this->target_sales
-                : null;
-        }
 
         return $data;
     }
