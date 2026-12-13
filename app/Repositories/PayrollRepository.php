@@ -217,129 +217,39 @@ class PayrollRepository implements PayrollRepositoryInterface
                 throw new \Exception('No active employees found for payroll generation');
             }
 
-            $employeeIds = $activeEmployees->pluck('id')->toArray();
-
-            // Load attendance records within [periodStart, periodEnd] keyed by employee_id -> Y-m-d
-            $attendanceRows = Attendance::whereIn('employee_id', $employeeIds)
-                ->whereBetween('date', [
-                    $periodStart->format('Y-m-d H:i:s'),
-                    $periodEnd->format('Y-m-d H:i:s'),
-                ])
-                ->get(['employee_id', 'date', 'status']);
-
-            $attendanceByEmployee = [];
-            foreach ($attendanceRows as $row) {
-                $dateKey = Carbon::parse($row->date)->format('Y-m-d');
-                $statusVal = $row->status instanceof \BackedEnum ? $row->status->value : (string) $row->status;
-                $attendanceByEmployee[$row->employee_id][$dateKey] = strtolower($statusVal);
-            }
-
-            // Load approved leave requests overlapping [periodStart, periodEnd]
-            $approvedLeaves = LeaveRequest::whereIn('employee_id', $employeeIds)
-                ->where('status', 'approved')
-                ->whereDate('start_date', '<=', $periodEnd->format('Y-m-d'))
-                ->whereDate('end_date', '>=', $periodStart->format('Y-m-d'))
-                ->get(['employee_id', 'start_date', 'end_date']);
-
-            $leaveDatesByEmployee = [];
-            foreach ($approvedLeaves as $leave) {
-                $cursor = Carbon::parse($leave->start_date)->startOfDay();
-                $leaveEnd = Carbon::parse($leave->end_date)->startOfDay();
-                if ($cursor->lt($periodStart)) {
-                    $cursor = $periodStart->copy()->startOfDay();
-                }
-                if ($leaveEnd->gt($periodEnd)) {
-                    $leaveEnd = $periodEnd->copy()->startOfDay();
-                }
-                while ($cursor->lte($leaveEnd)) {
-                    $leaveDatesByEmployee[$leave->employee_id][$cursor->format('Y-m-d')] = true;
-                    $cursor->addDay();
-                }
-            }
-
-            // Working days in the future (when payroll is generated before period_end) are NOT counted as absent
-            $today = now()->startOfDay();
-            $evaluationEnd = $today->lt($periodEnd->copy()->startOfDay())
-                ? $today
-                : $periodEnd->copy()->startOfDay();
+            $recaps = app(\App\Services\AttendanceRecapCalculator::class)->calculateForEmployees(
+                $activeEmployees,
+                $periodStart,
+                $periodEnd,
+                $workDaysByLocation
+            );
 
             $payrollDetails = [];
 
             foreach ($activeEmployees as $employee) {
                 $jobInfo = $employee->jobInformation;
                 $originalSalary = (float) ($jobInfo->monthly_salary ?? 0);
+                $calc = $recaps[$employee->id] ?? [
+                    'full_period_working_days' => 0,
+                    'working_days' => 0,
+                    'present_days' => 0,
+                    'attended_days' => 0,
+                    'late_days' => 0,
+                    'sick_days' => 0,
+                    'permission_days' => 0,
+                    'leave_days' => 0,
+                    'absent_days' => 0,
+                ];
 
-                $workLocation = $jobInfo->work_location instanceof \BackedEnum
-                    ? $jobInfo->work_location->value
-                    : strtolower((string) ($jobInfo->work_location ?? 'office'));
-
-                $allowedDays = $workDaysByLocation[$workLocation]
-                    ?? ($workLocation === 'event'
-                        ? [1, 2, 3, 4, 5, 6, 7]
-                        : ($workLocation === 'store' ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]));
-
-                $employeeStart = $jobInfo->start_date
-                    ? Carbon::parse($jobInfo->start_date)->startOfDay()
-                    : $periodStart->copy()->startOfDay();
-
-                $effectiveStart = $employeeStart->gt($periodStart->copy()->startOfDay())
-                    ? $employeeStart
-                    : $periodStart->copy()->startOfDay();
-
-                $workingDays = 0;
-                $fullPeriodWorkingDays = 0;
-                $presentDays = 0;
-                $lateDays = 0;
-                $sickDays = 0;
-                $permissionDays = 0;
-                $leaveDays = 0;
-                $absentDays = 0;
-
-                $empAttendance = $attendanceByEmployee[$employee->id] ?? [];
-                $empLeaves = $leaveDatesByEmployee[$employee->id] ?? [];
-
-                $cursor = $effectiveStart->copy();
-                $periodEndDay = $periodEnd->copy()->startOfDay();
-                $employeeEndDay = $jobInfo->end_date
-                    ? Carbon::parse($jobInfo->end_date)->startOfDay()
-                    : null;
-                $effectiveEndDay = ($employeeEndDay && $employeeEndDay->lt($periodEndDay))
-                    ? $employeeEndDay
-                    : $periodEndDay;
-
-                while ($cursor->lte($periodEndDay)) {
-                    if (in_array($cursor->dayOfWeekIso, $allowedDays, true)) {
-                        $fullPeriodWorkingDays++;
-
-                        if ($cursor->lte($effectiveEndDay)) {
-                            $workingDays++;
-                            $dateKey = $cursor->format('Y-m-d');
-                            $attStatus = $empAttendance[$dateKey] ?? null;
-
-                            if ($attStatus === 'present') {
-                                $presentDays++;
-                            } elseif ($attStatus === 'late') {
-                                // Late is recorded, NOT deducted
-                                $lateDays++;
-                            } elseif ($attStatus === 'sick') {
-                                // Sick is NOT deducted
-                                $sickDays++;
-                            } elseif ($attStatus === 'permission') {
-                                // Permission is NOT deducted
-                                $permissionDays++;
-                            } elseif (isset($empLeaves[$dateKey])) {
-                                // Approved leave is NOT deducted
-                                $leaveDays++;
-                            } elseif ($attStatus === 'absent') {
-                                $absentDays++;
-                            } elseif ($cursor->lte($evaluationEnd)) {
-                                // Past/current working day with no attendance and no approved leave -> absent
-                                $absentDays++;
-                            }
-                        }
-                    }
-                    $cursor->addDay();
-                }
+                $fullPeriodWorkingDays = (int) $calc['full_period_working_days'];
+                $workingDays = (int) $calc['working_days'];
+                $presentDays = (int) $calc['present_days'];
+                $attendedDays = (int) $calc['attended_days'];
+                $lateDays = (int) $calc['late_days'];
+                $sickDays = (int) $calc['sick_days'];
+                $permissionDays = (int) $calc['permission_days'];
+                $leaveDays = (int) $calc['leave_days'];
+                $absentDays = (int) $calc['absent_days'];
 
                 // Prorated base if employee ended mid-period (end_date < period_end)
                 $proratedBase = $fullPeriodWorkingDays > 0
@@ -353,7 +263,6 @@ class PayrollRepository implements PayrollRepositoryInterface
 
                 $finalSalary = max(0.0, round($proratedBase - $absenceDeduction));
                 $deduction = max(0.0, round($originalSalary - $finalSalary));
-                $attendedDays = $presentDays + $lateDays;
 
                 $payrollDetails[] = [
                     'payroll_id' => $payroll->id,

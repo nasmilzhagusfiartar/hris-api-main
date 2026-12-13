@@ -158,7 +158,8 @@ test('manager only sees attendance report for employees in their managed team wh
 
     $exportHeadings = (new \App\Exports\AttendanceReportExport($hrSummary))->headings();
     expect($exportHeadings)->not->toContain('Late')
-        ->and($exportHeadings)->toContain('Present');
+        ->and($exportHeadings)->toContain('Hadir')
+        ->and($exportHeadings)->toContain('Alfa');
 
     // Bounded attendance export enforces required dates and max 31 days
     $this->getJson('/api/v1/reports/attendance/export?format=xlsx')->assertStatus(422);

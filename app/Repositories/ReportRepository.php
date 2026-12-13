@@ -129,7 +129,7 @@ class ReportRepository implements ReportRepositoryInterface
         $scopedIds = $this->getScopedEmployeeIds($user);
 
         $query = EmployeeProfile::query()
-            ->with(['user', 'jobInformation.team', 'jobInformation.departmentModel', 'teams'])
+            ->with(['user', 'jobInformation.store', 'jobInformation.team', 'jobInformation.departmentModel', 'teams'])
             ->whereDoesntHave('user.roles', function (Builder $rq) {
                 $rq->where('name', 'security');
             });
@@ -254,138 +254,124 @@ class ReportRepository implements ReportRepositoryInterface
         [$startDate, $endDate] = $this->resolveDateRange($filters);
 
         $employees = $this->buildScopedEmployeesQuery($filters, $user)->get();
-        $employeeIds = $employees->pluck('id')->all();
-
-        $attendances = empty($employeeIds)
-            ? collect()
-            : Attendance::query()
-                ->whereIn('employee_id', $employeeIds)
-                ->whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
-                ->get();
-
-        $approvedLeaves = empty($employeeIds)
-            ? collect()
-            : LeaveRequest::query()
-                ->whereIn('employee_id', $employeeIds)
-                ->where('status', 'approved')
-                ->whereDate('start_date', '<=', $endDate->format('Y-m-d'))
-                ->whereDate('end_date', '>=', $startDate->format('Y-m-d'))
-                ->get();
-
-        // 1. Per-employee summary (Hadir, Telat, Izin/Cuti, Sakit, Alpa)
-        $attByEmployee = $attendances->groupBy('employee_id');
-        $leavesByEmployee = $approvedLeaves->groupBy('employee_id');
+        $recaps = app(\App\Services\AttendanceRecapCalculator::class)->calculateForEmployees(
+            $employees,
+            $startDate,
+            $endDate
+        );
 
         $employeesSummary = [];
-        $deptStats = [];
+        $locationStats = [];
 
         $totals = [
+            'working_days' => 0,
             'present' => 0,
-            'late' => 0,
-            'permission' => 0,
+            'leave' => 0,
             'sick' => 0,
+            'permission' => 0,
             'absent' => 0,
+            'incomplete_checkouts' => 0,
         ];
 
         foreach ($employees as $emp) {
-            $empAtt = $attByEmployee->get($emp->id, collect());
-            $empLeaves = $leavesByEmployee->get($emp->id, collect());
-
-            $present = $empAtt->where('status', 'present')->count();
-            $late = $empAtt->where('status', 'late')->count();
-            $sick = $empAtt->where('status', 'sick')->count();
-            $permission = $empAtt->whereIn('status', ['permission', 'leave'])->count()
-                + (int) $empLeaves->sum('total_days');
-            $absent = $empAtt->where('status', 'absent')->count();
-
-            $totalRec = $present + $late + $sick + $permission + $absent;
-            $rate = $totalRec > 0 ? round((($present + $late) / $totalRec) * 100, 1) : 0.0;
+            $calc = $recaps[$emp->id] ?? [
+                'working_days' => 0,
+                'attended_days' => 0,
+                'leave_days' => 0,
+                'sick_days' => 0,
+                'permission_days' => 0,
+                'absent_days' => 0,
+                'incomplete_checkouts' => 0,
+                'attendance_rate' => null,
+            ];
 
             $team = $emp->jobInformation?->team ?: $emp->teams->first();
             $deptRaw = $emp->jobInformation?->departmentModel?->name ?: $team?->department;
             $deptName = is_object($deptRaw) && isset($deptRaw->value)
                 ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? (string) $deptRaw : 'Unassigned');
-            $teamName = $team?->name ?? 'Unassigned';
+                : ($deptRaw ? (string) $deptRaw : '—');
+            $locationName = $emp->jobInformation?->store?->name ?: 'Head Office';
+
+            $workingDays = (int) $calc['working_days'];
+            $present = (int) $calc['attended_days'];
+            $leave = (int) $calc['leave_days'];
+            $sick = (int) $calc['sick_days'];
+            $permission = (int) $calc['permission_days'];
+            $absent = (int) $calc['absent_days'];
+            $incompleteCheckouts = (int) $calc['incomplete_checkouts'];
+            $rate = $calc['attendance_rate'];
 
             $employeesSummary[] = [
                 'employee_id' => $emp->id,
-                'employee_code' => $emp->code ?? ('EMP-' . $emp->id),
+                'employee_code' => $emp->code ?? ('EMP-'.$emp->id),
                 'name' => $emp->user?->name ?? 'N/A',
                 'email' => $emp->user?->email ?? '-',
+                'location' => $locationName,
                 'department' => $deptName,
                 'team_id' => $team?->id,
-                'team_name' => $teamName,
-                'job_title' => $emp->jobInformation?->job_title ?? '-',
+                'team_name' => $team?->name ?? '—',
+                'job_title' => $emp->jobInformation?->job_title ?? '—',
+                'working_days' => $workingDays,
                 'present' => $present,
-                'late' => $late,
-                'permission' => $permission,
+                'leave' => $leave,
                 'sick' => $sick,
+                'permission' => $permission,
                 'absent' => $absent,
-                'total_records' => $totalRec,
+                'incomplete_checkouts' => $incompleteCheckouts,
                 'attendance_rate' => $rate,
             ];
 
+            $totals['working_days'] += $workingDays;
             $totals['present'] += $present;
-            $totals['late'] += $late;
-            $totals['permission'] += $permission;
+            $totals['leave'] += $leave;
             $totals['sick'] += $sick;
+            $totals['permission'] += $permission;
             $totals['absent'] += $absent;
+            $totals['incomplete_checkouts'] += $incompleteCheckouts;
 
-            if (! isset($deptStats[$deptName])) {
-                $deptStats[$deptName] = ['attended' => 0, 'total' => 0];
+            if (! isset($locationStats[$locationName])) {
+                $locationStats[$locationName] = [
+                    'location' => $locationName,
+                    'employee_count' => 0,
+                    'total_present' => 0,
+                    'total_absent' => 0,
+                    'rate_sum' => 0.0,
+                    'rate_count' => 0,
+                ];
             }
-            $deptStats[$deptName]['attended'] += ($present + $late);
-            $deptStats[$deptName]['total'] += $totalRec;
+            $locationStats[$locationName]['employee_count']++;
+            $locationStats[$locationName]['total_present'] += $present;
+            $locationStats[$locationName]['total_absent'] += $absent;
+            if ($rate !== null) {
+                $locationStats[$locationName]['rate_sum'] += $rate;
+                $locationStats[$locationName]['rate_count']++;
+            }
         }
 
-        // 2. Trend by Month
-        $categories = [];
-        $trendPresent = [];
-        $trendLate = [];
-        $trendAbsent = [];
+        usort($employeesSummary, fn ($a, $b) => strcmp($a['name'], $b['name']));
 
-        $cursor = $startDate->copy()->startOfMonth();
-        $endMonth = $endDate->copy()->endOfMonth();
-
-        while ($cursor->lte($endMonth)) {
-            $monthKey = $cursor->format('Y-m');
-            $categories[] = $cursor->format('M Y');
-
-            $monthAtt = $attendances->filter(function ($a) use ($monthKey) {
-                return Carbon::parse($a->date)->format('Y-m') === $monthKey;
-            });
-
-            $trendPresent[] = $monthAtt->where('status', 'present')->count();
-            $trendLate[] = $monthAtt->where('status', 'late')->count();
-            $trendAbsent[] = $monthAtt->where('status', 'absent')->count();
-
-            $cursor->addMonth();
-        }
-
-        // 3. By department
-        $byDepartment = [];
-        foreach ($deptStats as $dept => $st) {
-            $byDepartment[] = [
-                'department' => $dept,
-                'rate' => $st['total'] > 0 ? round(($st['attended'] / $st['total']) * 100, 1) : 0.0,
+        $byLocation = array_values(array_map(function (array $st): array {
+            return [
+                'location' => $st['location'],
+                'employee_count' => $st['employee_count'],
+                'total_present' => $st['total_present'],
+                'total_absent' => $st['total_absent'],
+                'average_rate' => $st['rate_count'] > 0
+                    ? round($st['rate_sum'] / $st['rate_count'], 1)
+                    : null,
             ];
-        }
+        }, $locationStats));
+        usort($byLocation, fn ($a, $b) => strcmp($a['location'], $b['location']));
 
         return [
-            'trend' => [
-                'categories' => $categories,
-                'present' => $trendPresent,
-                'late' => $trendLate,
-                'absent' => $trendAbsent,
-            ],
-            'by_department' => $byDepartment,
+            'by_location' => $byLocation,
             'employees_summary' => $employeesSummary,
             'totals' => $totals,
             'filters' => [
                 'period' => $filters['period'] ?? 'last_6_months',
                 'start_date' => $startDate->toDateString(),
                 'end_date' => $endDate->toDateString(),
+                'store_id' => $filters['store_id'] ?? null,
                 'team_id' => $filters['team_id'] ?? null,
                 'department' => $filters['department'] ?? null,
                 'employee_id' => $filters['employee_id'] ?? null,

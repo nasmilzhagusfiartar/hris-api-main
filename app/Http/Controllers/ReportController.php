@@ -217,41 +217,67 @@ class ReportController extends Controller implements HasMiddleware
                 return Excel::download(new AttendanceReportExport($report['employees_summary'] ?? []), $filename);
             }
 
-            $deptRows = collect($report['by_department'] ?? [])
-                ->map(fn ($d) => [$d['department'] ?? '-', ($d['rate'] ?? 0).'%'])
-                ->values()
-                ->all();
-
-            $empRows = collect($report['employees_summary'] ?? [])
-                ->map(fn ($e) => [
-                    $e['employee_code'] ?? '-',
-                    $e['name'] ?? '-',
-                    $e['department'] ?? '-',
-                    (string) (((int) ($e['present'] ?? 0)) + ((int) ($e['late'] ?? 0))),
-                    (string) ($e['permission'] ?? 0),
-                    (string) ($e['sick'] ?? 0),
-                    (string) ($e['absent'] ?? 0),
-                    ($e['attendance_rate'] ?? 0).'%',
+            $locRows = collect($report['by_location'] ?? [])
+                ->map(fn ($l) => [
+                    $l['location'] ?? '—',
+                    (string) ($l['employee_count'] ?? 0),
+                    (string) ($l['total_present'] ?? 0),
+                    (string) ($l['total_absent'] ?? 0),
+                    $l['average_rate'] !== null ? number_format((float) $l['average_rate'], 1).'%' : '—',
                 ])
                 ->values()
                 ->all();
 
+            $empRows = collect($report['employees_summary'] ?? [])
+                ->values()
+                ->map(fn ($e, $idx) => [
+                    (string) ($idx + 1),
+                    $e['employee_code'] ?? '—',
+                    $e['name'] ?? '—',
+                    $e['location'] ?? '—',
+                    $e['job_title'] ?? '—',
+                    (string) ($e['working_days'] ?? 0),
+                    (string) ($e['present'] ?? 0),
+                    (string) ($e['leave'] ?? 0),
+                    (string) ($e['sick'] ?? 0),
+                    (string) ($e['permission'] ?? 0),
+                    (string) ($e['absent'] ?? 0),
+                    (string) ($e['incomplete_checkouts'] ?? 0),
+                    $e['attendance_rate'] !== null ? number_format((float) $e['attendance_rate'], 1).'%' : '—',
+                ])
+                ->all();
+
             $pdf = Pdf::loadView('pdf.report-generic', [
-                'title' => 'Attendance Summary Report',
+                'title' => 'REKAP ABSENSI KARYAWAN',
                 'meta' => $meta,
+                'infoRows' => [
+                    ['label' => 'Periode', 'value' => $meta['period_label']],
+                    ['label' => 'Filter', 'value' => $meta['filter_summary']],
+                    ['label' => 'Tanggal Cetak', 'value' => $meta['printed_date_id']],
+                    ['label' => 'Jumlah Karyawan', 'value' => count($empRows).' orang'],
+                ],
                 'sections' => [
                     [
-                        'title' => 'Attendance Rate by Department',
-                        'headings' => ['Department', 'Attendance Rate (%)'],
-                        'rows' => $deptRows,
+                        'title' => 'Ringkasan per Lokasi',
+                        'neutral_head' => true,
+                        'headings' => ['Lokasi', 'Jumlah Karyawan', 'Total Hadir', 'Total Alfa', 'Rata-rata Persentase Kehadiran'],
+                        'alignments' => ['left', 'center', 'center', 'center', 'right'],
+                        'rows' => $locRows,
+                        'empty_message' => 'Tidak ada data absensi untuk filter yang dipilih.',
                     ],
                     [
-                        'title' => 'Employee Attendance Breakdown',
-                        'headings' => ['Code', 'Employee', 'Department', 'Present', 'Leave', 'Sick', 'Absent', 'Rate'],
+                        'title' => 'Rincian Absensi per Karyawan',
+                        'headings' => ['No', 'Kode', 'Nama', 'Lokasi', 'Jabatan', 'Hari Kerja', 'Hadir', 'Cuti', 'Sakit', 'Izin', 'Alfa', 'Lupa Check-out', 'Persentase Kehadiran'],
+                        'alignments' => ['center', 'left', 'left', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'right'],
                         'rows' => $empRows,
+                        'empty_message' => 'Tidak ada data absensi karyawan untuk periode ini.',
                     ],
                 ],
-            ])->setOption('isRemoteEnabled', false)->setPaper('a4', 'landscape');
+                'footnote' => 'Catatan: Persentase Kehadiran = Hadir / (Hari Kerja - Cuti - Sakit - Izin) x 100% (tampil "—" jika pembagi 0). Alfa adalah hari kerja tanpa kehadiran dan tanpa cuti/sakit/izin yang disetujui, dihitung dengan aturan yang sama seperti potongan payroll.',
+            ])
+                ->setOption('isRemoteEnabled', false)
+                ->setOption('isPhpEnabled', true)
+                ->setPaper('a4', 'landscape');
 
             return response($pdf->output(), 200, [
                 'Content-Type' => 'application/pdf',
