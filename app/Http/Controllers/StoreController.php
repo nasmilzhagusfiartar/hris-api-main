@@ -149,10 +149,12 @@ class StoreController extends Controller implements HasMiddleware
      * Get active vendor/brand groupings for a specific store/location.
      * Respects Store Head (manager) scope via storeRepository->getById().
      */
-    public function vendors(string|int $id): JsonResponse
+    public function vendors(Request $request, string|int $id): JsonResponse
     {
         try {
             $store = $this->storeRepository->getById($id);
+            $perPage = max(1, min(50, (int) $request->query('row_per_page', 10)));
+            $page = max(1, (int) $request->query('page', 1));
 
             $employees = EmployeeProfile::with(['user', 'jobInformation'])
                 ->whereHas('jobInformation', function ($q) use ($store) {
@@ -183,12 +185,27 @@ class StoreController extends Controller implements HasMiddleware
                 ->sortByDesc('count')
                 ->values();
 
+            $totalVendors = $grouped->count();
+            $lastPage = max(1, (int) ceil($totalVendors / $perPage));
+            $currentPage = min($page, $lastPage);
+            $pagedVendors = $grouped->forPage($currentPage, $perPage)->values();
+            $from = $totalVendors > 0 ? (($currentPage - 1) * $perPage) + 1 : 0;
+            $to = $totalVendors > 0 ? min($totalVendors, $currentPage * $perPage) : 0;
+
             return ResponseHelper::jsonResponse(true, 'Store Vendors Retrieved Successfully', [
                 'store_id' => $store->id,
                 'store_name' => $store->name,
-                'total_vendors' => $grouped->count(),
+                'total_vendors' => $totalVendors,
                 'total_vendor_employees' => $employees->count(),
-                'vendors' => $grouped,
+                'vendors' => $pagedVendors,
+                'meta' => [
+                    'current_page' => $currentPage,
+                    'last_page' => $lastPage,
+                    'per_page' => $perPage,
+                    'total' => $totalVendors,
+                    'from' => $from,
+                    'to' => $to,
+                ],
             ], 200);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Store Not Found', null, 404);
