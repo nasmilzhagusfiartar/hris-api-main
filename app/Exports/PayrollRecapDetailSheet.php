@@ -31,7 +31,7 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
 
     public function title(): string
     {
-        return 'Employee Details';
+        return 'Rincian Karyawan';
     }
 
     public function headings(): array
@@ -46,7 +46,7 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
             'Gaji Pokok (Rp)',
             'Hari Kerja',
             'Hadir',
-            'Tidak Hadir',
+            'Alfa',
             'Potongan (Rp)',
             'Gaji Bersih (Rp)',
             'Status',
@@ -60,20 +60,26 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
 
         foreach ($this->report['employees'] ?? [] as $emp) {
             $no++;
+            $empSt = strtolower((string) ($emp['status'] ?? 'pending'));
+            $empStLabel = match ($empSt) {
+                'paid' => 'Dibayar',
+                'processing' => 'Diproses',
+                default => 'Draft',
+            };
             $rows[] = [
                 $no,
-                $emp['code'] ?? '-',
-                $emp['name'] ?? '-',
-                $emp['location'] ?? '-',
-                $emp['department'] ?? '-',
-                $emp['job_title'] ?? '-',
+                $emp['code'] ?? '—',
+                $emp['name'] ?? '—',
+                $emp['location'] ?? '—',
+                $emp['department'] ?: '—',
+                $emp['job_title'] ?? '—',
                 (float) ($emp['base_salary'] ?? 0),
                 (int) ($emp['working_days'] ?? 0),
                 (int) ($emp['attended_days'] ?? 0),
                 (int) ($emp['absent_days'] ?? 0),
                 (float) ($emp['deductions'] ?? 0),
                 (float) ($emp['net_salary'] ?? 0),
-                ucfirst((string) ($emp['status'] ?? 'pending')),
+                $empStLabel,
             ];
         }
 
@@ -85,7 +91,7 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
         return [
             1 => [
                 'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0C51D9']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'B91C1C']],
                 'alignment' => [
                     'horizontal' => Alignment::HORIZONTAL_CENTER,
                     'vertical' => Alignment::VERTICAL_CENTER,

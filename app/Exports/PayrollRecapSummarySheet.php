@@ -15,6 +15,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithStyles, WithTitle
 {
     use EscapesSpreadsheetFormulas;
+
     /**
      * @param  array<string, mixed>  $report
      * @param  array<string, mixed>  $meta
@@ -26,34 +27,42 @@ class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, 
 
     public function title(): string
     {
-        return 'Summary';
+        return 'Ringkasan';
     }
 
     public function array(): array
     {
         $summary = $this->report['summary'] ?? [];
         $activePeriod = $this->report['active_period'] ?? [];
+        $statusRaw = strtolower((string) ($activePeriod['status'] ?? ''));
+        $statusLabel = match ($statusRaw) {
+            'paid' => 'Dibayar',
+            'processing' => 'Diproses',
+            'pending', 'draft' => 'Draft',
+            default => empty($this->report['employees']) ? 'Belum Dibuat' : ucfirst($statusRaw),
+        };
 
         $rows = [
-            ['REKAP GAJI KARYAWAN (CONFIDENTIAL)'],
+            ['REKAP GAJI KARYAWAN'],
             ['Perusahaan', $this->meta['company_name'] ?? 'PT Toys City'],
-            ['Periode Payroll', $activePeriod['label'] ?? '-'],
-            ['Dibuat Oleh', ($this->meta['actor_name'] ?? 'User').' ('.($this->meta['actor_role'] ?? 'User').')'],
-            ['Waktu Generate', $this->meta['generated_at_wib'] ?? now('Asia/Jakarta')->format('d M Y, H:i').' WIB'],
+            ['Periode Payroll', $this->meta['period_label'] ?? ($activePeriod['label'] ?? '—')],
+            ['Tanggal Gajian', $this->meta['pay_date_label'] ?? '—'],
+            ['Dicetak Oleh', ($this->meta['actor_name'] ?? 'Pengguna').' ('.($this->meta['actor_role'] ?? 'User').')'],
+            ['Waktu Cetak', $this->meta['generated_at_wib'] ?? \App\Helpers\IndonesianDateHelper::formatDateTimeWib()],
             [],
             ['RINGKASAN PAYROLL', 'NILAI'],
-            ['Total Karyawan Dibayar', (int) ($summary['total_employees_paid'] ?? 0)],
+            ['Jumlah Karyawan', (int) ($summary['total_employees_paid'] ?? 0)],
             ['Total Gaji Pokok (Rp)', (float) ($summary['total_base_salary'] ?? 0)],
             ['Total Potongan (Rp)', (float) ($summary['total_deductions'] ?? 0)],
             ['Total Gaji Bersih (Rp)', (float) ($summary['total_net_salary'] ?? 0)],
-            ['Rata-rata Gaji Bersih (Rp)', (float) ($summary['average_net_salary'] ?? 0)],
+            ['Status', $statusLabel],
             [],
             ['REKAP PER LOKASI', 'Jumlah Karyawan', 'Total Gaji Pokok (Rp)', 'Total Potongan (Rp)', 'Total Gaji Bersih (Rp)'],
         ];
 
         foreach ($this->report['by_location'] ?? [] as $loc) {
             $rows[] = [
-                $loc['location'] ?? '-',
+                $loc['location'] ?? '—',
                 (int) ($loc['employees_count'] ?? 0),
                 (float) ($loc['total_base_salary'] ?? 0),
                 (float) ($loc['total_deductions'] ?? 0),
@@ -66,7 +75,7 @@ class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, 
 
         foreach ($this->report['by_department'] ?? [] as $dept) {
             $rows[] = [
-                $dept['department'] ?? '-',
+                $dept['department'] ?: '—',
                 (int) ($dept['employees_count'] ?? 0),
                 (float) ($dept['total_base_salary'] ?? 0),
                 (float) ($dept['total_deductions'] ?? 0),
@@ -80,14 +89,14 @@ class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, 
     public function styles(Worksheet $sheet): array
     {
         return [
-            1 => ['font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0C51D9']]],
-            7 => [
+            1 => ['font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => 'B91C1C']]],
+            8 => [
                 'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0C51D9']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'B91C1C']],
             ],
-            14 => [
+            15 => [
                 'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0C51D9']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '374151']],
             ],
         ];
     }

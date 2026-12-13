@@ -556,23 +556,44 @@ class ReportController extends Controller implements HasMiddleware
             $format = $validated['format'];
             $filename = "payroll-report-{$periodYm}-{$todayYmd}.{$format}";
 
-            $filterParts = [];
+            $locationLabel = 'Semua Lokasi';
             if (! empty($validated['store_id'])) {
-                $filterParts[] = 'Store #'.$validated['store_id'];
-            }
-            if (! empty($validated['department'])) {
-                $filterParts[] = 'Dept: '.$validated['department'];
-            }
-            if (! empty($validated['status'])) {
-                $filterParts[] = 'Status: '.ucfirst($validated['status']);
+                $storeName = Store::where('id', (int) $validated['store_id'])->value('name');
+                $locationLabel = $storeName ?: ('Lokasi #'.$validated['store_id']);
             }
 
+            $activePeriod = $report['active_period'] ?? [];
+            $periodStartDate = $activePeriod['period_start'] ?? null;
+            $periodEndDate = $activePeriod['period_end'] ?? null;
+            if (! $periodStartDate && ! empty($activePeriod['salary_month'])) {
+                $sm = Carbon::parse($activePeriod['salary_month'].'-01');
+                $periodStartDate = $sm->copy()->subMonthNoOverflow()->day(16)->toDateString();
+                $periodEndDate = $sm->copy()->day(15)->toDateString();
+            }
+            $periodLabelLong = ($periodStartDate && $periodEndDate)
+                ? IndonesianDateHelper::formatRange($periodStartDate, $periodEndDate)
+                : ($activePeriod['label'] ?? '—');
+
+            $payrollModel = ! empty($activePeriod['id'])
+                ? \App\Models\Payroll::find((int) $activePeriod['id'])
+                : null;
+            $payDateRaw = $payrollModel?->payment_date ?? $payrollModel?->pay_date;
+            $payDateLabel = $payDateRaw ? IndonesianDateHelper::formatDate($payDateRaw) : '—';
+
+            $printedDateId = IndonesianDateHelper::formatDate($nowWib);
+            $generatedAtWib = IndonesianDateHelper::formatDateTimeWib($nowWib);
+
             $meta = [
-                'company_name' => $company['company_name'] ?? 'PT Toys City',
-                'actor_name' => $actor->name ?? 'User',
+                'company_name' => config('company.name', $company['company_name'] ?? 'PT Toys City'),
+                'actor_name' => $actor->name ?? 'Pengguna',
                 'actor_role' => $actorRoleLabel,
-                'generated_at_wib' => $nowWib->format('d M Y, H:i').' WIB',
-                'filter_summary' => implode(', ', $filterParts),
+                'printed_date_id' => $printedDateId,
+                'generated_at_wib' => $generatedAtWib,
+                'period_label' => $periodLabelLong,
+                'pay_date_label' => $payDateLabel,
+                'location_label' => $locationLabel,
+                'filter_summary' => 'Lokasi: '.$locationLabel,
+                'signer_title' => 'Finance Manager',
             ];
 
             $this->auditLogger->log(
@@ -583,8 +604,8 @@ class ReportController extends Controller implements HasMiddleware
                     'actor_id' => $actor->id,
                     'actor_name' => $actor->name,
                     'actor_roles' => $actorRoles,
-                    'period' => $report['active_period']['label'] ?? null,
-                    'salary_month' => $report['active_period']['salary_month'] ?? null,
+                    'period' => $periodLabelLong,
+                    'salary_month' => $activePeriod['salary_month'] ?? null,
                     'filters' => array_filter([
                         'payroll_id' => $validated['payroll_id'] ?? null,
                         'salary_month' => $validated['salary_month'] ?? null,
@@ -605,10 +626,18 @@ class ReportController extends Controller implements HasMiddleware
             }
 
             $pdf = Pdf::loadView('pdf.payroll-recap', [
+                'title' => 'REKAP GAJI KARYAWAN',
                 'report' => $report,
                 'meta' => $meta,
+                'infoRows' => [
+                    ['label' => 'Periode Payroll', 'value' => $periodLabelLong],
+                    ['label' => 'Tanggal Gajian', 'value' => $payDateLabel],
+                    ['label' => 'Filter', 'value' => 'Lokasi: '.$locationLabel],
+                    ['label' => 'Tanggal Cetak', 'value' => $printedDateId],
+                ],
             ]);
             $pdf->setOption('isRemoteEnabled', false);
+            $pdf->setOption('isPhpEnabled', true);
             $pdf->setPaper('a4', 'landscape');
 
             return response($pdf->output(), 200, [
