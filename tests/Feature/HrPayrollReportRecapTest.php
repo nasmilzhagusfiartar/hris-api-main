@@ -179,12 +179,15 @@ class HrPayrollReportRecapTest extends TestCase
         $this->assertEquals(6000000, (int) $data['summary']['total_base_salary']);
         $this->assertEquals(300000, (int) $data['summary']['total_deductions']);
         $this->assertEquals(5700000, (int) $data['summary']['total_net_salary']);
-
-        // Vendor excluded & bank account number absent
-        $this->assertCount(1, $data['employees']);
-        $this->assertEquals('Budi Internal', $data['employees'][0]['name']);
-        $this->assertArrayNotHasKey('account_number', $data['employees'][0]);
+        $this->assertArrayNotHasKey('average_net_salary', $data['summary']);
+        $this->assertArrayNotHasKey('employees', $data);
         $this->assertStringNotContainsString('888877776666', $res->getContent());
+
+        // Export repository payload excludes vendor & bank account number
+        $exportPayload = app(\App\Interfaces\ReportRepositoryInterface::class)->getPayrollReport(['payroll_id' => $this->payroll->id], $this->hr);
+        $this->assertCount(1, $exportPayload['employees']);
+        $this->assertEquals('Budi Internal', $exportPayload['employees'][0]['name']);
+        $this->assertArrayNotHasKey('account_number', $exportPayload['employees'][0]);
 
         // 2. Export XLSX
         $xlsxRes = $this->get("/api/v1/reports/payroll/export?format=xlsx&payroll_id={$this->payroll->id}");

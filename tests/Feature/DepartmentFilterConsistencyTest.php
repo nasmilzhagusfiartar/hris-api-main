@@ -162,8 +162,8 @@ class DepartmentFilterConsistencyTest extends TestCase
         // 3. Reports (payroll recap & employees report) by department_id
         $repPayRes = $this->getJson("/api/v1/reports/payroll?payroll_id={$payroll->id}&department_id={$itDept->id}");
         $repPayRes->assertStatus(200);
-        $this->assertCount(1, $repPayRes->json('data.employees'));
-        $this->assertSame('Alpha IT Engineer', $repPayRes->json('data.employees.0.name'));
+        $this->assertSame(1, $repPayRes->json('data.summary.total_employees_paid'));
+        $this->assertArrayNotHasKey('employees', $repPayRes->json('data'));
 
         // 4. Attendance paginated by department_id
         $attRes = $this->getJson("/api/v1/attendances/all/paginated?row_per_page=10&department_id={$salesDept->id}");

@@ -397,6 +397,10 @@ class ReportController extends Controller implements HasMiddleware
 
         try {
             $data = $this->reportRepository->getPayrollReport($validated, Auth::user());
+            unset($data['employees']);
+            if (isset($data['summary']) && is_array($data['summary'])) {
+                unset($data['summary']['average_net_salary']);
+            }
 
             return ResponseHelper::jsonResponse(true, 'Payroll Report Retrieved Successfully', $data, 200);
         } catch (\Throwable $e) {
