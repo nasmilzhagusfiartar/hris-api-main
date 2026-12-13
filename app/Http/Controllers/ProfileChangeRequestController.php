@@ -181,7 +181,7 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'status' => ['nullable', 'string', 'in:'.implode(',', ProfileChangeRequest::STATUSES)],
+            'status' => ['nullable', 'string', 'in:all,'.implode(',', ProfileChangeRequest::STATUSES)],
             'store_id' => ['nullable', 'integer', 'min:1'],
             'section' => ['nullable', 'string', 'in:'.implode(',', ProfileChangeRequest::SECTIONS)],
             'search' => ['nullable', 'string', 'max:120'],
@@ -189,6 +189,7 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
         ]);
 
         $perPage = (int) ($validated['row_per_page'] ?? 15);
+        $statusFilter = $validated['status'] ?? ProfileChangeRequest::STATUS_PENDING;
 
         $query = ProfileChangeRequest::with([
             'employeeProfile.user',
@@ -196,7 +197,7 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
             'reviewer',
             'attachments',
         ])
-            ->when(! empty($validated['status']), fn (Builder $q) => $q->where('status', $validated['status']))
+            ->when($statusFilter !== 'all', fn (Builder $q) => $q->where('status', $statusFilter))
             ->when(! empty($validated['section']), fn (Builder $q) => $q->where('section', $validated['section']))
             ->when(! empty($validated['store_id']), function (Builder $q) use ($validated) {
                 $q->whereHas('employeeProfile.jobInformation', fn ($jq) => $jq->where('store_id', (int) $validated['store_id']));
@@ -361,6 +362,10 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
 
         $attachment = ProfileChangeRequestAttachment::where('profile_change_request_id', $changeRequest->id)
             ->findOrFail($attachmentId);
+
+        if ($attachment->file_deleted_at !== null) {
+            return ResponseHelper::jsonResponse(false, 'Attachment removed after retention period.', null, 410);
+        }
 
         $disk = Storage::disk($attachment->disk ?: 'local');
         if (! $disk->exists($attachment->stored_path)) {

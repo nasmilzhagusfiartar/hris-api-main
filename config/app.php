@@ -123,4 +123,6 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'change_request_attachment_retention_days' => (int) env('CHANGE_REQUEST_ATTACHMENT_RETENTION_DAYS', 90),
+
 ];

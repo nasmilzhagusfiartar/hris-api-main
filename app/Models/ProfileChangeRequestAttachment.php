@@ -14,6 +14,11 @@ class ProfileChangeRequestAttachment extends Model
         'disk',
         'mime_type',
         'size_bytes',
+        'file_deleted_at',
+    ];
+
+    protected $casts = [
+        'file_deleted_at' => 'datetime',
     ];
 
     public function changeRequest(): BelongsTo

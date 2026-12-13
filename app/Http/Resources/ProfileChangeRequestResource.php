@@ -57,7 +57,11 @@ class ProfileChangeRequestResource extends JsonResource
                 'original_name' => $att->original_name,
                 'mime_type' => $att->mime_type,
                 'size_bytes' => (int) $att->size_bytes,
-                'download_url' => "/api/v1/profile-change-requests/{$this->id}/attachments/{$att->id}",
+                'is_removed' => $att->file_deleted_at !== null,
+                'file_deleted_at' => $att->file_deleted_at?->toIso8601String(),
+                'download_url' => $att->file_deleted_at !== null
+                    ? null
+                    : "/api/v1/profile-change-requests/{$this->id}/attachments/{$att->id}",
             ])->values()->all()),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
