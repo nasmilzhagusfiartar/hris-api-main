@@ -221,8 +221,8 @@ class FilterValidationAndScopeTest extends TestCase
             'type' => 'event_exhibition',
             'priority' => 'high',
             'status' => 'planned',
-            'start_date' => now()->addDays(1)->toDateString(),
-            'end_date' => now()->addDays(4)->toDateString(),
+            'start_date' => now('Asia/Jakarta')->addDays(2)->toDateString(),
+            'end_date' => now('Asia/Jakarta')->addDays(5)->toDateString(),
             'project_leader_id' => $this->empA->id,
         ]);
 
