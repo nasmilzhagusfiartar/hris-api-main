@@ -115,9 +115,12 @@ class EmployeeStatisticsTest extends TestCase
         $this->assertArrayNotHasKey('average_salary', $resB->json('data'));
 
         // Real-time update (no stale cache): add another active internal employee
-        $this->makeEmp('int2@example.com', $storeA, ['monthly_salary' => 14000000]);
+        $emp2 = $this->makeEmp('int2@example.com', $storeA, ['monthly_salary' => 14000000]);
         $resAfter = $this->getJson('/api/v1/employees/statistics')->assertStatus(200);
         $resAfter->assertJsonPath('data.total', 4);
         $this->assertArrayNotHasKey('average_salary', $resAfter->json('data'));
+
+        // Performance statistics endpoint is disabled -> 404
+        $this->getJson("/api/v1/employees/{$emp2->id}/performance-statistics")->assertStatus(404);
     }
 }
