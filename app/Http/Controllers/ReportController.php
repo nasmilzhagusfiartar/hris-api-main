@@ -293,57 +293,96 @@ class ReportController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'format' => 'nullable|string|in:pdf,xlsx',
-            'period' => 'nullable|string|in:last_3_months,last_6_months,this_year',
             'team_id' => 'nullable|integer',
             'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
             'store_id' => 'nullable|integer',
-            'status' => 'nullable|string|in:active,on_leave,resigned,inactive,terminated',
+            'status' => 'nullable|string|in:all,active,on_leave,resigned,inactive,terminated',
             'employment_type' => 'nullable|string|max:50',
             'vendor_name' => 'nullable|string|max:255',
         ]);
 
+        if (empty($validated['status'])) {
+            $validated['status'] = 'active';
+        }
+
         try {
             $format = $validated['format'] ?? 'pdf';
             $nowWib = Carbon::now('Asia/Jakarta');
-            $filename = 'report-employees-'.$nowWib->format('Ymd-Hi').'.'.$format;
+            $filename = 'data-karyawan-'.$nowWib->format('Ymd-Hi').'.'.$format;
             $meta = $this->buildExportMetaAndLog($request, 'employees', $format, $validated, $filename);
 
             $report = $this->reportRepository->getEmployeeReport($validated, Auth::user());
 
-            $deptRows = collect($report['by_department'] ?? [])
-                ->map(fn ($d) => [$d['department'] ?? '-', (string) ($d['total'] ?? 0)])
+            $empRows = collect($report['employees'] ?? [])
                 ->values()
+                ->map(fn ($e, $idx) => [
+                    (string) ($idx + 1),
+                    $e['code'] ?? '—',
+                    $e['name'] ?? '—',
+                    $e['location'] ?? '—',
+                    $e['department'] ?? '—',
+                    $e['job_title'] ?? '—',
+                    $e['employment_type'] ?? '—',
+                    $e['status'] ?? '—',
+                    $e['start_date'] ?? '—',
+                ])
                 ->all();
 
             $typeRows = collect($report['by_employment_type'] ?? [])
-                ->map(fn ($t) => [$t['type'] ?? '-', (string) ($t['total'] ?? 0)])
+                ->map(fn ($t) => [$t['type'] ?? '—', (string) ($t['total'] ?? 0).' orang'])
                 ->values()
                 ->all();
 
+            $headings = ['No', 'Kode', 'Nama', 'Lokasi', 'Department', 'Jabatan', 'Jenis Karyawan', 'Status', 'Tanggal Masuk'];
+
             if ($format === 'xlsx') {
                 return Excel::download(
-                    new GenericReportExport('Employees Report', ['Department', 'Total Employees'], $deptRows, $meta),
+                    new GenericReportExport('Daftar Data Karyawan', $headings, $empRows, $meta),
                     $filename
                 );
             }
 
+            $statusFilterLabel = match (strtolower((string) $validated['status'])) {
+                'all' => 'Semua Status',
+                'active' => 'Aktif',
+                'on_leave' => 'Cuti',
+                'resigned' => 'Resign',
+                'inactive' => 'Nonaktif',
+                'terminated' => 'Diberhentikan',
+                default => ucfirst((string) $validated['status']),
+            };
+
             $pdf = Pdf::loadView('pdf.report-generic', [
-                'title' => 'Employees Distribution Report',
+                'title' => 'DAFTAR DATA KARYAWAN',
                 'meta' => $meta,
+                'infoRows' => [
+                    ['label' => 'Lokasi', 'value' => $meta['location_label']],
+                    ['label' => 'Status Karyawan', 'value' => $statusFilterLabel],
+                    ['label' => 'Tanggal Cetak', 'value' => $meta['printed_date_id']],
+                    ['label' => 'Total Karyawan', 'value' => count($empRows).' orang'],
+                ],
                 'sections' => [
                     [
-                        'title' => 'Employees by Department',
-                        'headings' => ['Department', 'Total Employees'],
-                        'rows' => $deptRows,
+                        'title' => 'Daftar Karyawan',
+                        'headings' => $headings,
+                        'alignments' => ['center', 'left', 'left', 'left', 'left', 'left', 'left', 'center', 'left'],
+                        'rows' => $empRows,
+                        'empty_message' => 'Tidak ada data karyawan untuk filter yang dipilih.',
                     ],
                     [
-                        'title' => 'Employees by Employment Type',
-                        'headings' => ['Employment Type', 'Total Employees'],
+                        'title' => 'Ringkasan per Jenis Karyawan',
+                        'neutral_head' => true,
+                        'headings' => ['Jenis Karyawan', 'Jumlah'],
+                        'alignments' => ['left', 'right'],
                         'rows' => $typeRows,
+                        'empty_message' => 'Tidak ada data ringkasan.',
                     ],
                 ],
-            ])->setOption('isRemoteEnabled', false)->setPaper('a4', 'landscape');
+            ])
+                ->setOption('isRemoteEnabled', false)
+                ->setOption('isPhpEnabled', true)
+                ->setPaper('a4', 'landscape');
 
             return response($pdf->output(), 200, [
                 'Content-Type' => 'application/pdf',

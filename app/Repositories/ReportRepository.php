@@ -649,32 +649,69 @@ class ReportRepository implements ReportRepositoryInterface
 
     public function getEmployeeReport(array $filters = [], ?User $user = null): array
     {
-        $employees = $this->buildScopedEmployeesQuery($filters, $user)->get();
+        $effectiveFilters = $filters;
+        if (! array_key_exists('status', $effectiveFilters) || $effectiveFilters['status'] === null || $effectiveFilters['status'] === '') {
+            $effectiveFilters['status'] = 'active';
+        } elseif (strtolower((string) $effectiveFilters['status']) === 'all') {
+            unset($effectiveFilters['status']);
+        }
 
-        $deptCounts = [];
+        $employees = $this->buildScopedEmployeesQuery($effectiveFilters, $user)->get();
+
         $typeCounts = [];
+        $employeeRows = [];
 
         foreach ($employees as $emp) {
             $team = $emp->jobInformation?->team ?: $emp->teams->first();
             $deptRaw = $emp->jobInformation?->departmentModel?->name ?: $team?->department;
             $deptName = is_object($deptRaw) && isset($deptRaw->value)
                 ? ucfirst((string) $deptRaw->value)
-                : ($deptRaw ? (string) $deptRaw : 'Unassigned');
+                : (trim((string) $deptRaw) !== '' ? (string) $deptRaw : '—');
 
-            $deptCounts[$deptName] = ($deptCounts[$deptName] ?? 0) + 1;
+            $locationName = $emp->jobInformation?->store?->name ?: 'Head Office';
+            $jobTitle = trim((string) ($emp->jobInformation?->job_title ?? '')) ?: '—';
 
-            $empType = $emp->jobInformation?->employment_type ?: 'full_time';
-            $typeLabel = ucwords(str_replace(['_', '-'], ' ', (string) $empType));
+            $rawType = $emp->jobInformation?->employment_type;
+            $typeVal = $rawType instanceof \BackedEnum ? strtolower($rawType->value) : strtolower((string) ($rawType ?: 'full_time'));
+            $typeLabel = match ($typeVal) {
+                'full_time' => 'Full Time',
+                'part_time' => 'Part Time',
+                'contract' => 'Kontrak',
+                'intern', 'internship' => 'Magang',
+                'vendor' => 'Vendor',
+                default => ucwords(str_replace(['_', '-'], ' ', $typeVal)),
+            };
             $typeCounts[$typeLabel] = ($typeCounts[$typeLabel] ?? 0) + 1;
-        }
 
-        $byDepartment = [];
-        foreach ($deptCounts as $dept => $count) {
-            $byDepartment[] = [
-                'department' => $dept,
-                'total' => $count,
+            $rawStatus = $emp->jobInformation?->status;
+            $statusVal = $rawStatus instanceof \BackedEnum ? strtolower($rawStatus->value) : strtolower((string) ($rawStatus ?: 'active'));
+            $statusLabel = match ($statusVal) {
+                'active' => 'Aktif',
+                'on_leave' => 'Cuti',
+                'resigned' => 'Resign',
+                'inactive' => 'Nonaktif',
+                'terminated' => 'Diberhentikan',
+                default => ucfirst($statusVal),
+            };
+
+            $startDateFormatted = $emp->jobInformation?->start_date
+                ? \App\Helpers\IndonesianDateHelper::formatDate($emp->jobInformation->start_date)
+                : '—';
+
+            $employeeRows[] = [
+                'employee_id' => $emp->id,
+                'code' => $emp->code ?: ('EMP-'.$emp->id),
+                'name' => $emp->user?->name ?: '—',
+                'location' => $locationName,
+                'department' => $deptName,
+                'job_title' => $jobTitle,
+                'employment_type' => $typeLabel,
+                'status' => $statusLabel,
+                'start_date' => $startDateFormatted,
             ];
         }
+
+        usort($employeeRows, fn ($a, $b) => strcmp($a['name'], $b['name']));
 
         $byEmploymentType = [];
         foreach ($typeCounts as $type => $count) {
@@ -683,11 +720,12 @@ class ReportRepository implements ReportRepositoryInterface
                 'total' => $count,
             ];
         }
+        usort($byEmploymentType, fn ($a, $b) => $b['total'] <=> $a['total']);
 
         return [
-            'by_department' => $byDepartment,
+            'employees' => $employeeRows,
             'by_employment_type' => $byEmploymentType,
-            'total_employees' => $employees->count(),
+            'total_employees' => count($employeeRows),
         ];
     }
 
