@@ -26,7 +26,7 @@ class AttendanceController extends Controller implements HasMiddleware
     public static function middleware()
     {
         return [
-            new Middleware(PermissionMiddleware::using(['attendance-list']), only: ['index', 'getAllPaginated', 'show', 'store', 'update', 'destroy', 'getStatistics', 'getTeamWeeklyAttendance']),
+            new Middleware(PermissionMiddleware::using(['attendance-list']), only: ['index', 'getAllPaginated', 'show', 'store', 'update', 'destroy', 'getStatistics']),
             new Middleware(PermissionMiddleware::using(['attendance-check-in']), only: ['checkIn']),
             new Middleware(PermissionMiddleware::using(['attendance-check-out']), only: ['checkOut']),
             new Middleware(PermissionMiddleware::using(['attendance-last-attendance']), only: ['getLastAttendance']),
@@ -197,30 +197,6 @@ class AttendanceController extends Controller implements HasMiddleware
             $data = $service->getMyWeekly($request->user(), $validated['week_start'] ?? null);
 
             return ResponseHelper::jsonResponse(true, 'Weekly attendance retrieved successfully', $data, 200);
-        } catch (\Throwable $e) {
-            return ResponseHelper::serverError($e);
-        }
-    }
-
-    public function getTeamWeeklyAttendance(Request $request, \App\Services\WeeklyAttendanceService $service)
-    {
-        $validated = $request->validate([
-            'week_start' => ['nullable', 'date'],
-            'store_id' => ['nullable', 'integer', 'min:1'],
-            'search' => ['nullable', 'string', 'max:150'],
-            'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
-        ]);
-
-        try {
-            $data = $service->getTeamWeekly(
-                $request->user(),
-                $validated['week_start'] ?? null,
-                isset($validated['store_id']) ? (int) $validated['store_id'] : null,
-                $validated['search'] ?? null,
-                isset($validated['limit']) ? (int) $validated['limit'] : 50
-            );
-
-            return ResponseHelper::jsonResponse(true, 'Team weekly attendance retrieved successfully', $data, 200);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

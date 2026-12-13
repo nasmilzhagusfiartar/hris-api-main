@@ -135,7 +135,7 @@ Route::prefix('v1')
 
             Route::get('attendances/all/paginated', [AttendanceController::class, 'getAllPaginated']);
             Route::get('attendances/statistics', [AttendanceController::class, 'getStatistics']);
-            Route::get('attendances/weekly', [AttendanceController::class, 'getTeamWeeklyAttendance']);
+            Route::get('attendances/weekly', fn () => \App\Helpers\ResponseHelper::jsonResponse(false, 'Endpoint not available.', null, 404));
             Route::get('my-attendances', [AttendanceController::class, 'getMyAttendances']);
             Route::get('my-attendances/weekly', [AttendanceController::class, 'getMyWeeklyAttendance']);
             Route::get('my-attendance-statistics', [AttendanceController::class, 'getMyAttendanceStatistics']);

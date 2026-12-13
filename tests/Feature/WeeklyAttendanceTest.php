@@ -140,32 +140,7 @@ class WeeklyAttendanceTest extends TestCase
         $this->assertSame('non_working', $byDate[$saturday->toDateString()]['status']);
         $this->assertFalse($byDate[$saturday->toDateString()]['is_working_day']);
 
-        // Regular employee cannot access team weekly attendance -> 403
-        $this->getJson('/api/v1/attendances/weekly')->assertStatus(403);
-    }
-
-    public function test_team_weekly_attendance_respects_manager_store_scope_and_hr_global_scope(): void
-    {
-        [$managerUser] = $this->createEmployee('manager', $this->storeA, 'store');
-        $this->storeA->update(['head_user_id' => $managerUser->id]);
-
-        [$empA, $profA] = $this->createEmployee('employee', $this->storeA, 'store');
-        [$empB, $profB] = $this->createEmployee('employee', $this->storeB, 'store');
-        [$hrUser] = $this->createEmployee('hr', $this->storeA, 'office');
-
-        // Manager only sees Store Alpha employees
-        Sanctum::actingAs($managerUser);
-        $mgrRes = $this->getJson('/api/v1/attendances/weekly')->assertOk();
-        $mgrEmpIds = collect($mgrRes->json('data.rows'))->pluck('employee_id')->all();
-        $this->assertContains($profA->id, $mgrEmpIds);
-        $this->assertNotContains($profB->id, $mgrEmpIds);
-
-        // HR sees both Store Alpha and Store Beta employees
-        app('auth')->forgetGuards();
-        Sanctum::actingAs($hrUser);
-        $hrRes = $this->getJson('/api/v1/attendances/weekly')->assertOk();
-        $hrEmpIds = collect($hrRes->json('data.rows'))->pluck('employee_id')->all();
-        $this->assertContains($profA->id, $hrEmpIds);
-        $this->assertContains($profB->id, $hrEmpIds);
+        // Team weekly attendance endpoint is removed -> returns 404
+        $this->getJson('/api/v1/attendances/weekly')->assertStatus(404);
     }
 }
