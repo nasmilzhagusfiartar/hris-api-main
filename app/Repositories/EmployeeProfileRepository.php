@@ -922,8 +922,6 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
         $onLeaveCount = 0;
         $onLeaveLastWeek = 0;
         $newHiresCount = 0;
-        $salarySum = 0.0;
-        $salaryCount = 0;
 
         foreach ($rows as $row) {
             $empType = strtolower((string) ($row->employment_type ?? ''));
@@ -933,11 +931,6 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
                 $vendorCount++;
             } else {
                 $internalCount++;
-                $salary = (float) ($row->monthly_salary ?? 0);
-                if ($status === 'active' && $salary > 0) {
-                    $salarySum += $salary;
-                    $salaryCount++;
-                }
             }
 
             $createdAt = $row->created_at ? \Carbon\Carbon::parse($row->created_at) : null;
@@ -961,8 +954,6 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             }
         }
 
-        $averageSalary = $salaryCount > 0 ? round($salarySum / $salaryCount, 2) : 0.0;
-
         return [
             'total' => $total,
             'internal_count' => $internalCount,
@@ -974,7 +965,6 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             'active_change' => $activeCount - $activeLastWeek,
             'on_leave' => $onLeaveCount,
             'on_leave_change' => $onLeaveCount - $onLeaveLastWeek,
-            'average_salary' => $averageSalary,
         ];
     }
 

@@ -98,26 +98,26 @@ class EmployeeStatisticsTest extends TestCase
         // 6. Super Admin with profile -> EXCLUDED
         $this->makeEmp('sa@example.com', $storeA, ['monthly_salary' => 50000000], 'super-admin');
 
-        // Global stats: total = 3 (internal=2, vendor=1), avg_salary = (6M + 10M) / 2 = 8,000,000, new_hires = 1
+        // Global stats: total = 3 (internal=2, vendor=1), new_hires = 1, no average_salary field
         $res = $this->getJson('/api/v1/employees/statistics')->assertStatus(200);
         $res->assertJsonPath('data.total', 3)
             ->assertJsonPath('data.internal_count', 2)
             ->assertJsonPath('data.vendor_count', 1)
             ->assertJsonPath('data.new_employees', 1)
             ->assertJsonPath('data.period_label', 'This month: '.now()->format('M Y'));
-        $this->assertEquals(8000000.0, (float) $res->json('data.average_salary'));
+        $this->assertArrayNotHasKey('average_salary', $res->json('data'));
 
-        // Filter by store_id=storeB -> total=1 (vendor=1, internal=0), avg_salary=0
+        // Filter by store_id=storeB -> total=1 (vendor=1, internal=0)
         $resB = $this->getJson("/api/v1/employees/statistics?store_id={$storeB->id}")->assertStatus(200);
         $resB->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.internal_count', 0)
             ->assertJsonPath('data.vendor_count', 1);
-        $this->assertEquals(0.0, (float) $resB->json('data.average_salary'));
+        $this->assertArrayNotHasKey('average_salary', $resB->json('data'));
 
-        // Real-time update (no stale cache): add another active internal employee with salary 14,000,000
+        // Real-time update (no stale cache): add another active internal employee
         $this->makeEmp('int2@example.com', $storeA, ['monthly_salary' => 14000000]);
         $resAfter = $this->getJson('/api/v1/employees/statistics')->assertStatus(200);
         $resAfter->assertJsonPath('data.total', 4);
-        $this->assertEquals(10000000.0, (float) $resAfter->json('data.average_salary'));
+        $this->assertArrayNotHasKey('average_salary', $resAfter->json('data'));
     }
 }

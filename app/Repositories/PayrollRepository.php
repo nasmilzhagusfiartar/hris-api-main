@@ -467,11 +467,6 @@ class PayrollRepository implements PayrollRepositoryInterface
         $pendingPayrolls = Payroll::where('status', 'pending')
             ->count();
 
-        // Calculate average salary
-        $averageSalary = $totalEmployeesCurrentMonth > 0
-            ? $totalSalaryCurrentMonth / $totalEmployeesCurrentMonth
-            : 0;
-
         // Calculate total deductions (difference between original and final salary)
         $totalDeductions = $currentPayroll
             ? $currentPayroll->payrollDetails()->selectRaw('SUM(original_salary - final_salary) as total_deductions')->value('total_deductions')
@@ -482,7 +477,6 @@ class PayrollRepository implements PayrollRepositoryInterface
             'pending_review' => $pendingPayrolls,
             'finalized' => $paidPayrolls,
             'total_amount' => round($totalSalaryCurrentMonth, 2),
-            'average_salary' => round($averageSalary, 2),
             'deductions' => round($totalDeductions ?? 0, 2),
             // Backward compatibility
             'total_employees' => $totalEmployeesCurrentMonth,
@@ -512,7 +506,6 @@ class PayrollRepository implements PayrollRepositoryInterface
                     SUM(original_salary) as total_original_salary,
                     SUM(final_salary) as total_final_salary,
                     SUM(original_salary - final_salary) as total_deductions,
-                    AVG(final_salary) as average_salary,
                     MAX(final_salary) as highest_salary,
                     MIN(final_salary) as lowest_salary,
                     SUM(attended_days) as total_attended_days,
@@ -534,7 +527,6 @@ class PayrollRepository implements PayrollRepositoryInterface
                 'total_amount' => round($detailStats->total_final_salary ?? 0, 2),
                 'total_original_salary' => round($detailStats->total_original_salary ?? 0, 2),
                 'total_deductions' => round($detailStats->total_deductions ?? 0, 2),
-                'average_salary' => round($detailStats->average_salary ?? 0, 2),
                 'highest_salary' => round($detailStats->highest_salary ?? 0, 2),
                 'lowest_salary' => round($detailStats->lowest_salary ?? 0, 2),
                 'total_attended_days' => $detailStats->total_attended_days ?? 0,

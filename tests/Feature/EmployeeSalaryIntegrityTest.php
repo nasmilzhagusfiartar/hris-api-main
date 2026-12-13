@@ -141,7 +141,7 @@ class EmployeeSalaryIntegrityTest extends TestCase
 
         $statsRes = $this->actingAs($this->hr, 'sanctum')->getJson('/api/v1/employees/statistics');
         $statsRes->assertOk();
-        $this->assertEquals(7000000.0, (float) $statsRes->json('data.average_salary'));
+        $this->assertArrayNotHasKey('average_salary', $statsRes->json('data'));
 
         // Database QueryException must return generic message even when APP_DEBUG=true
         config(['app.debug' => true]);
