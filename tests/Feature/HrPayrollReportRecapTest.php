@@ -190,7 +190,7 @@ class HrPayrollReportRecapTest extends TestCase
         $xlsxRes = $this->get("/api/v1/reports/payroll/export?format=xlsx&payroll_id={$this->payroll->id}");
         $xlsxRes->assertStatus(200);
         $xlsxDisp = (string) $xlsxRes->headers->get('content-disposition');
-        $this->assertMatchesRegularExpression('/payroll-report-202611-\d{8}\.xlsx/', $xlsxDisp);
+        $this->assertStringContainsString('rekap-gaji_202611.xlsx', $xlsxDisp);
         $this->assertStringNotContainsString('Budi', $xlsxDisp);
 
         // 3. Export PDF
@@ -198,7 +198,7 @@ class HrPayrollReportRecapTest extends TestCase
         $pdfRes->assertStatus(200);
         $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
         $pdfDisp = (string) $pdfRes->headers->get('content-disposition');
-        $this->assertMatchesRegularExpression('/payroll-report-202611-\d{8}\.pdf/', $pdfDisp);
+        $this->assertStringContainsString('rekap-gaji_202611.pdf', $pdfDisp);
         $this->assertStringStartsWith('%PDF-', $pdfRes->getContent());
 
         // 4. Audit log recorded if telescope_entries table exists

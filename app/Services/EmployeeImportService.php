@@ -78,13 +78,22 @@ class EmployeeImportService
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Employees');
 
-        // Header row (NO password column)
+        // Header row (NO password column) styled with Toys City red header + freeze pane
         foreach (self::COLUMNS as $idx => $colName) {
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
             $sheet->setCellValue("{$colLetter}1", $colName);
-            $sheet->getStyle("{$colLetter}1")->getFont()->setBold(true);
             $sheet->getColumnDimension($colLetter)->setAutoSize(true);
         }
+        $lastColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count(self::COLUMNS));
+        $sheet->getStyle("A1:{$lastColLetter}1")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => 'B91C1C'],
+            ],
+        ]);
+        $sheet->getRowDimension(1)->setRowHeight(22);
+        $sheet->freezePane('A2');
 
         // Reference Sheet
         $refSheet = $spreadsheet->createSheet();
@@ -160,6 +169,25 @@ class EmployeeImportService
                 $dv->setFormula1("={$formula}");
             }
         }
+
+        // Petunjuk (Indonesian instructions sheet)
+        $guideSheet = $spreadsheet->createSheet();
+        $guideSheet->setTitle('Petunjuk');
+        $guideRows = [
+            [config('company.name', 'PT Toys City').' — PANDUAN IMPORT DATA KARYAWAN'],
+            ['1. Isi data karyawan mulai baris ke-2 pada sheet "Employees". Jangan mengubah atau menghapus nama kolom di baris 1.'],
+            ['2. Template ini SENGAJA tidak menyertakan kolom password. Sistem akan membuat password sementara secara otomatis setelah import berhasil.'],
+            ['3. Gunakan nilai referensi yang valid dari sheet "Reference" (role, store_code, gender, employment_type, work_location, skill_level, bank_name, account_type).'],
+            ['4. Format tanggal wajib YYYY-MM-DD (contoh: 1995-08-17 atau 2026-01-15).'],
+            ['5. Kolom monthly_salary diisi angka saja tanpa titik/koma atau simbol "Rp" (contoh: 5500000).'],
+            ['6. Karyawan bertipe "vendor" tetap dapat diimport; vendor dikecualikan dari payroll tetapi tetap memiliki hak cuti yang sama.'],
+        ];
+        foreach ($guideRows as $i => $row) {
+            $r = $i + 1;
+            $guideSheet->setCellValue("A{$r}", $row[0]);
+        }
+        $guideSheet->getStyle('A1')->getFont()->setBold(true)->setSize(12);
+        $guideSheet->getColumnDimension('A')->setWidth(110);
 
         $spreadsheet->setActiveSheetIndex(0);
 

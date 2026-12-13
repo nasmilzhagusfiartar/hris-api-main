@@ -208,8 +208,9 @@ class ReportController extends Controller implements HasMiddleware
 
         try {
             $format = $validated['format'] ?? 'pdf';
-            $nowWib = Carbon::now('Asia/Jakarta');
-            $filename = 'report-attendance-'.$nowWib->format('Ymd-Hi').'.'.$format;
+            $startYmd = Carbon::parse($validated['start_date'])->format('Ymd');
+            $endYmd = Carbon::parse($validated['end_date'])->format('Ymd');
+            $filename = "rekap-absensi_{$startYmd}-{$endYmd}.{$format}";
             $meta = $this->buildExportMetaAndLog($request, 'attendance', $format, $validated, $filename);
 
             $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
@@ -310,7 +311,7 @@ class ReportController extends Controller implements HasMiddleware
         try {
             $format = $validated['format'] ?? 'pdf';
             $nowWib = Carbon::now('Asia/Jakarta');
-            $filename = 'data-karyawan-'.$nowWib->format('Ymd-Hi').'.'.$format;
+            $filename = 'data-karyawan_'.$nowWib->format('Ymd').'.'.$format;
             $meta = $this->buildExportMetaAndLog($request, 'employees', $format, $validated, $filename);
 
             $report = $this->reportRepository->getEmployeeReport($validated, Auth::user());
@@ -553,9 +554,8 @@ class ReportController extends Controller implements HasMiddleware
                 : 'User';
 
             $periodYm = str_replace('-', '', (string) ($report['active_period']['salary_month'] ?? $nowWib->format('Y-m')));
-            $todayYmd = $nowWib->format('Ymd');
             $format = $validated['format'];
-            $filename = "payroll-report-{$periodYm}-{$todayYmd}.{$format}";
+            $filename = "rekap-gaji_{$periodYm}.{$format}";
 
             $locationLabel = 'Semua Lokasi';
             if (! empty($validated['store_id'])) {

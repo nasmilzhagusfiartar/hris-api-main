@@ -130,7 +130,7 @@ class EmployeeProfilePdfExportTest extends TestCase
 
         $disposition = (string) $response->headers->get('Content-Disposition');
         $this->assertStringContainsString('attachment;', $disposition);
-        $this->assertMatchesRegularExpression('/employee-EMP-2026-101-\d{8}\.pdf/', $disposition);
+        $this->assertStringContainsString('profil-karyawan_emp-2026-101.pdf', $disposition);
         $this->assertStringNotContainsString('Budi', $disposition);
 
         $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
@@ -166,7 +166,7 @@ class EmployeeProfilePdfExportTest extends TestCase
         $own = $this->get('/api/v1/my-profile/export-pdf');
         $own->assertStatus(200);
         $this->assertStringContainsString('application/pdf', (string) $own->headers->get('Content-Type'));
-        $this->assertStringContainsString('employee-EMP-2026-201-', (string) $own->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('profil-karyawan_emp-2026-201.pdf', (string) $own->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('%PDF-', (string) $own->getContent());
     }
 
@@ -258,7 +258,7 @@ class EmployeeProfilePdfExportTest extends TestCase
         $this->assertStringNotContainsString('3174012345670001', $defaultHtml);
         $this->assertStringNotContainsString('123456789012', $defaultHtml);
         $this->assertStringNotContainsString('8.500.000', $defaultHtml);
-        $this->assertStringContainsString('CONFIDENTIAL', $defaultHtml);
+        $this->assertStringContainsString('RAHASIA', $defaultHtml);
 
         // Super Admin with payroll permission + include_salary=1 + show_full_sensitive=1
         Sanctum::actingAs($superAdmin);

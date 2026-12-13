@@ -33,6 +33,18 @@ class IndonesianDateHelper
         return sprintf('%d %s %s', (int) $c->format('j'), $month, $c->format('Y'));
     }
 
+    public static function formatMonthYear(Carbon|string|null $date): string
+    {
+        if (! $date) {
+            return '—';
+        }
+
+        $c = $date instanceof Carbon ? $date->copy() : Carbon::parse($date);
+        $month = self::MONTHS[(int) $c->format('n')] ?? $c->format('F');
+
+        return sprintf('%s %s', $month, $c->format('Y'));
+    }
+
     public static function formatRange(Carbon|string|null $start, Carbon|string|null $end): string
     {
         if (! $start && ! $end) {

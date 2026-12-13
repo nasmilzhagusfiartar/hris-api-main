@@ -2,233 +2,202 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\AppliesStandardReportLayout;
 use App\Exports\Concerns\EscapesSpreadsheetFormulas;
+use App\Helpers\IndonesianDateHelper;
 use App\Models\Payroll;
 use App\Models\PayrollDetail;
+use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class PayrollExport extends DefaultValueBinder implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStyles, WithTitle
+class PayrollExport extends DefaultValueBinder implements FromCollection, ShouldAutoSize, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStrictNullComparison, WithTitle
 {
+    use AppliesStandardReportLayout;
     use EscapesSpreadsheetFormulas;
+
     protected $payrollId;
 
     protected $payroll;
 
     protected $rowNumber = 0;
 
-    public function __construct($payrollId)
+    protected int $detailCount = 0;
+
+    /** @var array<string, mixed> */
+    protected array $meta = [];
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    public function __construct($payrollId, array $meta = [])
     {
         $this->payrollId = $payrollId;
         $this->payroll = Payroll::findOrFail($payrollId);
+        $this->meta = $meta;
     }
 
-    /**
-     * Get the collection of payroll details
-     */
     public function collection()
     {
-        return PayrollDetail::where('payroll_id', $this->payrollId)
+        $items = PayrollDetail::where('payroll_id', $this->payrollId)
             ->with([
                 'employee' => fn ($q) => $q->withTrashed(),
                 'employee.user' => fn ($q) => $q->withTrashed(),
-                'employee.jobInformation.team',
+                'employee.jobInformation.store',
                 'employee.jobInformation.departmentModel',
                 'employee.bankInformation',
             ])
             ->orderBy('final_salary', 'desc')
             ->get();
+
+        $this->detailCount = $items->count();
+
+        return $items;
     }
 
-    /**
-     * Define the headings for the Excel file
-     */
     public function headings(): array
     {
         return [
             'No',
-            'Employee Name',
-            'Employee ID',
-            'Job Title',
-            'Department',
+            'Kode',
+            'Nama',
+            'Lokasi',
+            'Jabatan',
             'Bank',
-            'Account Number',
-            'Account Holder Name',
-            'Working Days',
-            'Present',
-            'Sick',
-            'Absent',
-            'Base Salary',
-            'Deductions',
-            'Net Salary',
+            'No. Rekening',
+            'Atas Nama',
+            'Hari Kerja',
+            'Hadir',
+            'Sakit',
+            'Alfa',
+            'Gaji Pokok',
+            'Potongan',
+            'Gaji Bersih',
             'Status',
-            'Notes',
         ];
     }
 
-    /**
-     * Map each row to the desired format
-     */
     public function map($detail): array
     {
         $this->rowNumber++;
 
         $accountStatus = $detail->resolveEmployeeAccountStatus();
         $baseName = $detail->employee_name_snapshot
-            ?: ($detail->employee?->user?->name ?? 'N/A');
+            ?: ($detail->employee?->user?->name ?? '—');
         $displayName = match ($accountStatus) {
             'deleted' => "{$baseName} (Dihapus)",
             'inactive' => "{$baseName} (Nonaktif)",
             default => $baseName,
         };
 
+        $deduction = $detail->deduction_amount !== null && (float) $detail->deduction_amount > 0
+            ? (float) $detail->deduction_amount
+            : max(0.0, (float) $detail->original_salary - (float) $detail->final_salary);
+
+        $statusLabel = match (strtolower((string) $this->payroll->status)) {
+            'paid' => 'Dibayar',
+            'processing' => 'Diproses',
+            default => 'Draft',
+        };
+
         return [
             $this->rowNumber,
+            $detail->employee_code_snapshot ?: ($detail->employee?->code ?? '—'),
             $displayName,
-            $detail->employee_code_snapshot ?: ($detail->employee?->code ?? $detail->employee?->id ?? '—'),
-            $detail->employee_job_title_snapshot ?: ($detail->employee?->jobInformation?->job_title ?? 'N/A'),
-            $detail->employee?->jobInformation?->departmentModel?->name
-                ?? $detail->employee?->jobInformation?->team?->name
-                ?? 'N/A',
-            $detail->employee?->bankInformation?->bank_name ?? 'N/A',
-            $detail->employee?->bankInformation?->account_number ?? 'N/A',
-            $detail->employee?->bankInformation?->account_holder_name ?? 'N/A',
-            $detail->working_days ?: 22,
-            $detail->attended_days ?? 0,
-            $detail->sick_days ?? 0,
-            $detail->absent_days ?? 0,
-            $detail->original_salary ?? 0,
-            ($detail->original_salary - $detail->final_salary) ?? 0,
-            $detail->final_salary ?? 0,
-            $this->payroll->status === 'paid' ? 'Paid' : 'Pending',
-            $detail->notes ?? '',
+            $detail->employee_location_snapshot ?: ($detail->employee?->jobInformation?->store?->name ?? 'Head Office'),
+            $detail->employee_job_title_snapshot ?: ($detail->employee?->jobInformation?->job_title ?? '—'),
+            $detail->employee?->bankInformation?->bank_name ?? '—',
+            $detail->employee?->bankInformation?->account_number ?? '—',
+            $detail->employee?->bankInformation?->account_holder_name ?? '—',
+            (int) ($detail->working_days ?? 0),
+            (int) ($detail->attended_days ?? 0),
+            (int) ($detail->sick_days ?? 0),
+            (int) ($detail->absent_days ?? 0),
+            (float) ($detail->original_salary ?? 0),
+            (float) $deduction,
+            (float) ($detail->final_salary ?? 0),
+            $statusLabel,
         ];
     }
 
-    /**
-     * Apply styles to the worksheet
-     */
-    public function styles(Worksheet $sheet)
-    {
-        return [
-            // Style the header row
-            1 => [
-                'font' => [
-                    'bold' => true,
-                    'color' => ['rgb' => 'FFFFFF'],
-                    'size' => 12,
-                ],
-                'fill' => [
-                    'fillType' => Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => '0C51D9'],
-                ],
-                'alignment' => [
-                    'horizontal' => Alignment::HORIZONTAL_CENTER,
-                    'vertical' => Alignment::VERTICAL_CENTER,
-                ],
-            ],
-        ];
-    }
-
-    /**
-     * Define the sheet title
-     */
     public function title(): string
     {
-        $month = \Carbon\Carbon::parse($this->payroll->salary_month)->format('F Y');
+        $month = Carbon::parse($this->payroll->salary_month)->format('Y-m');
 
         return "Payroll {$month}";
     }
 
-    /**
-     * Register events for additional styling
-     */
     public function registerEvents(): array
     {
         return [
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
-                $highestRow = $sheet->getHighestRow();
-                $highestColumn = $sheet->getHighestColumn();
 
-                // Add borders to all cells
-                $sheet->getStyle("A1:{$highestColumn}{$highestRow}")->applyFromArray([
-                    'borders' => [
-                        'allBorders' => [
-                            'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => '000000'],
-                        ],
-                    ],
-                ]);
-
-                // Center align specific columns
-                $sheet->getStyle("A2:A{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER); // No
-                $sheet->getStyle("I2:L{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER); // Attendance columns
-                $sheet->getStyle("P2:P{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER); // Status
-
-                // Right align currency columns
-                $sheet->getStyle("M2:O{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT); // Salary columns
-
-                // Format currency columns
-                $sheet->getStyle("M2:O{$highestRow}")->getNumberFormat()->setFormatCode('#,##0');
-
-                // Set row height for header
-                $sheet->getRowDimension(1)->setRowHeight(25);
-
-                // Add summary information at the top (before the table)
-                $sheet->insertNewRowBefore(1, 5);
-
-                $month = \Carbon\Carbon::parse($this->payroll->salary_month)->format('F Y');
                 $periodLabel = ($this->payroll->period_start && $this->payroll->period_end)
-                    ? \Carbon\Carbon::parse($this->payroll->period_start)->format('d M Y').' - '.\Carbon\Carbon::parse($this->payroll->period_end)->format('d M Y')
-                    : $month;
-                $totalEmployees = $this->payroll->payrollDetails()->count();
-                $totalAmount = $this->payroll->payrollDetails()->sum('final_salary');
-                $avgSalary = $totalEmployees > 0 ? $totalAmount / $totalEmployees : 0;
+                    ? IndonesianDateHelper::formatRange($this->payroll->period_start, $this->payroll->period_end)
+                    : IndonesianDateHelper::formatMonthYear($this->payroll->salary_month);
 
-                $sheet->setCellValue('A1', 'EMPLOYEE PAYROLL REPORT');
-                $sheet->setCellValue('A2', "Period: {$periodLabel}");
-                $sheet->setCellValue('A3', "Total Employees: {$totalEmployees}");
-                $sheet->setCellValue('D3', 'Total Payroll: Rp '.number_format($totalAmount, 0, '.', ','));
-                $sheet->setCellValue('A4', 'Average Salary: Rp '.number_format($avgSalary, 0, '.', ','));
-                $sheet->setCellValue('D4', 'Status: '.($this->payroll->status === 'paid' ? 'Paid' : 'Pending'));
+                $payDateRaw = $this->payroll->pay_date ?? $this->payroll->payment_date;
+                $payDateLabel = $payDateRaw ? IndonesianDateHelper::formatDate($payDateRaw) : '—';
 
-                $displayPayDate = $this->payroll->payment_date ?? $this->payroll->pay_date;
-                if ($displayPayDate) {
-                    $paymentDate = \Carbon\Carbon::parse($displayPayDate)->format('d F Y');
-                    $sheet->setCellValue('A5', "Pay Date: {$paymentDate}");
+                $this->applyStandardTitleBlock(
+                    $sheet,
+                    'RINCIAN PAYROLL KARYAWAN',
+                    'P',
+                    $this->meta,
+                    "Periode: {$periodLabel} | Tanggal Gajian: {$payDateLabel}",
+                    'Status Payroll: '.match (strtolower((string) $this->payroll->status)) {
+                        'paid' => 'Dibayar',
+                        'processing' => 'Diproses',
+                        default => 'Draft',
+                    }
+                );
+
+                $firstDataRow = 9;
+                $lastDataRow = $firstDataRow + $this->detailCount - 1;
+
+                if ($this->detailCount > 0) {
+                    $sheet->getStyle("A{$firstDataRow}:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("I{$firstDataRow}:L{$lastDataRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
+                    $sheet->getStyle("I{$firstDataRow}:L{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("M{$firstDataRow}:O{$lastDataRow}")->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
+                    $sheet->getStyle("M{$firstDataRow}:O{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("P{$firstDataRow}:P{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                    $totalRow = $lastDataRow + 1;
+                    $sheet->setCellValue("A{$totalRow}", 'TOTAL');
+                    $sheet->mergeCells("A{$totalRow}:H{$totalRow}");
+                    $sheet->getStyle("A{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+
+                    foreach (['I', 'J', 'K', 'L'] as $col) {
+                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
+                        $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    }
+                    foreach (['M', 'N', 'O'] as $col) {
+                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
+                        $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    }
+                    $sheet->setCellValue("P{$totalRow}", '');
+
+                    $this->applyTableBorders($sheet, 'A8', "P{$totalRow}");
+                    $this->styleTotalRow($sheet, $totalRow, 'P');
+                } else {
+                    $sheet->setCellValue('A9', 'Belum ada data payroll untuk periode ini.');
+                    $sheet->mergeCells('A9:P9');
+                    $sheet->getStyle('A9')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $this->applyTableBorders($sheet, 'A8', 'P9');
                 }
-
-                // Style the summary section
-                $sheet->getStyle('A1')->applyFromArray([
-                    'font' => [
-                        'bold' => true,
-                        'size' => 16,
-                    ],
-                    'alignment' => [
-                        'horizontal' => Alignment::HORIZONTAL_CENTER,
-                    ],
-                ]);
-                $sheet->mergeCells('A1:Q1');
-
-                $sheet->getStyle('A2:Q5')->applyFromArray([
-                    'font' => [
-                        'bold' => true,
-                        'size' => 11,
-                    ],
-                ]);
             },
         ];
     }

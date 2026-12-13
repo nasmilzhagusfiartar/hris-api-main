@@ -29,7 +29,7 @@ class EmployeeImportController extends Controller implements HasMiddleware
 
             return response($binary, 200, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'Content-Disposition' => 'attachment; filename="employee-import-template.xlsx"',
+                'Content-Disposition' => 'attachment; filename="template-import-karyawan.xlsx"',
             ]);
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);

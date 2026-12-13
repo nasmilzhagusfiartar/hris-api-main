@@ -245,24 +245,40 @@ class AuditLogController extends Controller implements HasMiddleware
                 ], fn ($v) => $v !== null && $v !== ''),
             ]);
 
-            $timestamp = Carbon::now('Asia/Jakarta')->format('Ymd-Hi');
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $startYmd = $startDate ? Carbon::parse($startDate)->format('Ymd') : $nowWib->copy()->subDays(6)->format('Ymd');
+            $endYmd = $endDate ? Carbon::parse($endDate)->format('Ymd') : $nowWib->format('Ymd');
+            $baseFilename = "audit-log_{$startYmd}-{$endYmd}";
+
+            $meta['company_name'] = config('company.name', 'PT Toys City');
+            $meta['printed_date_id'] = \App\Helpers\IndonesianDateHelper::formatDate($nowWib);
+            $meta['generated_at_wib'] = \App\Helpers\IndonesianDateHelper::formatDateTimeWib($nowWib);
 
             if ($format === 'xlsx') {
                 return Excel::download(
                     new AuditLogExport($rowsArray, $summary, $meta),
-                    "audit-log-report-{$timestamp}.xlsx"
+                    "{$baseFilename}.xlsx"
                 );
             }
 
             $pdf = Pdf::loadView('pdf.audit-log-report', [
+                'title' => 'LAPORAN AUDIT LOG AKTIVITAS PENGGUNA',
+                'showSignature' => false,
+                'infoRows' => [
+                    ['label' => 'Periode', 'value' => $meta['period_label']],
+                    ['label' => 'Filter', 'value' => $meta['filters_label']],
+                    ['label' => 'Tanggal Cetak', 'value' => $meta['printed_date_id']],
+                    ['label' => 'Total Baris', 'value' => number_format(count($rowsArray)).' aktivitas'],
+                ],
                 'rows' => $rowsArray,
                 'summary' => $summary,
                 'meta' => $meta,
             ])
                 ->setOption('isRemoteEnabled', false)
+                ->setOption('isPhpEnabled', true)
                 ->setPaper('a4', 'landscape');
 
-            return $pdf->download("audit-log-report-{$timestamp}.pdf");
+            return $pdf->download("{$baseFilename}.pdf");
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

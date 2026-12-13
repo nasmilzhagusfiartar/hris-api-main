@@ -254,18 +254,32 @@ class PayrollController extends Controller implements HasMiddleware
     /**
      * Export payroll to Excel
      */
-    public function exportExcel(string $id)
+    public function exportExcel(Request $request, string $id)
     {
         try {
             // Verify payroll exists
             $payroll = Payroll::findOrFail($id);
 
-            // Generate filename
-            $month = Carbon::parse($payroll->salary_month)->format('F_Y');
-            $filename = "Payroll_{$month}.xlsx";
+            $actor = $request->user();
+            $actor?->loadMissing('roles');
+            $actorRoles = $actor ? $actor->roles->pluck('name')->values()->all() : [];
+            $actorRoleLabel = ! empty($actorRoles)
+                ? implode(', ', array_map(fn (string $r) => strtoupper($r) === 'HR' ? 'HR' : ucwords(str_replace('-', ' ', $r)), $actorRoles))
+                : 'User';
+
+            $nowWib = Carbon::now('Asia/Jakarta');
+            $meta = [
+                'company_name' => config('company.name', 'PT Toys City'),
+                'actor_name' => $actor?->name ?? 'Pengguna',
+                'actor_role' => $actorRoleLabel,
+                'generated_at_wib' => \App\Helpers\IndonesianDateHelper::formatDateTimeWib($nowWib),
+            ];
+
+            $periodYm = Carbon::parse($payroll->salary_month)->format('Ym');
+            $filename = "rekap-gaji_{$periodYm}.xlsx";
 
             // Export to Excel
-            return Excel::download(new PayrollExport($id), $filename);
+            return Excel::download(new PayrollExport($id, $meta), $filename);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Payroll Not Found', null, 404);
         } catch (\Throwable $e) {
@@ -385,7 +399,13 @@ class PayrollController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(false, 'Payslip Not Found', null, 404);
         }
 
-        $detail = PayrollDetail::with(['payroll', 'employee.user', 'employee.jobInformation'])
+        $detail = PayrollDetail::with([
+            'payroll',
+            'employee' => fn ($q) => $q->withTrashed(),
+            'employee.user' => fn ($q) => $q->withTrashed(),
+            'employee.jobInformation.store',
+            'employee.bankInformation',
+        ])
             ->where('employee_id', $employeeId)
             ->find($id);
 
@@ -395,28 +415,64 @@ class PayrollController extends Controller implements HasMiddleware
 
         $formatted = $this->formatMyPayslip($detail);
         $user = $request->user();
+        $user?->loadMissing('roles');
         $role = $user?->roles?->pluck('name')->first() ?? 'employee';
-        $periodMonth = $detail->payroll?->salary_month
-            ? Carbon::parse($detail->payroll->salary_month)->format('Y-m')
-            : now()->format('Y-m');
+        $roleLabel = strtolower($role) === 'hr' ? 'HR' : ucwords(str_replace('-', ' ', $role));
+
+        $periodYm = $detail->payroll?->salary_month
+            ? Carbon::parse($detail->payroll->salary_month)->format('Ym')
+            : now('Asia/Jakarta')->format('Ym');
         $periodLabel = $detail->payroll?->salary_month
-            ? Carbon::parse($detail->payroll->salary_month)->format('F Y')
-            : '-';
+            ? \App\Helpers\IndonesianDateHelper::formatMonthYear($detail->payroll->salary_month)
+            : '—';
+        $periodRange = ($formatted['period_start'] && $formatted['period_end'])
+            ? \App\Helpers\IndonesianDateHelper::formatRange($formatted['period_start'], $formatted['period_end'])
+            : $periodLabel;
+
+        $payDateRaw = $detail->payroll?->pay_date ?? $detail->payroll?->payment_date;
+        $payDateLabel = $payDateRaw ? \App\Helpers\IndonesianDateHelper::formatDate($payDateRaw) : '—';
+        $statusLabel = match (strtolower((string) $formatted['status'])) {
+            'paid' => 'Dibayar',
+            'processing' => 'Diproses',
+            default => 'Draft',
+        };
+
+        $employeeName = $detail->employee_name_snapshot ?: ($detail->employee?->user?->name ?? $user?->name ?? '—');
+        $employeeCode = $detail->employee_code_snapshot ?: ($detail->employee?->code ?? 'EMP');
+        $jobTitle = $detail->employee_job_title_snapshot ?: ($detail->employee?->jobInformation?->job_title ?? '—');
+        $locationName = $detail->employee_location_snapshot ?: ($detail->employee?->jobInformation?->store?->name ?? 'Head Office');
+
+        $bankName = $detail->employee?->bankInformation?->bank_name ?? '';
+        $rawAccount = $detail->employee?->bankInformation?->account_number ?? '';
+        $maskedBankAccount = $rawAccount !== ''
+            ? \App\Services\EmployeeProfilePdfService::maskSensitive($rawAccount)
+            : '';
+
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $meta = [
+            'company_name' => config('company.name', 'PT Toys City'),
+            'actor_name' => $user?->name ?? 'Pengguna',
+            'actor_role' => $roleLabel,
+            'printed_date_id' => \App\Helpers\IndonesianDateHelper::formatDate($nowWib),
+            'generated_at_wib' => \App\Helpers\IndonesianDateHelper::formatDateTimeWib($nowWib),
+            'signer_title' => 'HRD / Finance',
+        ];
 
         $pdf = Pdf::loadView('pdf.payslip', [
-            'periodLabel' => $periodLabel,
-            'periodRange' => ($formatted['period_start'] && $formatted['period_end'])
-                ? "{$formatted['period_start']} - {$formatted['period_end']}"
-                : $periodLabel,
-            'employeeName' => $detail->employee?->user?->name ?? $user?->name ?? '-',
-            'employeeCode' => $detail->employee?->code ?? '-',
-            'employeeEmail' => $detail->employee?->user?->email ?? $user?->email ?? '-',
-            'jobTitle' => $detail->employee?->jobInformation?->job_title ?? '-',
-            'status' => $formatted['status'],
-            'paymentDate' => $formatted['payment_date'] ?? '-',
+            'title' => 'SLIP GAJI KARYAWAN',
+            'meta' => $meta,
+            'infoRows' => [
+                ['label' => 'Nama Karyawan', 'value' => $employeeName],
+                ['label' => 'Kode Karyawan', 'value' => $employeeCode],
+                ['label' => 'Jabatan', 'value' => $jobTitle],
+                ['label' => 'Lokasi', 'value' => $locationName],
+                ['label' => 'Periode Gaji', 'value' => $periodRange],
+                ['label' => 'Tanggal Gajian', 'value' => $payDateLabel],
+                ['label' => 'Status', 'value' => $statusLabel],
+                ['label' => 'Tanggal Cetak', 'value' => $meta['printed_date_id']],
+            ],
             'workingDays' => $formatted['working_days'],
             'attendedDays' => $formatted['attended_days'],
-            'lateDays' => $formatted['late_days'],
             'sickDays' => $formatted['sick_days'],
             'permissionDays' => $formatted['permission_days'],
             'leaveDays' => $formatted['leave_days'],
@@ -424,19 +480,21 @@ class PayrollController extends Controller implements HasMiddleware
             'grossSalary' => $formatted['gross_salary'],
             'totalDeductions' => $formatted['total_deductions'],
             'netSalary' => $formatted['net_salary'],
+            'bankName' => $bankName,
+            'maskedBankAccount' => $maskedBankAccount,
             'notes' => $formatted['notes'],
-            'generatedBy' => $user?->name ?? 'System',
-            'generatedRole' => $role,
-            'generatedAt' => now('Asia/Jakarta')->format('Y-m-d H:i').' WIB',
-        ])->setPaper('a4', 'portrait');
+        ])
+            ->setOption('isRemoteEnabled', false)
+            ->setOption('isPhpEnabled', true)
+            ->setPaper('a4', 'portrait');
 
-        $pdf->setOption('isRemoteEnabled', false);
-
-        $filename = "payslip-{$periodMonth}.pdf";
+        $safeCode = strtolower(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $employeeCode) ?: 'emp');
+        $filename = "slip-gaji_{$safeCode}_{$periodYm}.pdf";
 
         return response($pdf->output(), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
