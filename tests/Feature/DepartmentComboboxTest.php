@@ -63,8 +63,8 @@ class DepartmentComboboxTest extends TestCase
 
         Sanctum::actingAs($hr);
 
-        // Create 3 employees using "IT", "it", and "  IT  " -> must produce exactly ONE department
-        $variants = ['IT', 'it', '  IT  '];
+        // Create 3 employees using "Quality Assurance", "quality assurance", and "  Quality  Assurance  " -> must produce exactly ONE department
+        $variants = ['Quality Assurance', 'quality assurance', '  Quality  Assurance  '];
         $deptIds = [];
 
         foreach ($variants as $i => $variant) {
@@ -86,7 +86,7 @@ class DepartmentComboboxTest extends TestCase
         }
 
         $this->assertCount(1, array_unique($deptIds));
-        $this->assertSame(1, Department::whereRaw('LOWER(TRIM(name)) = ?', ['it'])->count());
+        $this->assertSame(1, Department::whereRaw('LOWER(TRIM(name)) = ?', ['quality assurance'])->count());
         $this->assertTrue(DB::table('audit_logs')->where('event', 'department_created')->exists());
     }
 

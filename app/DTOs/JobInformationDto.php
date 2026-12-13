@@ -72,7 +72,7 @@ class JobInformationDto
                 $resolvedId = $dept->id;
                 $resolvedLegacy = $dept->code;
             } elseif ($normalized !== '') {
-                $actor = auth()->user();
+                $actor = auth('sanctum')->user() ?? auth()->user();
                 if ($actor && ! $actor->hasAnyRole(['hr', 'admin', 'super-admin'])) {
                     throw new \Symfony\Component\HttpKernel\Exception\HttpException(
                         403,

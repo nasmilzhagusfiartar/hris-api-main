@@ -147,7 +147,8 @@ class DepartmentMasterDataTest extends TestCase
             ->pluck('id')
             ->all();
         $this->assertNotContains($salesDept->id, $optIds);
-        $this->assertContains($itDept->id, $optIds);
+        // Department without active employees is also excluded from combobox options
+        $this->assertNotContains($itDept->id, $optIds);
 
         // Existing employee detail still displays department name & filter by department_id works
         $empList = $this->getJson("/api/v1/employees/all/paginated?row_per_page=10&department_id={$salesDept->id}")

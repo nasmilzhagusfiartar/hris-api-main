@@ -177,7 +177,7 @@ Route::prefix('v1')
             Route::get('options/project-statuses', [OptionController::class, 'getProjectStatuses']);
 
             // Dashboard & Global Search routes
-            Route::get('search', [SearchController::class, 'search']);
+            Route::get('search', [SearchController::class, 'search'])->middleware('feature:global_search');
             Route::get('dashboard/statistics', [DashboardController::class, 'getStatistics']);
             Route::get('dashboard/my-statistics', [DashboardController::class, 'getEmployeeStatistics']);
             Route::get('dashboard/security-statistics', [DashboardController::class, 'getSecurityStatistics']);

@@ -336,12 +336,12 @@ class ProjectWorkflowAndFinancialTest extends TestCase
         $this->assertArrayNotHasKey('budget', $memberData);
         $this->assertArrayNotHasKey('target_sales', $memberData);
 
-        // Authorized roles (PIC, owner/managerA, HR, Finance, Admin) receive budget & target_sales (and NOT actual_cost)
+        // Budget and target_sales are hidden across all roles in TC HRIS (Point C)
         foreach ([$this->picUser, $this->managerA, $this->hr, $this->finance, $this->admin] as $authUser) {
             Sanctum::actingAs($authUser);
             $data = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200)->json('data');
-            $this->assertEquals(25000000, $data['budget']);
-            $this->assertEquals(80000000, $data['target_sales']);
+            $this->assertArrayNotHasKey('budget', $data);
+            $this->assertArrayNotHasKey('target_sales', $data);
             $this->assertArrayNotHasKey('actual_cost', $data);
             $this->assertArrayNotHasKey('actual_sales', $data);
         }
