@@ -108,7 +108,7 @@ class RbacRevocationTest extends TestCase
 
         // Manager still has normal non-payroll access
         $this->getJson('/api/v1/dashboard/statistics')->assertStatus(200);
-        $this->getJson('/api/v1/reports/overview')->assertStatus(200);
+        $this->getJson('/api/v1/reports/attendance')->assertStatus(200);
 
         // Super-admin, admin, and finance still retain payroll access
         foreach ([$this->superAdmin, $this->admin, $this->finance] as $allowed) {

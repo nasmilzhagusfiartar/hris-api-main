@@ -89,19 +89,22 @@ class AllExportsVerificationTest extends TestCase
             'absent_days' => 0,
         ]);
 
-        // 1. Unauthorized roles get 403 on all report exports
+        // 1. Unauthorized roles get 403 on active report exports; overview endpoints return 404
         foreach ([$employee, $security] as $blocked) {
             Sanctum::actingAs($blocked);
-            $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(403);
+            $this->get('/api/v1/reports/overview')->assertStatus(404);
+            $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(404);
             $this->get('/api/v1/reports/attendance/export?format=pdf')->assertStatus(403);
             $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
             $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
         }
 
-        // 2. HR can export Overview, Attendance, Employees, and Payroll Recap in both PDF & XLSX
+        // 2. HR can export Attendance, Employees, and Payroll Recap in both PDF & XLSX (overview disabled -> 404)
         Sanctum::actingAs($hr);
+        $this->getJson('/api/v1/reports/overview')->assertStatus(404);
+        $this->get('/api/v1/reports/overview/export?format=pdf')->assertStatus(404);
+
         $reportEndpoints = [
-            '/api/v1/reports/overview/export',
             '/api/v1/reports/attendance/export',
             '/api/v1/reports/employees/export',
             '/api/v1/reports/payroll/export',

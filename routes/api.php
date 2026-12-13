@@ -223,10 +223,7 @@ Route::prefix('v1')
             Route::get('audit-logs/export', [AuditLogController::class, 'export'])
                 ->middleware('throttle:10,1');
 
-            // Reports routes
-            Route::get('reports/overview', [ReportController::class, 'overview']);
-            Route::get('reports/overview/export', [ReportController::class, 'exportOverview'])
-                ->middleware('throttle:10,1');
+            // Reports routes (overview disabled -> 404)
             Route::get('reports/attendance', [ReportController::class, 'attendance']);
             Route::get('reports/attendance/export', [ReportController::class, 'exportAttendance'])
                 ->middleware('throttle:10,1');
