@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Exports\AttendanceReportExport;
 use App\Exports\GenericReportExport;
 use App\Exports\PayrollRecapExport;
+use App\Helpers\IndonesianDateHelper;
 use App\Helpers\ResponseHelper;
 use App\Interfaces\ReportRepositoryInterface;
 use App\Interfaces\SettingRepositoryInterface;
+use App\Models\Store;
 use App\Services\MfaAuditLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -62,29 +64,47 @@ class ReportController extends Controller implements HasMiddleware
             ? implode(', ', array_map(fn (string $r) => strtoupper($r) === 'HR' ? 'HR' : ucwords(str_replace('-', ' ', $r)), $actorRoles))
             : 'User';
 
-        $periodLabel = match ($filters['period'] ?? 'last_6_months') {
-            'last_3_months' => 'Last 3 Months',
-            'this_year' => 'This Year',
-            default => 'Last 6 Months',
-        };
-        if (! empty($filters['start_date']) || ! empty($filters['end_date'])) {
-            $periodLabel = ($filters['start_date'] ?? '...').' s/d '.($filters['end_date'] ?? '...');
-        }
+        $periodLabel = (! empty($filters['start_date']) || ! empty($filters['end_date']))
+            ? IndonesianDateHelper::formatRange($filters['start_date'] ?? null, $filters['end_date'] ?? null)
+            : '—';
 
-        $filterParts = [];
-        foreach (['store_id' => 'Store #', 'department_id' => 'Dept #', 'department' => 'Dept: ', 'employment_type' => 'Type: ', 'vendor_name' => 'Vendor: '] as $k => $prefix) {
-            if (! empty($filters[$k])) {
-                $filterParts[] = $prefix.$filters[$k];
+        $locationLabel = 'Semua Lokasi';
+        if (! empty($filters['store_id'])) {
+            $storeName = Store::where('id', (int) $filters['store_id'])->value('name');
+            $locationLabel = $storeName ?: ('Lokasi #'.$filters['store_id']);
+        } elseif ($actor && $actor->hasRole('manager') && ! $actor->hasAnyRole(['super-admin', 'admin', 'hr', 'finance']) && $actor->isStoreHead()) {
+            $storeNames = Store::whereIn('id', $actor->managedStoreIds())->pluck('name')->all();
+            if (! empty($storeNames)) {
+                $locationLabel = implode(', ', $storeNames);
             }
         }
 
+        $filterParts = ['Lokasi: '.$locationLabel];
+        if (! empty($filters['status'])) {
+            $statusLabel = match (strtolower((string) $filters['status'])) {
+                'active' => 'Aktif',
+                'on_leave' => 'Cuti',
+                'resigned' => 'Resign',
+                'inactive' => 'Nonaktif',
+                'terminated' => 'Diberhentikan',
+                'paid' => 'Dibayar',
+                'processing' => 'Diproses',
+                'pending' => 'Menunggu',
+                default => ucfirst((string) $filters['status']),
+            };
+            $filterParts[] = 'Status: '.$statusLabel;
+        }
+
         $meta = [
-            'company_name' => $company['company_name'] ?? 'PT Toys City',
-            'actor_name' => $actor?->name ?? 'User',
+            'company_name' => config('company.name', $company['company_name'] ?? 'PT Toys City'),
+            'actor_name' => $actor?->name ?? 'Pengguna',
             'actor_role' => $actorRoleLabel,
-            'generated_at_wib' => $nowWib->format('d M Y, H:i').' WIB',
+            'printed_date_id' => IndonesianDateHelper::formatDate($nowWib),
+            'generated_at_wib' => IndonesianDateHelper::formatDateTimeWib($nowWib),
             'period_label' => $periodLabel,
-            'filter_summary' => implode(', ', $filterParts),
+            'location_label' => $locationLabel,
+            'filter_summary' => implode(' | ', $filterParts),
+            'signer_title' => $reportType === 'payroll' ? 'Finance Manager' : 'HR Manager',
         ];
 
         $this->auditLogger->log('report_exported', $actor, $request, [
