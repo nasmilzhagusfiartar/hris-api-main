@@ -21,12 +21,11 @@ class DatabaseSeeder extends Seeder
             SuperAdminSeeder::class,
             AdminSeeder::class,
 
-            // 3. Seed specific users (Manager, HR, Finance, Employee, Security)
+            // 3. Seed specific users (Manager, HR, Finance, Employee)
             ManagerSeeder::class,
             EmployeeSeeder::class,
             HrSeeder::class,
             FinanceSeeder::class,
-            SecuritySeeder::class,
 
             // 3. Seed employee profiles with complete data (User, Profile, Job, Bank, Emergency Contacts)
             // EmployeeProfileSeeder::class,

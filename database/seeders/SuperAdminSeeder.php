@@ -23,6 +23,7 @@ class SuperAdminSeeder extends Seeder
                 'name' => 'Super Admin',
                 'password' => bcrypt($defaultPassword),
                 'profile_photo' => 'profile-pictures/male/1.avif',
+                'is_active' => false,
             ]
         );
 
