@@ -124,4 +124,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Temporary Per-Account Login Lockout
+    |--------------------------------------------------------------------------
+    | Locks an account temporarily (never permanently) after repeated failed
+    | password attempts within the decay window.
+    */
+    'login_lockout' => [
+        'max_attempts' => (int) env('LOGIN_LOCKOUT_MAX_ATTEMPTS', 5),
+        'decay_minutes' => (int) env('LOGIN_LOCKOUT_DECAY_MINUTES', 15),
+        'lockout_minutes' => (int) env('LOGIN_LOCKOUT_MINUTES', 15),
+    ],
+
 ];

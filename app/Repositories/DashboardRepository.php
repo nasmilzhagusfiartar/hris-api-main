@@ -232,7 +232,7 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS . 'global_' . now()->format('Y-m-d-H');
 
-        return cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () use ($securityEmpIds) {
+        $stats = cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () use ($securityEmpIds) {
             $startOfMonth = now()->startOfMonth();
             $endOfMonth = now()->endOfMonth();
             $yesterdayStart = Carbon::yesterday()->startOfDay();
@@ -333,6 +333,30 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ],
             ];
         });
+
+        if ($user && $user->can('audit-log.view')) {
+            $since = now()->subHours(24);
+            $failedLogins24h = 0;
+            try {
+                if (DB::getSchemaBuilder()->hasTable('audit_logs')) {
+                    $failedLogins24h = (int) DB::table('audit_logs')
+                        ->where('created_at', '>=', $since)
+                        ->where(function ($q) {
+                            $q->whereIn('event', ['failed_login', 'account_temporarily_locked', 'login_blocked_locked_account'])
+                                ->orWhere(function ($sub) {
+                                    $sub->where('uri', 'like', '%/login%')
+                                        ->whereIn('response_status', [401, 403, 422, 423, 429]);
+                                });
+                        })
+                        ->count();
+                }
+            } catch (\Throwable) {
+                $failedLogins24h = 0;
+            }
+            $stats['failed_logins_24h'] = $failedLogins24h;
+        }
+
+        return $stats;
     }
 
     public function getEmployeeStatistics(int $employeeId)

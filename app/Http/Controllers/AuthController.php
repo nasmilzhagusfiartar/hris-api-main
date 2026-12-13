@@ -15,6 +15,7 @@ use App\Rules\SafeImageFile;
 use App\Services\MfaAuditLogger;
 use App\Services\MfaService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
@@ -41,13 +42,71 @@ class AuthController extends Controller
         $credentials = $request->validated();
 
         try {
+            $normalizedEmail = strtolower(trim((string) $credentials['email']));
+            $emailHash = sha1($normalizedEmail);
+            $lockedKey = "login_lockout:locked:{$emailHash}";
+            $attemptsKey = "login_lockout:attempts:{$emailHash}";
+            $maxAttempts = max(1, (int) config('auth.login_lockout.max_attempts', 5));
+            $decayMinutes = max(1, (int) config('auth.login_lockout.decay_minutes', 15));
+            $lockoutMinutes = max(1, (int) config('auth.login_lockout.lockout_minutes', 15));
+
+            $lockedUntil = Cache::get($lockedKey);
+            if (is_numeric($lockedUntil) && (int) $lockedUntil > now()->timestamp) {
+                $remainingMinutes = max(1, (int) ceil(((int) $lockedUntil - now()->timestamp) / 60));
+
+                return ResponseHelper::jsonResponse(
+                    false,
+                    "Too many failed login attempts. Please try again in {$remainingMinutes} minutes.",
+                    [
+                        'locked' => true,
+                        'lockout_minutes' => $remainingMinutes,
+                    ],
+                    429
+                );
+            }
+
             $user = User::with(['roles', 'permissions'])
                 ->where('email', $credentials['email'])
                 ->first();
 
             if (! $user || ! Hash::check($credentials['password'], $user->password)) {
+                $cutoff = now()->subMinutes($decayMinutes)->timestamp;
+                $timestamps = array_values(array_filter(
+                    (array) Cache::get($attemptsKey, []),
+                    static fn ($ts): bool => is_numeric($ts) && (int) $ts >= $cutoff
+                ));
+                $timestamps[] = now()->timestamp;
+
+                if (count($timestamps) >= $maxAttempts) {
+                    $lockExpiresAt = now()->addMinutes($lockoutMinutes);
+                    Cache::put($lockedKey, $lockExpiresAt->timestamp, $lockExpiresAt);
+                    Cache::forget($attemptsKey);
+
+                    $this->auditLogger->log('account_temporarily_locked', $user, $request, [
+                        'email' => $normalizedEmail,
+                        'attempts' => count($timestamps),
+                        'lockout_minutes' => $lockoutMinutes,
+                    ], 429);
+
+                    return ResponseHelper::jsonResponse(
+                        false,
+                        "Too many failed login attempts. Please try again in {$lockoutMinutes} minutes.",
+                        [
+                            'locked' => true,
+                            'lockout_minutes' => $lockoutMinutes,
+                        ],
+                        429
+                    );
+                }
+
+                Cache::put($attemptsKey, $timestamps, now()->addMinutes($decayMinutes));
+
                 return ResponseHelper::jsonResponse(false, 'Unauthorized', null, 401);
             }
+
+            // Successful credential check: reset failed attempt counters
+            Cache::forget($attemptsKey);
+            Cache::forget($lockedKey);
 
             if ($user->is_active === false) {
                 return ResponseHelper::jsonResponse(false, EnsureUserIsActive::DEACTIVATED_MESSAGE, null, 403);
