@@ -254,8 +254,6 @@ class EmployeeProfileController extends Controller implements HasMiddleware
                     'address' => '-',
                     'city' => '-',
                     'postal_code' => '-',
-                    'preferred_language' => '-',
-                    'additional_notes' => null,
                     'user' => new UserResource($user),
                     'team' => null,
                     'job_information' => null,

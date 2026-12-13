@@ -50,8 +50,6 @@ class EmployeeProfileResource extends JsonResource
             'city' => $this->city,
             'postal_code' => $this->postal_code,
             'nationality' => $this->nationality ?: 'Indonesia',
-            'preferred_language' => $this->preferred_language,
-            'additional_notes' => $this->additional_notes,
 
             'job_information' => new JobInformationResource($this->whenLoaded('jobInformation')),
             'bank_information' => new BankInformationResource($this->whenLoaded('bankInformation')),
