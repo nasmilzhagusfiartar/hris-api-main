@@ -217,10 +217,10 @@
 <body>
 @php
     $companyName = config('company.name', 'PT Toys City');
-    $companyAddress = config('company.address', '');
-    $companyPhone = config('company.phone', '');
+    $companyAddress = trim((string) config('company.address', ''));
+    $companyPhone = trim((string) config('company.phone', ''));
     $companyEmail = trim((string) config('company.email', ''));
-    $companyCity = config('company.city', 'Jakarta');
+    $companyCity = config('company.city', 'Bekasi');
     $logoPath = config('company.logo_path');
     $logoDataUri = null;
     if ($logoPath && file_exists($logoPath)) {
