@@ -97,27 +97,26 @@ class LocationVendorsGroupingTest extends TestCase
         // Vendor in Store B should NOT appear in Store A
         $this->createVendorEmployee($storeB, 'Eka Bandai', 'Bandai Namco', JobStatus::ACTIVE->value);
 
-        // HR sees Store A vendors accurately
+        // HR: /stores/{id}/vendors endpoint is disabled (404),
+        // but vendor employees remain visible in Employees list via employment_type=vendor filter
         $hr = User::factory()->create();
         $hr->assignRole('hr');
         Sanctum::actingAs($hr);
 
-        $res = $this->getJson("/api/v1/stores/{$storeA->id}/vendors");
-        $res->assertStatus(200)
-            ->assertJsonPath('data.total_vendors', 2)
-            ->assertJsonPath('data.total_vendor_employees', 3)
-            ->assertJsonPath('data.vendors.0.vendor_name', 'LEGO Indonesia')
-            ->assertJsonPath('data.vendors.0.count', 2)
-            ->assertJsonPath('data.vendors.1.vendor_name', 'Hasbro Indonesia')
-            ->assertJsonPath('data.vendors.1.count', 1);
+        $this->getJson("/api/v1/stores/{$storeA->id}/vendors")
+            ->assertStatus(404);
 
-        // Store Head (managerA) can view own Store A (200) but gets 403 for Store B
+        $empList = $this->getJson("/api/v1/employees/all/paginated?row_per_page=10&employment_type=vendor&store_id={$storeA->id}");
+        $empList->assertStatus(200);
+        $names = collect($empList->json('data.data'))->pluck('user.name')->all();
+        $this->assertContains('Ani Lego', $names);
+        $this->assertContains('Budi Lego', $names);
+        $this->assertContains('Citra Hasbro', $names);
+        $this->assertNotContains('Eka Bandai', $names);
+
+        // Manager also gets 404 on /stores/{id}/vendors
         Sanctum::actingAs($managerA);
         $this->getJson("/api/v1/stores/{$storeA->id}/vendors")
-            ->assertStatus(200)
-            ->assertJsonPath('data.total_vendor_employees', 3);
-
-        $this->getJson("/api/v1/stores/{$storeB->id}/vendors")
-            ->assertStatus(403);
+            ->assertStatus(404);
     }
 }

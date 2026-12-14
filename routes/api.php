@@ -89,7 +89,6 @@ Route::prefix('v1')
 
             // Stores CRUD routes (super-admin, admin, hr; manager scoped to assigned store)
             Route::get('stores/all/paginated', [StoreController::class, 'getAllPaginated']);
-            Route::get('stores/{id}/vendors', [StoreController::class, 'vendors']);
             Route::apiResource('stores', StoreController::class);
 
             Route::middleware('feature:departments_crud')->group(function () {
