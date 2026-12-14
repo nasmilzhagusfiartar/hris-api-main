@@ -95,11 +95,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'store-edit',
                 'store-list',
                 'store-menu',
-                'task-create',
-                'task-delete',
-                'task-edit',
-                'task-list',
-                'task-menu',
             ],
             'security' => [
                 'account-lock',
@@ -169,11 +164,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'report-view',
                 'setting-menu',
                 'setting-view',
-                'task-create',
-                'task-delete',
-                'task-edit',
-                'task-list',
-                'task-menu',
             ],
             'hr' => [
                 'attendance-check-in',
@@ -228,11 +218,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'store-edit',
                 'store-list',
                 'store-menu',
-                'task-create',
-                'task-delete',
-                'task-edit',
-                'task-list',
-                'task-menu',
             ],
             'finance' => [
                 'attendance-check-in',
@@ -274,7 +259,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'report-view',
                 'setting-menu',
                 'setting-view',
-                'task-list',
             ],
             'employee' => [
                 'attendance-check-in',
@@ -303,9 +287,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'quick-action.self.profile',
                 'setting-menu',
                 'setting-view',
-                'task-edit',
-                'task-list',
-                'task-menu',
             ],
         ];
     }

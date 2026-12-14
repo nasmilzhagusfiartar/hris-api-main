@@ -277,40 +277,13 @@ class ProjectWorkflowAndFinancialTest extends TestCase
         $this->postJson("/api/v1/projects/{$projectId}/apply-checklist-template")
             ->assertStatus(404);
 
-        // 4. Task can be created WITHOUT priority field (defaults to medium)
-        $createTaskRes = $this->postJson('/api/v1/project-tasks', [
+        // 4. Project tasks endpoints return 404 when FEATURE_PROJECT_TASKS=false (default)
+        $this->getJson('/api/v1/project-tasks')->assertStatus(404);
+        $this->postJson('/api/v1/project-tasks', [
             'project_id' => $projectId,
             'name' => 'Prepare Cash Register',
             'assignee_id' => $this->memberAEmp->id,
-            'description' => 'Check POS battery',
-        ])->assertStatus(201);
-
-        $taskAId = $createTaskRes->json('data.id');
-        $this->assertSame('todo', $createTaskRes->json('data.status'));
-
-        // 5. Task status rules: assignee / PIC / owner can move freely (including todo -> done); other member -> 403
-        // Other member (memberB) -> 403
-        Sanctum::actingAs($this->memberBUser);
-        $this->putJson("/api/v1/project-tasks/{$taskAId}", ['status' => 'done'])
-            ->assertStatus(403);
-
-        // Assignee (memberA) direct transition todo -> done -> 200
-        Sanctum::actingAs($this->memberAUser);
-        $this->putJson("/api/v1/project-tasks/{$taskAId}", ['status' => 'done'])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', 'done');
-
-        // PIC can also update task status -> 200
-        Sanctum::actingAs($this->picUser);
-        $this->putJson("/api/v1/project-tasks/{$taskAId}", ['status' => 'in_progress'])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', 'in_progress');
-
-        // Project owner (managerA) can update task status -> 200
-        Sanctum::actingAs($this->managerA);
-        $this->putJson("/api/v1/project-tasks/{$taskAId}", ['status' => 'done'])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', 'done');
+        ])->assertStatus(404);
     }
 
     public function test_budget_visibility_removed_endpoints_404_and_store_scope(): void
@@ -419,12 +392,6 @@ class ProjectWorkflowAndFinancialTest extends TestCase
             'member_ids' => [$this->picEmp->id, $this->memberAEmp->id],
         ])->assertStatus(201)->json('data.id');
 
-        $taskId = $this->postJson('/api/v1/project-tasks', [
-            'project_id' => $projectId,
-            'name' => 'Packing Booth',
-            'assignee_id' => $this->memberAEmp->id,
-        ])->assertStatus(201)->json('data.id');
-
         // Regular member cannot mark finished -> 403
         Sanctum::actingAs($this->memberAUser);
         $this->postJson("/api/v1/projects/{$projectId}/finish")
@@ -441,14 +408,10 @@ class ProjectWorkflowAndFinancialTest extends TestCase
             DB::table('audit_logs')->where('event', 'project_marked_finished')->exists()
         );
 
-        // Task inside finished project cannot be modified -> 403
-        Sanctum::actingAs($this->memberAUser);
-        $this->putJson("/api/v1/project-tasks/{$taskId}", ['status' => 'done'])
-            ->assertStatus(403);
-
+        // Finished project cannot be modified -> 403/422
         Sanctum::actingAs($this->managerA);
-        $this->putJson("/api/v1/project-tasks/{$taskId}", ['status' => 'done'])
-            ->assertStatus(403);
+        $this->putJson("/api/v1/projects/{$projectId}", ['name' => 'Edited After Finish'])
+            ->assertStatus(422);
     }
 
     public function test_delete_project_permissions_and_soft_delete_exclusion(): void

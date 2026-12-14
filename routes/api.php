@@ -133,8 +133,10 @@ Route::prefix('v1')
             Route::post('projects/{id}/cancel', [ProjectController::class, 'cancel']);
             Route::apiResource('projects', ProjectController::class);
 
-            Route::apiResource('project-tasks', ProjectTaskController::class);
-            Route::get('project-tasks/all/paginated', [ProjectTaskController::class, 'getAllPaginated']);
+            Route::middleware('feature:project_tasks')->group(function () {
+                Route::apiResource('project-tasks', ProjectTaskController::class);
+                Route::get('project-tasks/all/paginated', [ProjectTaskController::class, 'getAllPaginated']);
+            });
 
             Route::get('attendances/all/paginated', [AttendanceController::class, 'getAllPaginated']);
             Route::get('attendances/statistics', [AttendanceController::class, 'getStatistics']);

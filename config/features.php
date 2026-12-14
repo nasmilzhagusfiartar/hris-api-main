@@ -12,4 +12,5 @@ return [
     'global_search' => filter_var(env('FEATURE_GLOBAL_SEARCH', false), FILTER_VALIDATE_BOOLEAN),
     'departments_crud' => filter_var(env('FEATURE_DEPARTMENTS_CRUD', false), FILTER_VALIDATE_BOOLEAN),
     'teams' => filter_var(env('FEATURE_TEAMS', false), FILTER_VALIDATE_BOOLEAN),
+    'project_tasks' => filter_var(env('FEATURE_PROJECT_TASKS', false), FILTER_VALIDATE_BOOLEAN),
 ];
