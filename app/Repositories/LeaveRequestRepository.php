@@ -238,7 +238,30 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     private function assertCanManageLeaveRequest(LeaveRequest $leaveRequest): void
     {
         $authUser = Auth::user();
-        if (! $authUser || ! $authUser->isStoreHead()) {
+        if (! $authUser) {
+            return;
+        }
+
+        $requesterUser = $leaveRequest->employee?->user;
+        $isGlobalApprover = $authUser->hasAnyRole(['super-admin', 'admin', 'hr']);
+
+        // Manager cannot approve or reject their own leave request
+        if ($requesterUser && (int) $requesterUser->id === (int) $authUser->id && ! $isGlobalApprover) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                403,
+                'You cannot approve or reject your own leave request.'
+            );
+        }
+
+        // Leave requests from users with 'manager' role can only be approved/rejected by HR or Admin
+        if ($requesterUser && $requesterUser->hasRole('manager') && ! $isGlobalApprover) {
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                403,
+                'Leave requests from managers can only be approved or rejected by HR or Admin.'
+            );
+        }
+
+        if (! $authUser->isStoreHead()) {
             return;
         }
 

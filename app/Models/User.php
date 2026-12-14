@@ -137,19 +137,36 @@ class User extends Authenticatable
     }
 
     /**
-     * Store IDs where this user is assigned as Kepala Toko (head_user_id on a 'store' location).
+     * Store IDs managed by this user:
+     * - Stores where this user is designated as Store Head (head_user_id), PLUS
+     * - The user's assigned store (job_information.store_id) when the user has the 'manager' role.
      *
      * @return array<int>
      */
     public function managedStoreIds(): array
     {
-        return Store::query()
+        $ids = Store::query()
             ->where('head_user_id', $this->id)
             ->where('type', Store::TYPE_STORE)
             ->where('is_active', true)
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
+
+        if ($this->hasRole('manager')) {
+            $assignedStoreId = $this->employeeProfile?->jobInformation?->store_id;
+            if ($assignedStoreId) {
+                $assignedStore = Store::query()
+                    ->where('id', (int) $assignedStoreId)
+                    ->where('is_active', true)
+                    ->first(['id', 'type']);
+                if ($assignedStore) {
+                    $ids[] = (int) $assignedStore->id;
+                }
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
