@@ -37,6 +37,19 @@ class ProfileChangeRequest extends Model
 
     public const SECTION_CERTIFICATIONS = 'certifications';
 
+    public const APPROVAL_SECTIONS = [
+        self::SECTION_PERSONAL_IDENTITY,
+        self::SECTION_TAX_BPJS,
+        self::SECTION_BANK_INFORMATION,
+    ];
+
+    public const HISTORY_DIRECT_SECTIONS = [
+        self::SECTION_FAMILY_MEMBERS,
+        self::SECTION_EDUCATIONS,
+        self::SECTION_WORK_EXPERIENCES,
+        self::SECTION_CERTIFICATIONS,
+    ];
+
     public const SECTIONS = [
         self::SECTION_PERSONAL_IDENTITY,
         self::SECTION_TAX_BPJS,

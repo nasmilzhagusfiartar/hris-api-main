@@ -40,6 +40,10 @@ class ProfileChangeRequestService
         'emergency_contact_relationship',
         'emergency_contact_phone',
         'emergency_contact_email',
+        'family_members',
+        'educations',
+        'work_experiences',
+        'certifications',
     ];
 
     public const SECTION_FIELDS = [
@@ -202,9 +206,21 @@ class ProfileChangeRequestService
 
         $validated = $validator->validate();
 
+        // Validate any directly edited history sections using the exact same rules as Edit Employee
+        $validatedHistorySections = [];
+        foreach (ProfileChangeRequest::HISTORY_DIRECT_SECTIONS as $historySection) {
+            if (array_key_exists($historySection, $input)) {
+                $validatedHistorySections[$historySection] = $this->validateSectionPayload(
+                    $employee,
+                    $historySection,
+                    [$historySection => $input[$historySection]]
+                );
+            }
+        }
+
         $updatedFields = [];
 
-        DB::transaction(function () use ($employee, $validated, &$updatedFields) {
+        DB::transaction(function () use ($employee, $validated, $validatedHistorySections, &$updatedFields) {
             $profileUpdates = [];
             foreach (['phone', 'address', 'domicile_address', 'city', 'postal_code'] as $col) {
                 if (array_key_exists($col, $validated)) {
@@ -250,6 +266,11 @@ class ProfileChangeRequestService
                     EmergencyContact::create(array_merge($payload, ['employee_id' => $employee->id]));
                 }
             }
+
+            foreach ($validatedHistorySections as $historySection => $sectionPayload) {
+                $updatedFields[] = $historySection;
+                $this->applySectionPayload($employee, $historySection, $sectionPayload);
+            }
         });
 
         $this->auditLogger->log('profile_direct_updated', $user, $request, [
@@ -285,7 +306,13 @@ class ProfileChangeRequestService
     ): ProfileChangeRequest {
         $employee = $this->requireEmployeeProfile($user);
 
-        if (! in_array($section, ProfileChangeRequest::SECTIONS, true)) {
+        if (in_array($section, ProfileChangeRequest::HISTORY_DIRECT_SECTIONS, true)) {
+            throw ValidationException::withMessages([
+                'section' => ['This section can now be edited directly from My Profile.'],
+            ]);
+        }
+
+        if (! in_array($section, ProfileChangeRequest::APPROVAL_SECTIONS, true)) {
             throw ValidationException::withMessages([
                 'section' => ['Invalid profile section requested.'],
             ]);

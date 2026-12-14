@@ -110,11 +110,12 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
         }
 
         $validated = $request->validate([
-            'section' => ['required', 'string', 'in:'.implode(',', ProfileChangeRequest::SECTIONS)],
+            'section' => ['required', 'string', 'in:'.implode(',', ProfileChangeRequest::APPROVAL_SECTIONS)],
             'employee_note' => ['nullable', 'string', 'max:1000'],
             'attachments' => ['nullable', 'array', 'max:3'],
             'attachments.*' => ['file', 'max:2048', new SafeProfileAttachmentFile],
         ], [
+            'section.in' => 'This section can now be edited directly from My Profile. Approval is only required for Personal Identity, Tax & BPJS, and Bank Information.',
             'attachments.max' => 'You may upload at most 3 supporting documents.',
             'attachments.*.max' => 'Each attachment must not exceed 2MB.',
         ]);
