@@ -57,9 +57,14 @@ class StoreEventProjectsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.project_tasks' => true]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        foreach (['admin', 'hr', 'manager'] as $r) {
+            \Spatie\Permission\Models\Role::findByName($r, 'sanctum')->givePermissionTo(['task-list', 'task-create', 'task-edit', 'task-delete']);
+        }
+        \Spatie\Permission\Models\Role::findByName('employee', 'sanctum')->givePermissionTo(['task-list', 'task-edit']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->headOffice = Store::where('type', Store::TYPE_HEAD_OFFICE)->first()

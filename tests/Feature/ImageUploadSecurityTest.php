@@ -29,6 +29,7 @@ class ImageUploadSecurityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
         Storage::fake('public');
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

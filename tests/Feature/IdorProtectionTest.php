@@ -136,7 +136,7 @@ class IdorProtectionTest extends TestCase
         $this->getJson("/api/v1/attendances/{$attB->id}")->assertStatus(403);
         $this->getJson("/api/v1/leave-requests/{$leaveB->id}")->assertStatus(403);
         $this->getJson("/api/v1/employees/{$empBProfile->id}")->assertStatus(403);
-        $this->getJson("/api/v1/teams/{$teamB->id}")->assertStatus(403);
+        $this->getJson("/api/v1/teams/{$teamB->id}")->assertStatus(404);
         $this->getJson("/api/v1/projects/{$projectB->id}")->assertStatus(403);
         $this->getJson("/api/v1/stores/{$storeB->id}")->assertStatus(403);
     }

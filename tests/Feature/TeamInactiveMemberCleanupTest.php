@@ -23,11 +23,13 @@ class TeamInactiveMemberCleanupTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed(RoleSeeder::class);
         $this->seed(PermissionSeeder::class);
         $this->seed(RolePermissionSeeder::class);
+        \Spatie\Permission\Models\Role::findByName('hr', 'sanctum')->givePermissionTo(['team-list', 'team-create', 'team-edit']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 

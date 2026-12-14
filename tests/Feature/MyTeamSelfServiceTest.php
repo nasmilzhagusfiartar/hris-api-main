@@ -29,9 +29,11 @@ class MyTeamSelfServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        \Spatie\Permission\Models\Role::findByName('employee', 'sanctum')->givePermissionTo(['team-view']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->store = Store::create([

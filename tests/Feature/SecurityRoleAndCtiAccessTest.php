@@ -141,7 +141,7 @@ test('Security role receives 403 on all attendance and HRIS management endpoints
 
     // Blocked from HRIS management endpoints & global HRIS dashboard statistics
     $this->getJson('/api/v1/employees')->assertStatus(403);
-    $this->getJson('/api/v1/teams')->assertStatus(403);
+    $this->getJson('/api/v1/teams')->assertStatus(404);
     $this->getJson('/api/v1/projects')->assertStatus(403);
     $this->getJson('/api/v1/payrolls')->assertStatus(403);
     $this->getJson('/api/v1/leave-requests')->assertStatus(403);

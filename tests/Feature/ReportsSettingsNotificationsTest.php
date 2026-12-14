@@ -36,6 +36,23 @@ test('manager only sees attendance report for employees in their managed team wh
     $otherManagerUser = User::factory()->create(['name' => 'Manager B', 'email' => 'manager.b@example.com']);
     $otherManagerUser->assignRole('manager');
 
+    $storeA = \App\Models\Store::create([
+        'name' => 'Store Alpha',
+        'code' => 'STR-ALPHA',
+        'brand' => 'Toys City',
+        'city' => 'Jakarta',
+        'is_active' => true,
+        'head_user_id' => $managerUser->id,
+    ]);
+    $storeB = \App\Models\Store::create([
+        'name' => 'Store Beta',
+        'code' => 'STR-BETA',
+        'brand' => 'Toys City',
+        'city' => 'Bandung',
+        'is_active' => true,
+        'head_user_id' => $otherManagerUser->id,
+    ]);
+
     $teamA = Team::create([
         'name' => 'Team Alpha',
         'icon' => 'team-icons/activity.png',
@@ -72,6 +89,7 @@ test('manager only sees attendance report for employees in their managed team wh
     ]);
     JobInformation::create([
         'employee_id' => $empProfileA->id,
+        'store_id' => $storeA->id,
         'job_title' => 'Backend Engineer',
         'team_id' => $teamA->id,
         'years_experience' => 3,
@@ -104,6 +122,7 @@ test('manager only sees attendance report for employees in their managed team wh
     ]);
     JobInformation::create([
         'employee_id' => $empProfileB->id,
+        'store_id' => $storeB->id,
         'job_title' => 'Accountant',
         'team_id' => $teamB->id,
         'years_experience' => 2,

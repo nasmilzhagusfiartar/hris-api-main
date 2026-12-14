@@ -29,8 +29,12 @@ class LocationTeamHierarchyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        foreach (['admin', 'hr', 'manager'] as $r) {
+            \Spatie\Permission\Models\Role::findByName($r, 'sanctum')->givePermissionTo(['team-list', 'team-create', 'team-edit', 'team-delete']);
+        }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->hr = User::factory()->create(['email' => 'hr-hierarchy@example.com', 'is_active' => true]);

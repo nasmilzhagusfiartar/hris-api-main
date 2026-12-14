@@ -37,10 +37,15 @@ class ManagerStoreOperationsRbacTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
 
         $this->seed(RoleSeeder::class);
         $this->seed(PermissionSeeder::class);
         $this->seed(RolePermissionSeeder::class);
+        foreach (['hr', 'manager'] as $r) {
+            \Spatie\Permission\Models\Role::findByName($r, 'sanctum')->givePermissionTo(['team-list', 'team-create', 'team-edit', 'team-delete']);
+        }
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->storeA = Store::create([
             'code' => 'STR-MGR-A',

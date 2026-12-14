@@ -21,8 +21,10 @@ class StoreGenerateDefaultTeamsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        \Spatie\Permission\Models\Role::findByName('hr', 'sanctum')->givePermissionTo(['team-list', 'team-create', 'team-edit']);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->hr = User::factory()->create(['is_active' => true]);

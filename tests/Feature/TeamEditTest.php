@@ -22,8 +22,12 @@ class TeamEditTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['features.teams' => true]);
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        foreach (['admin', 'hr', 'manager'] as $r) {
+            \Spatie\Permission\Models\Role::findByName($r, 'sanctum')->givePermissionTo(['team-list', 'team-create', 'team-edit']);
+        }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
