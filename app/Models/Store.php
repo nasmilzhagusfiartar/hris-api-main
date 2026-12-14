@@ -103,6 +103,14 @@ class Store extends Model
     public function activeJobInformations()
     {
         return $this->hasMany(JobInformation::class, 'store_id')
-            ->where('status', 'active');
+            ->whereNotIn('status', \App\Enums\JobStatus::inactiveValues())
+            ->whereHas('employee', function ($eq) {
+                $eq->whereNull('employee_profiles.deleted_at')
+                    ->whereHas('user', function ($uq) {
+                        $uq->where('is_active', true)
+                            ->whereNull('users.deleted_at')
+                            ->whereDoesntHave('roles', fn ($rq) => $rq->whereIn('name', ['super-admin', 'security']));
+                    });
+            });
     }
 }

@@ -26,11 +26,19 @@ class StoreRepository implements StoreRepositoryInterface
     ): Builder|Collection {
         $authUser = auth()->user();
         $scopedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
+        $teamsEnabled = (bool) config('features.teams', false);
+
+        $relations = ['head'];
+        $counts = ['activeJobInformations'];
+        if ($teamsEnabled) {
+            $relations['teams'] = fn ($q) => $q->withCount('members')->orderBy('name');
+            $counts[] = 'teams';
+        }
 
         $query = Store::query()
             ->when($scopedStoreIds !== null, fn (Builder $q) => $q->whereIn('id', $scopedStoreIds))
-            ->with(['head', 'teams' => fn ($q) => $q->withCount('members')->orderBy('name')])
-            ->withCount(['activeJobInformations', 'teams'])
+            ->with($relations)
+            ->withCount($counts)
             ->when($search, function (Builder $q) use ($search) {
                 $q->where(function (Builder $sub) use ($search) {
                     $sub->where('name', 'like', '%'.$search.'%')
@@ -65,8 +73,16 @@ class StoreRepository implements StoreRepositoryInterface
 
     public function getById(string|int $id): Store
     {
-        $store = Store::with(['head', 'teams' => fn ($q) => $q->with('leader')->withCount('members')->orderBy('name')])
-            ->withCount(['activeJobInformations', 'teams'])
+        $teamsEnabled = (bool) config('features.teams', false);
+        $relations = ['head'];
+        $counts = ['activeJobInformations'];
+        if ($teamsEnabled) {
+            $relations['teams'] = fn ($q) => $q->with('leader')->withCount('members')->orderBy('name');
+            $counts[] = 'teams';
+        }
+
+        $store = Store::with($relations)
+            ->withCount($counts)
             ->findOrFail($id);
 
         $authUser = auth()->user();
@@ -75,14 +91,8 @@ class StoreRepository implements StoreRepositoryInterface
             throw new HttpException(403, 'You do not have permission to access other stores.');
         }
 
-        // Compute active employee breakdown (internal vs vendor & by job title)
-        $activeJobs = \App\Models\JobInformation::query()
-            ->where('store_id', $store->id)
-            ->whereNotIn('status', \App\Enums\JobStatus::inactiveValues())
-            ->whereHas('employee', function ($eq) {
-                $eq->whereNull('employee_profiles.deleted_at')
-                    ->whereHas('user', fn ($uq) => $uq->where('is_active', true));
-            })
+        // Reuse the single activeJobInformations() definition so Active = Internal + Vendor = sum(By Job Title)
+        $activeJobs = $store->activeJobInformations()
             ->get(['job_title', 'employment_type']);
 
         $internalCount = 0;
@@ -148,8 +158,15 @@ class StoreRepository implements StoreRepositoryInterface
                 }
             }
 
-            return $store->load(['head', 'teams' => fn ($q) => $q->withCount('members')->orderBy('name')])
-                ->loadCount(['activeJobInformations', 'teams']);
+            $teamsEnabled = (bool) config('features.teams', false);
+            $relations = ['head'];
+            $counts = ['activeJobInformations'];
+            if ($teamsEnabled) {
+                $relations['teams'] = fn ($q) => $q->withCount('members')->orderBy('name');
+                $counts[] = 'teams';
+            }
+
+            return $store->load($relations)->loadCount($counts);
         });
     }
 
@@ -159,8 +176,15 @@ class StoreRepository implements StoreRepositoryInterface
             $store = Store::findOrFail($id);
             $store->update($data);
 
-            return $store->fresh(['head', 'teams' => fn ($q) => $q->withCount('members')->orderBy('name')])
-                ->loadCount(['activeJobInformations', 'teams']);
+            $teamsEnabled = (bool) config('features.teams', false);
+            $relations = ['head'];
+            $counts = ['activeJobInformations'];
+            if ($teamsEnabled) {
+                $relations['teams'] = fn ($q) => $q->withCount('members')->orderBy('name');
+                $counts[] = 'teams';
+            }
+
+            return $store->fresh($relations)->loadCount($counts);
         });
     }
 
