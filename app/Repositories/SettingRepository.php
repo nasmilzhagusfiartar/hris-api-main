@@ -15,10 +15,10 @@ class SettingRepository implements SettingRepositoryInterface
     private function defaultCompanySettings(): array
     {
         return [
-            'name' => config('app.name', 'TC HRIS'),
-            'email' => 'hr@herointiputra.com',
-            'phone' => '+62 21 555 0100',
-            'address' => 'Jakarta, Indonesia',
+            'name' => config('company.name', 'PT Toys City'),
+            'email' => config('company.email', ''),
+            'phone' => config('company.phone', ''),
+            'address' => config('company.address', ''),
             'timezone' => 'Asia/Jakarta',
             'work_days_per_week' => 5,
             'payroll_cutoff_day' => 15,
