@@ -411,8 +411,6 @@ class DashboardRepository implements DashboardRepositoryInterface
             ];
         });
 
-        $stats['recent_activities'] = $this->getEmployeeRecentActivities($employeeId);
-
         // Fresh real-time total_hours_worked (current month) & centralized leave_balance (via LeaveBalanceService)
         $startOfMonth = now()->startOfMonth()->toDateString();
         $endOfMonth = now()->endOfMonth()->toDateString();

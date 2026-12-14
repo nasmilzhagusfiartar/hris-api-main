@@ -162,18 +162,10 @@ class EmployeeDashboardAndSearchTest extends TestCase
             ->getJson('/api/v1/dashboard/my-statistics');
 
         $statsRes->assertStatus(200);
-        $activities = $statsRes->json('data.recent_activities') ?? [];
-        $this->assertNotEmpty($activities);
-
-        $titles = array_column($activities, 'title');
-        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Clocked in')));
-        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Clocked out')));
-        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Annual') && str_contains($t, 'Pending')));
-        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Updated contact & address (3×)')));
-        $this->assertTrue(collect($titles)->contains(fn ($t) => str_contains($t, 'Submitted a change request (Personal Identity)')));
-        $this->assertLessThanOrEqual(8, count($activities));
-        // Ensure Employee B's sick leave is not present
-        $this->assertFalse(collect($titles)->contains(fn ($t) => str_contains($t, 'Sick') && str_contains($t, 'Approved')));
+        $this->assertArrayNotHasKey('recent_activities', $statsRes->json('data') ?? []);
+        $this->assertArrayHasKey('attendance', $statsRes->json('data') ?? []);
+        $this->assertArrayHasKey('leave_balance', $statsRes->json('data') ?? []);
+        $this->assertArrayHasKey('total_hours_worked', $statsRes->json('data') ?? []);
     }
 
     public function test_hr_can_search_leave_without_enum_error_and_security_role_gets_403(): void
