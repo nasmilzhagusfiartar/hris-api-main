@@ -28,9 +28,16 @@ class LeaveBalanceTest extends TestCase
 
     private int $seq = 1;
 
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
+        Carbon::setTestNow(Carbon::parse('2026-06-01 09:00:00', 'Asia/Jakarta'));
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);

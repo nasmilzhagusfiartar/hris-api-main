@@ -28,10 +28,8 @@ class ProjectTaskController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['task-list|task-create|task-edit|task-delete']), only: ['index', 'getAllPaginated', 'getByProject', 'getByProjectPaginated', 'show']),
-            new Middleware(PermissionMiddleware::using(['task-create']), only: ['store']),
+            new Middleware(PermissionMiddleware::using(['task-list|task-create|task-edit|task-delete']), only: ['index', 'getAllPaginated', 'getByProject', 'getByProjectPaginated', 'show', 'store', 'destroy']),
             new Middleware(PermissionMiddleware::using(['task-edit']), only: ['update']),
-            new Middleware(PermissionMiddleware::using(['task-delete']), only: ['destroy']),
         ];
     }
 
