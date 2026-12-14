@@ -133,8 +133,8 @@ class StoreRepository implements StoreRepositoryInterface
                 'head_user_id' => $data['head_user_id'] ?? null,
             ]);
 
-            // Auto-create default store teams for new Store locations (NOT for Head Office)
-            if ($type === Store::TYPE_STORE) {
+            // Auto-create default store teams only when Teams module is enabled
+            if ($type === Store::TYPE_STORE && config('features.teams', false)) {
                 foreach (Store::DEFAULT_STORE_TEAMS as $teamDef) {
                     Team::create([
                         'store_id' => $store->id,

@@ -37,13 +37,16 @@ class ReportRepository implements ReportRepositoryInterface
         }
 
         if ($user->hasRole('manager')) {
-            if ($user->isStoreHead()) {
-                $managedStoreIds = $user->managedStoreIds();
-
+            $managedStoreIds = $user->managedStoreIds();
+            if (! empty($managedStoreIds)) {
                 return EmployeeProfile::query()
                     ->whereHas('jobInformation', fn (Builder $jq) => $jq->whereIn('store_id', $managedStoreIds))
                     ->pluck('id')
                     ->all();
+            }
+
+            if (! config('features.teams', false)) {
+                return [];
             }
 
             $managedTeamIds = Team::query()

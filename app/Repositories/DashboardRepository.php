@@ -374,12 +374,11 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ", [$yesterday])
                 ->first();
 
-            $assignedProjects = DB::table('project_teams')
-                ->join('team_members', 'project_teams.team_id', '=', 'team_members.team_id')
-                ->join('projects', 'projects.id', '=', 'project_teams.project_id')
-                ->where('team_members.employee_id', $employeeId)
-                ->whereNull('team_members.left_at')
-                ->where('projects.status', 'active')
+            $assignedProjects = DB::table('project_members')
+                ->join('projects', 'projects.id', '=', 'project_members.project_id')
+                ->where('project_members.employee_id', $employeeId)
+                ->whereNull('projects.deleted_at')
+                ->whereIn('projects.status', ['active', 'ongoing', 'upcoming'])
                 ->selectRaw('COUNT(DISTINCT projects.id) as assigned_count')
                 ->first();
 

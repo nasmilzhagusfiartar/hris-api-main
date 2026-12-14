@@ -180,7 +180,6 @@ class EmployeeProfileStoreRequest extends FormRequest
 
             // Job Information fields
             'job_title' => ['required', 'string', 'max:255'],
-            'team_id' => ['nullable', 'exists:teams,id'],
             'store_id' => ['nullable', 'exists:stores,id'],
             'years_experience' => ['nullable', 'integer', 'min:0'],
             'status' => ['required', 'string', 'in:'.implode(',', array_column(JobStatus::cases(), 'value'))],

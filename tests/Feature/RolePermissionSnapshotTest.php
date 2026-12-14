@@ -100,12 +100,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'task-edit',
                 'task-list',
                 'task-menu',
-                'team-create',
-                'team-delete',
-                'team-edit',
-                'team-list',
-                'team-menu',
-                'team-view',
             ],
             'security' => [
                 'account-lock',
@@ -134,7 +128,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'quick-action.security.suspicious-domain',
                 'setting-menu',
                 'setting-view',
-                'team-view',
             ],
             'manager' => [
                 'attendance-check-in',
@@ -181,12 +174,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'task-edit',
                 'task-list',
                 'task-menu',
-                'team-create',
-                'team-delete',
-                'team-edit',
-                'team-list',
-                'team-menu',
-                'team-view',
             ],
             'hr' => [
                 'attendance-check-in',
@@ -246,12 +233,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'task-edit',
                 'task-list',
                 'task-menu',
-                'team-create',
-                'team-delete',
-                'team-edit',
-                'team-list',
-                'team-menu',
-                'team-view',
             ],
             'finance' => [
                 'attendance-check-in',
@@ -294,7 +275,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'setting-menu',
                 'setting-view',
                 'task-list',
-                'team-view',
             ],
             'employee' => [
                 'attendance-check-in',
@@ -326,7 +306,6 @@ class RolePermissionSnapshotTest extends TestCase
                 'task-edit',
                 'task-list',
                 'task-menu',
-                'team-view',
             ],
         ];
     }

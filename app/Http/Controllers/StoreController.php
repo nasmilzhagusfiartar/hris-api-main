@@ -30,7 +30,7 @@ class StoreController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware(PermissionMiddleware::using(['store-list|store-create|store-edit|store-delete|team-list']), only: ['index', 'getAllPaginated', 'show', 'vendors']),
+            new Middleware(PermissionMiddleware::using(['store-list|store-create|store-edit|store-delete|employee-list']), only: ['index', 'getAllPaginated', 'show', 'vendors']),
             new Middleware(PermissionMiddleware::using(['store-create']), only: ['store']),
             new Middleware(PermissionMiddleware::using(['store-edit']), only: ['update']),
             new Middleware(PermissionMiddleware::using(['store-delete']), only: ['destroy']),

@@ -72,18 +72,24 @@ Route::prefix('v1')
                 Route::post('account-security/users/{user}/unlock', [AccountSecurityController::class, 'unlock']);
                 Route::post('account-security/users/{user}/reset-mfa', [AccountSecurityController::class, 'resetMfa']);
 
-            Route::get('teams/statistics', [TeamController::class, 'getStatistics']);
-            Route::get('teams/all/paginated', [TeamController::class, 'getAllPaginated']);
-            Route::get('teams/{team}/statistics', [TeamController::class, 'getTeamStatistics']);
-            Route::get('teams/{team}/chart-data', [TeamController::class, 'getTeamChartData']);
-            Route::post('teams/{team}/add-member', [TeamController::class, 'addMember']);
-            Route::post('teams/{team}/remove-member', [TeamController::class, 'removeMember']);
-            Route::apiResource('teams', TeamController::class);
+            // Teams routes (hidden when FEATURE_TEAMS=false -> 404)
+            Route::middleware('feature:teams')->group(function () {
+                Route::get('teams/statistics', [TeamController::class, 'getStatistics']);
+                Route::get('teams/all/paginated', [TeamController::class, 'getAllPaginated']);
+                Route::get('teams/{team}/statistics', [TeamController::class, 'getTeamStatistics']);
+                Route::get('teams/{team}/chart-data', [TeamController::class, 'getTeamChartData']);
+                Route::post('teams/{team}/add-member', [TeamController::class, 'addMember']);
+                Route::post('teams/{team}/remove-member', [TeamController::class, 'removeMember']);
+                Route::apiResource('teams', TeamController::class);
+                Route::post('stores/{id}/generate-default-teams', [StoreController::class, 'generateDefaultTeams']);
+                Route::get('my-team', [EmployeeProfileController::class, 'getMyTeam']);
+                Route::get('my-team/members', [EmployeeProfileController::class, 'getMyTeamMembers']);
+                Route::get('my-team/projects', [EmployeeProfileController::class, 'getMyTeamProjects']);
+            });
 
-            // Stores CRUD routes (super-admin, admin, hr)
+            // Stores CRUD routes (super-admin, admin, hr; manager scoped to assigned store)
             Route::get('stores/all/paginated', [StoreController::class, 'getAllPaginated']);
             Route::get('stores/{id}/vendors', [StoreController::class, 'vendors']);
-            Route::post('stores/{id}/generate-default-teams', [StoreController::class, 'generateDefaultTeams']);
             Route::apiResource('stores', StoreController::class);
 
             Route::middleware('feature:departments_crud')->group(function () {
@@ -107,9 +113,6 @@ Route::prefix('v1')
             Route::post('profile-change-requests/{id}/approve', [ProfileChangeRequestController::class, 'approve']);
             Route::post('profile-change-requests/{id}/reject', [ProfileChangeRequestController::class, 'reject']);
             Route::get('profile-change-requests/{id}/attachments/{attachmentId}', [ProfileChangeRequestController::class, 'downloadAttachment']);
-            Route::get('my-team', [EmployeeProfileController::class, 'getMyTeam']);
-            Route::get('my-team/members', [EmployeeProfileController::class, 'getMyTeamMembers']);
-            Route::get('my-team/projects', [EmployeeProfileController::class, 'getMyTeamProjects']);
             Route::get('employees/statistics', [EmployeeProfileController::class, 'getStatistics']);
             // Performance statistics disabled -> 404
             Route::get('employees/{id}/export-pdf', [EmployeeProfileController::class, 'exportPdf'])->middleware('throttle:10,1');

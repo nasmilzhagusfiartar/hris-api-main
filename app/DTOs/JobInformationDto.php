@@ -120,7 +120,7 @@ class JobInformationDto
         return new self(
             employee_id: (string) $data['employee_id'],
             job_title: $data['job_title'],
-            team_id: isset($data['team_id']) && $data['team_id'] !== '' ? (string) $data['team_id'] : null,
+            team_id: config('features.teams', false) && isset($data['team_id']) && $data['team_id'] !== '' ? (string) $data['team_id'] : null,
             department: null,
             department_id: null,
             store_id: isset($data['store_id']) && $data['store_id'] !== '' ? (int) $data['store_id'] : null,
@@ -154,7 +154,7 @@ class JobInformationDto
         return new self(
             employee_id: (string) ($data['employee_id'] ?? $existingJob->employee_id),
             job_title: $data['job_title'] ?? $existingJob->job_title,
-            team_id: array_key_exists('team_id', $data)
+            team_id: config('features.teams', false) && array_key_exists('team_id', $data)
                 ? ($data['team_id'] !== '' && $data['team_id'] !== null ? (string) $data['team_id'] : null)
                 : ($existingJob->team_id ? (string) $existingJob->team_id : null),
             department: $departmentLegacy,

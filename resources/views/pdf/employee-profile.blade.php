@@ -112,7 +112,7 @@
             <td class="font-bold">Masa Kerja</td>
             <td colspan="3">{{ $tenure ?: '—' }}</td>
         </tr>
-        @if(!empty($activeTeamNames))
+        @if(config('features.teams', false) && !empty($activeTeamNames))
         <tr>
             <td class="font-bold">Tim</td>
             <td colspan="3">{{ implode(', ', $activeTeamNames) }}</td>
