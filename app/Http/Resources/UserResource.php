@@ -41,6 +41,10 @@ class UserResource extends JsonResource
             'is_locked' => $this->isLocked(),
             'must_change_password' => (bool) $this->must_change_password,
             'is_vendor' => $this->isVendorEmployee(),
+            'employment_type' => ($rawType = $this->employeeProfile?->jobInformation?->employment_type) instanceof \BackedEnum
+                ? $rawType->value
+                : $rawType,
+            'job_title' => $this->employeeProfile?->jobInformation?->job_title,
             'vendor_name' => $this->employeeProfile?->jobInformation?->vendor_name,
             'store_name' => $this->employeeProfile?->jobInformation?->store?->name,
             'is_store_head' => $this->isStoreHead(),
