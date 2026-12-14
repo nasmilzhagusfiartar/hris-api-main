@@ -16,6 +16,13 @@ class StoreStoreRequest extends FormRequest
             $merge['type'] = Store::TYPE_STORE;
         }
 
+        $effectiveType = $merge['type'] ?? $this->input('type', Store::TYPE_STORE);
+        if (! $this->has('brand') || trim((string) $this->input('brand')) === '') {
+            $merge['brand'] = $effectiveType === Store::TYPE_HEAD_OFFICE
+                ? 'PT Toys City'
+                : 'Toys City';
+        }
+
         if ($this->has('code') && is_string($this->input('code')) && trim($this->input('code')) === '') {
             $merge['code'] = null;
         }
@@ -49,8 +56,8 @@ class StoreStoreRequest extends FormRequest
     {
         $type = $this->input('type', Store::TYPE_STORE);
         $brandRules = $type === Store::TYPE_HEAD_OFFICE
-            ? ['required', 'string', 'max:255']
-            : ['required', 'string', Rule::in(Store::BRANDS)];
+            ? ['nullable', 'string', 'max:255']
+            : ['nullable', 'string', Rule::in(Store::BRANDS)];
 
         return [
             'code' => ['nullable', 'string', 'max:50', 'unique:stores,code'],

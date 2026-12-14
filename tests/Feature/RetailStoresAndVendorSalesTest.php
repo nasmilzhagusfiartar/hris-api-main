@@ -137,9 +137,9 @@ class RetailStoresAndVendorSalesTest extends TestCase
 
         // Create a second store without employees -> soft delete succeeds
         $emptyStoreRes = $this->postJson('/api/v1/stores', [
-            'code' => 'IX-BDG-01',
-            'name' => 'Intex Indonesia Paris Van Java',
-            'brand' => 'Intex Indonesia',
+            'code' => 'TC-BDG-01',
+            'name' => 'Toys City Paris Van Java',
+            'brand' => 'Toys City',
             'city' => 'Bandung',
         ])->assertStatus(201);
 

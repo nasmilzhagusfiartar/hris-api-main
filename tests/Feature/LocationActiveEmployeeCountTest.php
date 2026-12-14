@@ -134,4 +134,48 @@ class LocationActiveEmployeeCountTest extends TestCase
             ->assertStatus(200);
         $index->assertJsonPath('data.0.active_employees_count', 3);
     }
+
+    public function test_create_and_update_store_without_brand_defaults_and_preserves_existing_brand(): void
+    {
+        $hr = User::factory()->create(['email' => 'hr-brand-test@example.com', 'is_active' => true]);
+        $hr->syncRoles(['hr']);
+        Sanctum::actingAs($hr);
+
+        // 1. Create store without brand -> defaults to "Toys City"
+        $storeRes = $this->postJson('/api/v1/stores', [
+            'type' => Store::TYPE_STORE,
+            'name' => 'Toys City Senayan City',
+            'city' => 'Jakarta',
+            'is_active' => true,
+        ])->assertStatus(201);
+        $storeRes->assertJsonPath('data.brand', 'Toys City');
+
+        // 2. Create head_office without brand -> defaults to "PT Toys City"
+        Store::where('type', Store::TYPE_HEAD_OFFICE)->delete();
+        $hoRes = $this->postJson('/api/v1/stores', [
+            'type' => Store::TYPE_HEAD_OFFICE,
+            'name' => 'Head Office',
+            'city' => 'Bekasi',
+            'is_active' => true,
+        ])->assertStatus(201);
+        $hoRes->assertJsonPath('data.brand', 'PT Toys City');
+
+        // 3. Update existing store without sending brand -> preserves existing brand
+        $hoId = $hoRes->json('data.id');
+        Store::where('id', $hoId)->update(['brand' => 'PT Hero Intiputra']);
+
+        $updateRes = $this->putJson("/api/v1/stores/{$hoId}", [
+            'name' => 'Head Office Updated',
+            'city' => 'Bekasi',
+        ])->assertStatus(200);
+        $updateRes->assertJsonPath('data.brand', 'PT Hero Intiputra');
+
+        // 4. Legacy "Intex Indonesia" brand is rejected on new store creation
+        $this->postJson('/api/v1/stores', [
+            'type' => Store::TYPE_STORE,
+            'name' => 'Invalid Brand Store',
+            'brand' => 'Intex Indonesia',
+            'city' => 'Jakarta',
+        ])->assertStatus(422)->assertJsonValidationErrors(['brand']);
+    }
 }

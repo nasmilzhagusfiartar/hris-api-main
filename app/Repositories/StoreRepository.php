@@ -135,7 +135,7 @@ class StoreRepository implements StoreRepositoryInterface
                 'code' => $data['code'] ?? null,
                 'type' => $type,
                 'name' => $data['name'],
-                'brand' => $data['brand'],
+                'brand' => ! empty($data['brand']) ? $data['brand'] : ($type === Store::TYPE_HEAD_OFFICE ? 'PT Toys City' : 'Toys City'),
                 'city' => $data['city'],
                 'address' => $data['address'] ?? null,
                 'phone' => $data['phone'] ?? null,

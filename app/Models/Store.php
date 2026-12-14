@@ -21,7 +21,6 @@ class Store extends Model
 
     public const BRANDS = [
         'Toys City',
-        'Intex Indonesia',
     ];
 
     public const DEFAULT_STORE_TEAMS = [
