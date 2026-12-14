@@ -38,6 +38,9 @@ class EmployeeBiodataSecurityTest extends TestCase
             $this->hrRole->givePermissionTo($p);
             $this->managerRole->givePermissionTo($p);
         }
+        $sensPerm = Permission::firstOrCreate(['name' => 'employee-sensitive-view', 'guard_name' => 'sanctum']);
+        $this->superAdminRole->givePermissionTo($sensPerm);
+        $this->hrRole->givePermissionTo($sensPerm);
         $this->employeeRole->givePermissionTo(Permission::where('name', 'profile-view')->first());
     }
 
