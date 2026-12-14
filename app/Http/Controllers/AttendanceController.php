@@ -186,19 +186,4 @@ class AttendanceController extends Controller implements HasMiddleware
             return ResponseHelper::serverError($e);
         }
     }
-
-    public function getMyWeeklyAttendance(Request $request, \App\Services\WeeklyAttendanceService $service)
-    {
-        $validated = $request->validate([
-            'week_start' => ['nullable', 'date'],
-        ]);
-
-        try {
-            $data = $service->getMyWeekly($request->user(), $validated['week_start'] ?? null);
-
-            return ResponseHelper::jsonResponse(true, 'Weekly attendance retrieved successfully', $data, 200);
-        } catch (\Throwable $e) {
-            return ResponseHelper::serverError($e);
-        }
-    }
 }

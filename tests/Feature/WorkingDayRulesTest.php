@@ -10,7 +10,6 @@ use App\Models\Store;
 use App\Models\User;
 use App\Services\AttendanceRecapCalculator;
 use App\Services\LeaveBalanceService;
-use App\Services\WeeklyAttendanceService;
 use App\Services\WorkingDayCalculator;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -176,46 +175,5 @@ class WorkingDayRulesTest extends TestCase
 
         // Short leave (2 days) for shift staff -> 2 days (not 1)
         $this->assertSame(2, $wdCalc->countLeaveDays($store, Carbon::parse('2026-12-07'), Carbon::parse('2026-12-08')));
-    }
-
-    public function test_weekly_attendance_for_shift_staff_uses_off_or_absent_not_absent(): void
-    {
-        Carbon::setTestNow(Carbon::parse('2026-12-13 18:00:00', 'Asia/Jakarta'));
-
-        try {
-            $store = $this->createEmployeeWithStore('STR03', 'store', 'store');
-            $office = $this->createEmployeeWithStore('OFF03', 'office', 'head_office');
-
-            // Present Mon-Fri for store staff (5 days), no attendance Sat-Sun
-            foreach (['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'] as $date) {
-                Attendance::create([
-                    'employee_id' => $store->id,
-                    'date' => $date,
-                    'check_in' => $date.' 09:00:00',
-                    'check_out' => $date.' 18:00:00',
-                    'status' => 'present',
-                ]);
-            }
-
-            /** @var WeeklyAttendanceService $weekly */
-            $weekly = app(WeeklyAttendanceService::class);
-
-            $storeWeekly = $weekly->getMyWeekly($store->user, '2026-12-07');
-            $storeRow = $storeWeekly['rows'][0];
-            $this->assertSame('shift', $storeRow['schedule_type']);
-            $this->assertSame(6, $storeRow['expected_working_days']);
-            $this->assertSame(5, $storeRow['summary']['present']);
-            $this->assertSame(0, $storeRow['summary']['absent']);
-            $this->assertSame(2, $storeRow['summary']['off_or_absent']);
-
-            $officeWeekly = $weekly->getMyWeekly($office->user, '2026-12-07');
-            $officeRow = $officeWeekly['rows'][0];
-            $this->assertSame('office', $officeRow['schedule_type']);
-            $this->assertSame(5, $officeRow['expected_working_days']);
-            $this->assertSame(5, $officeRow['summary']['absent']);
-            $this->assertSame(2, $officeRow['summary']['non_working']);
-        } finally {
-            Carbon::setTestNow();
-        }
     }
 }

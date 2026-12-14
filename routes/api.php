@@ -137,7 +137,7 @@ Route::prefix('v1')
             Route::get('attendances/statistics', [AttendanceController::class, 'getStatistics']);
             Route::get('attendances/weekly', fn () => \App\Helpers\ResponseHelper::jsonResponse(false, 'Endpoint not available.', null, 404));
             Route::get('my-attendances', [AttendanceController::class, 'getMyAttendances']);
-            Route::get('my-attendances/weekly', [AttendanceController::class, 'getMyWeeklyAttendance']);
+            Route::get('my-attendances/weekly', fn () => \App\Helpers\ResponseHelper::jsonResponse(false, 'Endpoint not available.', null, 404));
             Route::get('my-attendance-statistics', [AttendanceController::class, 'getMyAttendanceStatistics']);
             Route::get('attendances/last-attendance', [AttendanceController::class, 'getLastAttendance']);
             Route::post('attendances/check-in', [AttendanceController::class, 'checkIn']);
