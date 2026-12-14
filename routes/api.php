@@ -164,9 +164,8 @@ Route::prefix('v1')
             Route::put('payroll-details/{id}', [PayrollController::class, 'updateDetail']);
             Route::apiResource('payrolls', PayrollController::class)->only(['index', 'show']);
 
-            // Options routes
+            // Options routes (options/departments disabled -> 404)
             Route::get('options/stores', [OptionController::class, 'getStores']);
-            Route::get('options/departments', [OptionController::class, 'getDepartments']);
             Route::get('options/employment-types', [OptionController::class, 'getEmploymentTypes']);
             Route::get('options/job-statuses', [OptionController::class, 'getJobStatuses']);
             Route::get('options/task-priorities', [OptionController::class, 'getTaskPriorities']);

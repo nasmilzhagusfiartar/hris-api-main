@@ -99,20 +99,18 @@
         <tr>
             <td class="font-bold" style="width: 22%;">Lokasi Penempatan</td>
             <td style="width: 28%;">{{ $job?->store?->name ?? 'Head Office' }}</td>
-            <td class="font-bold" style="width: 22%;">Department</td>
-            <td style="width: 28%;">{{ $job?->departmentModel?->name ?: '—' }}</td>
+            <td class="font-bold" style="width: 22%;">Jabatan</td>
+            <td style="width: 28%;">{{ $job?->job_title ?: '—' }}</td>
         </tr>
         <tr>
-            <td class="font-bold">Jabatan</td>
-            <td>{{ $job?->job_title ?: '—' }}</td>
             <td class="font-bold">Jenis Karyawan</td>
             <td>{{ $empTypeLabel }}</td>
-        </tr>
-        <tr>
             <td class="font-bold">Tanggal Masuk</td>
             <td>{{ $fmtDate($job?->start_date) }}</td>
+        </tr>
+        <tr>
             <td class="font-bold">Masa Kerja</td>
-            <td>{{ $tenure ?: '—' }}</td>
+            <td colspan="3">{{ $tenure ?: '—' }}</td>
         </tr>
         @if(!empty($activeTeamNames))
         <tr>

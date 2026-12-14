@@ -116,18 +116,13 @@ class JobInformationDto
 
     public static function fromArray(array $data): self
     {
-        $deptInput = $data['department_name'] ?? ($data['department'] ?? null);
-        [$departmentId, $departmentLegacy] = self::resolveDepartmentPair(
-            $data['department_id'] ?? null,
-            $deptInput
-        );
-
+        // Department field is deprecated/ignored in UI & API (column kept in DB for backward compatibility)
         return new self(
             employee_id: (string) $data['employee_id'],
             job_title: $data['job_title'],
             team_id: isset($data['team_id']) && $data['team_id'] !== '' ? (string) $data['team_id'] : null,
-            department: $departmentLegacy,
-            department_id: $departmentId,
+            department: null,
+            department_id: null,
             store_id: isset($data['store_id']) && $data['store_id'] !== '' ? (int) $data['store_id'] : null,
             years_experience: (int) $data['years_experience'],
             status: $data['status'],
@@ -152,22 +147,9 @@ class JobInformationDto
             $endDate = null;
         }
 
-        $hasDeptId = array_key_exists('department_id', $data);
-        $hasDeptLegacy = array_key_exists('department', $data);
-        $hasDeptName = array_key_exists('department_name', $data);
-
-        if ($hasDeptId || $hasDeptLegacy || $hasDeptName) {
-            $deptText = $hasDeptName && trim((string) $data['department_name']) !== ''
-                ? $data['department_name']
-                : ($hasDeptLegacy ? $data['department'] : null);
-            [$departmentId, $departmentLegacy] = self::resolveDepartmentPair(
-                $hasDeptId ? $data['department_id'] : null,
-                $deptText
-            );
-        } else {
-            $departmentId = $existingJob->department_id;
-            $departmentLegacy = $existingJob->department;
-        }
+        // Department field is ignored on update; preserve existing DB value untouched
+        $departmentId = $existingJob->department_id;
+        $departmentLegacy = $existingJob->department;
 
         return new self(
             employee_id: (string) ($data['employee_id'] ?? $existingJob->employee_id),

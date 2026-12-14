@@ -323,7 +323,6 @@ class ReportController extends Controller implements HasMiddleware
                     $e['code'] ?? '—',
                     $e['name'] ?? '—',
                     $e['location'] ?? '—',
-                    $e['department'] ?? '—',
                     $e['job_title'] ?? '—',
                     $e['employment_type'] ?? '—',
                     $e['status'] ?? '—',
@@ -336,7 +335,7 @@ class ReportController extends Controller implements HasMiddleware
                 ->values()
                 ->all();
 
-            $headings = ['No', 'Kode', 'Nama', 'Lokasi', 'Department', 'Jabatan', 'Jenis Karyawan', 'Status', 'Tanggal Masuk'];
+            $headings = ['No', 'Kode', 'Nama', 'Lokasi', 'Jabatan', 'Jenis Karyawan', 'Status', 'Tanggal Masuk'];
 
             if ($format === 'xlsx') {
                 return Excel::download(
@@ -368,7 +367,7 @@ class ReportController extends Controller implements HasMiddleware
                     [
                         'title' => 'Daftar Karyawan',
                         'headings' => $headings,
-                        'alignments' => ['center', 'left', 'left', 'left', 'left', 'left', 'left', 'center', 'left'],
+                        'alignments' => ['center', 'left', 'left', 'left', 'left', 'left', 'center', 'left'],
                         'rows' => $empRows,
                         'empty_message' => 'Tidak ada data karyawan untuk filter yang dipilih.',
                     ],

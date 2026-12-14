@@ -658,7 +658,6 @@ class ReportRepository implements ReportRepositoryInterface
             ],
             'employees' => $employeeRows,
             'by_location' => $byLocation,
-            'by_department' => $byDepartment,
             'trend' => [
                 'categories' => $categories,
                 'amount' => $amounts,

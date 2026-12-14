@@ -125,33 +125,6 @@
             </tbody>
         </table>
     @endif
-
-    <!-- Rekap per Department -->
-    @if(!empty($byDepartment))
-        <div class="section-title">Rekap per Department</div>
-        <table class="data neutral-head">
-            <thead>
-                <tr>
-                    <th>Department</th>
-                    <th class="text-center">Jumlah Karyawan</th>
-                    <th class="text-right">Total Gaji Pokok</th>
-                    <th class="text-right">Total Potongan</th>
-                    <th class="text-right">Total Gaji Bersih</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($byDepartment as $dept)
-                    <tr>
-                        <td class="font-bold">{{ $dept['department'] ?: '—' }}</td>
-                        <td class="text-center">{{ (int) ($dept['employees_count'] ?? 0) }}</td>
-                        <td class="text-right">{{ $fmtRp($dept['total_base_salary'] ?? 0) }}</td>
-                        <td class="text-right text-danger">{{ $fmtRp($dept['total_deductions'] ?? 0) }}</td>
-                        <td class="text-right font-bold">{{ $fmtRp($dept['total_net_salary'] ?? 0) }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
 @endif
 
 <div class="footnote">

@@ -44,7 +44,6 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
             'Kode',
             'Nama',
             'Lokasi',
-            'Department',
             'Jabatan',
             'Jenis Karyawan',
             'Status',
@@ -56,11 +55,6 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
     {
         $rows = [];
         foreach (array_values($this->report['employees'] ?? []) as $idx => $emp) {
-            $dept = trim((string) ($emp['department'] ?? ''));
-            if ($dept === '' || strtolower($dept) === 'unassigned') {
-                $dept = '—';
-            }
-
             $startDateCell = '—';
             if (! empty($emp['start_date_iso'])) {
                 try {
@@ -77,7 +71,6 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
                 (string) ($emp['code'] ?? '—'),
                 (string) ($emp['name'] ?? '—'),
                 (string) ($emp['location'] ?? '—'),
-                $dept,
                 (string) ($emp['job_title'] ?? '—'),
                 (string) ($emp['employment_type'] ?? '—'),
                 (string) ($emp['status'] ?? '—'),
@@ -99,7 +92,7 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
                 $this->applyStandardTitleBlock(
                     $sheet,
                     'DAFTAR DATA KARYAWAN',
-                    'I',
+                    'H',
                     $this->meta,
                     'Tanggal Cetak: '.($this->meta['printed_date_id'] ?? \App\Helpers\IndonesianDateHelper::formatDate()),
                     'Filter: '.($this->meta['filter_summary'] ?? 'Lokasi: Semua Lokasi | Status: Aktif')
@@ -111,25 +104,24 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
                 if ($dataCount > 0) {
                     $sheet->getStyle("A{$firstDataRow}:A{$lastDataRow}")
                         ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("G{$firstDataRow}:G{$lastDataRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("H{$firstDataRow}:H{$lastDataRow}")
+                        ->getNumberFormat()->setFormatCode(self::DATE_FORMAT);
                     $sheet->getStyle("H{$firstDataRow}:H{$lastDataRow}")
                         ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("I{$firstDataRow}:I{$lastDataRow}")
-                        ->getNumberFormat()->setFormatCode(self::DATE_FORMAT);
-                    $sheet->getStyle("I{$firstDataRow}:I{$lastDataRow}")
-                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-                    $this->applyTableBorders($sheet, 'A8', "I{$lastDataRow}");
+                    $this->applyTableBorders($sheet, 'A8', "H{$lastDataRow}");
                     $summaryStart = $lastDataRow + 2;
                 } else {
                     $sheet->setCellValue('A9', 'Tidak ada data karyawan untuk filter yang dipilih.');
-                    $sheet->mergeCells('A9:I9');
+                    $sheet->mergeCells('A9:H9');
                     $sheet->getStyle('A9')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle('A9')->getFont()->setItalic(true);
-                    $this->applyTableBorders($sheet, 'A8', 'I9');
+                    $this->applyTableBorders($sheet, 'A8', 'H9');
                     $summaryStart = 11;
                 }
 
-                // Small summary by employment type
                 $typeSummary = $this->report['by_employment_type'] ?? [];
                 if (! empty($typeSummary)) {
                     $sheet->setCellValue("A{$summaryStart}", 'Ringkasan per Jenis Karyawan');
@@ -153,7 +145,6 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
                     }
                     $sumLast = $r - 1;
 
-                    // TOTAL row
                     $sheet->setCellValue("A{$r}", 'TOTAL');
                     $sheet->mergeCells("A{$r}:B{$r}");
                     $sheet->getCell("C{$r}")->setValue("=SUM(C{$sumFirst}:C{$sumLast})");
