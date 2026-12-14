@@ -165,6 +165,7 @@ Route::prefix('v1')
             Route::apiResource('payrolls', PayrollController::class)->only(['index', 'show']);
 
             // Options routes
+            Route::get('options/stores', [OptionController::class, 'getStores']);
             Route::get('options/departments', [OptionController::class, 'getDepartments']);
             Route::get('options/employment-types', [OptionController::class, 'getEmploymentTypes']);
             Route::get('options/job-statuses', [OptionController::class, 'getJobStatuses']);
@@ -234,9 +235,8 @@ Route::prefix('v1')
             Route::get('reports/payroll/export', [ReportController::class, 'exportPayroll'])
                 ->middleware('throttle:10,1');
 
-            // Settings routes (notification email preferences disabled -> 404)
+            // Settings routes (company & notification email preferences disabled -> 404)
             Route::get('settings', [SettingController::class, 'index']);
-            Route::match(['put', 'post'], 'settings/company', [SettingController::class, 'updateCompany']);
 
             // Notifications routes
             Route::get('notifications', [NotificationController::class, 'index']);

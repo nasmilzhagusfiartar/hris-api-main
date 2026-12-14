@@ -185,24 +185,20 @@ test('settings endpoints enforce role permissions for company vs personal settin
     ]);
     $employeeUser->assignRole('employee');
 
-    // HR can read and update company settings
+    // HR can read settings, but company settings update endpoint is disabled (404)
     Sanctum::actingAs($hrUser);
     $this->getJson('/api/v1/settings')
         ->assertStatus(200)
         ->assertJsonStructure(['data' => ['company', 'notifications']]);
 
     $this->putJson('/api/v1/settings/company', [
-        'name' => 'HIP HRIS Corp',
-        'email' => 'contact@herointiputra.com',
-        'phone' => '021-555999',
-        'address' => 'Jl. Sudirman Jakarta',
+        'name' => 'TC HRIS Corp',
+        'email' => 'contact@toyscity.co.id',
         'timezone' => 'Asia/Jakarta',
         'work_days_per_week' => 5,
-    ])->assertStatus(200)
-        ->assertJsonPath('data.name', 'HIP HRIS Corp');
+    ])->assertStatus(404);
 
-    // Employee can read settings, update own notification preferences, and change own password,
-    // but CANNOT update company settings (403)
+    // Employee can read settings and change own password; company & notification update endpoints are disabled (404)
     Sanctum::actingAs($employeeUser);
     $this->getJson('/api/v1/settings')->assertStatus(200);
 
@@ -211,7 +207,7 @@ test('settings endpoints enforce role permissions for company vs personal settin
         'email' => 'hack@example.com',
         'timezone' => 'Asia/Jakarta',
         'work_days_per_week' => 5,
-    ])->assertStatus(403);
+    ])->assertStatus(404);
 
     // Email notification preferences endpoint is disabled (404)
     $this->putJson('/api/v1/settings/notifications', [

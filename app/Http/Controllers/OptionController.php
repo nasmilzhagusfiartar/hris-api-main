@@ -201,4 +201,26 @@ class OptionController extends Controller
             200
         );
     }
+
+    /**
+     * Lightweight active store/location options for filter dropdowns (Reports, Payroll, etc.).
+     */
+    public function getStores()
+    {
+        try {
+            $stores = \App\Models\Store::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'type']);
+
+            return ResponseHelper::jsonResponse(
+                true,
+                'Store options retrieved successfully',
+                $stores,
+                200
+            );
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
 }
