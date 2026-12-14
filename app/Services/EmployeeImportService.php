@@ -271,9 +271,6 @@ class EmployeeImportService
         $existingAccounts = BankInformation::pluck('account_number')->map(fn ($v) => trim((string) $v))->filter()->flip()->all();
 
         $allowedRoles = ['employee', 'manager', 'hr', 'finance'];
-        if ($actor->hasRole('super-admin')) {
-            $allowedRoles[] = 'security';
-        }
         $allowedGenders = array_column(Gender::cases(), 'value');
         $allowedEmpTypes = array_column(EmploymentType::cases(), 'value');
         $allowedWorkLocs = array_column(WorkLocation::cases(), 'value');

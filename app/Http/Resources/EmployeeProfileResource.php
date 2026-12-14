@@ -29,7 +29,7 @@ class EmployeeProfileResource extends JsonResource
     {
         $isList = self::isListRequest($request);
         $actor = $request->user();
-        $isHrOrSuperAdmin = $actor && method_exists($actor, 'hasAnyRole') && $actor->hasAnyRole(['super-admin', 'hr']);
+        $isHrOrSuperAdmin = $actor && $actor->can('employee-sensitive-view');
         $isOwner = $actor && (int) $actor->id === (int) $this->user_id;
         $canViewReligionBlood = $isHrOrSuperAdmin || $isOwner;
 

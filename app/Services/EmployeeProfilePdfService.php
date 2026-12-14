@@ -58,7 +58,7 @@ class EmployeeProfilePdfService
      */
     public function canShowFullSensitive(User $actor): bool
     {
-        return $actor->hasAnyRole(['super-admin', 'hr']);
+        return $actor->can('employee-sensitive-view');
     }
 
     /**
@@ -132,7 +132,7 @@ class EmployeeProfilePdfService
             ? ($employee->bankInformation?->account_number ?: '-')
             : self::maskSensitive($employee->bankInformation?->account_number);
 
-        $canViewReligionBlood = $isSelfExport || $actor->hasAnyRole(['super-admin', 'hr']);
+        $canViewReligionBlood = $isSelfExport || $actor->can('employee-sensitive-view');
 
         $tenure = $this->formatTenure($job?->start_date, $job?->end_date);
         $photoDataUri = $this->resolveLocalPublicImageDataUri($employee->user?->profile_photo);

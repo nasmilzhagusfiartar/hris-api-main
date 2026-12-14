@@ -404,10 +404,10 @@ class EmployeeProfileController extends Controller implements HasMiddleware
     public function getSensitiveData(Request $request, string $id): JsonResponse
     {
         $actor = $request->user();
-        if (! $actor || ! $actor->hasAnyRole(['super-admin', 'hr'])) {
+        if (! $actor || ! $actor->can('employee-sensitive-view')) {
             return ResponseHelper::jsonResponse(
                 false,
-                'Only Super Admin and HR are authorized to view full sensitive data.',
+                'Only authorized Admin and HR users can view full sensitive data.',
                 null,
                 403
             );
