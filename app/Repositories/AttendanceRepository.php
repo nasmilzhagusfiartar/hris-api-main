@@ -132,8 +132,34 @@ class AttendanceRepository implements AttendanceRepositoryInterface
     public function getById(
         string $id
     ): Attendance {
-        return Attendance::with(['employee.user'])
+        $attendance = Attendance::with(['employee.user', 'employee.jobInformation'])
             ->findOrFail($id);
+
+        $authUser = Auth::user();
+        if ($authUser) {
+            $isOrgWide = $authUser->hasAnyRole(['super-admin', 'admin', 'hr']);
+            if (! $isOrgWide) {
+                if ($authUser->isStoreHead()) {
+                    $empStoreId = $attendance->employee?->jobInformation?->store_id;
+                    if ($empStoreId === null || ! in_array((int) $empStoreId, $authUser->managedStoreIds(), true)) {
+                        throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                            403,
+                            'You do not have permission to view attendance records outside your store.'
+                        );
+                    }
+                } else {
+                    $myEmployeeId = $authUser->employeeProfile?->id;
+                    if (! $myEmployeeId || (int) $attendance->employee_id !== (int) $myEmployeeId) {
+                        throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                            403,
+                            'You do not have permission to view this attendance record.'
+                        );
+                    }
+                }
+            }
+        }
+
+        return $attendance;
     }
 
     public function getMyAttendances(): Collection

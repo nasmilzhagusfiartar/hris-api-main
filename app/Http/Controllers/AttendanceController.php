@@ -182,6 +182,8 @@ class AttendanceController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(true, 'Attendance Retrieved Successfully', new AttendanceResource($attendance), 200);
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Attendance Not Found', null, 404);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, $e->getStatusCode());
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }
