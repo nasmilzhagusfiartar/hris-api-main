@@ -45,12 +45,13 @@ class StoreController extends Controller implements HasMiddleware
                 ? filter_var($request->is_active, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)
                 : null;
 
+            $limit = max(1, min(500, (int) ($request->limit ?? 100)));
             $stores = $this->storeRepository->getAll(
                 $request->search,
                 $request->brand,
                 $request->city,
                 $isActive,
-                $request->limit ? (int) $request->limit : null,
+                $limit,
                 true
             );
 

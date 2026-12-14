@@ -50,10 +50,11 @@ class AttendanceController extends Controller implements HasMiddleware
         ]);
 
         try {
+            $limit = isset($validated['limit']) ? (int) $validated['limit'] : 100;
             $attendances = $this->attendanceRepository->getAll(
                 $validated['search'] ?? null,
                 $validated['date'] ?? null,
-                isset($validated['limit']) ? (int) $validated['limit'] : null,
+                $limit,
                 true,
                 $validated['status'] ?? null,
                 isset($validated['store_id']) ? (int) $validated['store_id'] : null,

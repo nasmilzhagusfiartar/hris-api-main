@@ -66,13 +66,14 @@ class EmployeeProfileController extends Controller implements HasMiddleware
     public function index(Request $request): JsonResponse
     {
         try {
+            $limit = max(1, min(500, (int) ($request->limit ?? 100)));
             $employees = $this->employeeProfileRepository->getAll(
                 $request->search,
                 $request->status,
                 $request->type ?? $request->employment_type,
                 $request->work_location,
                 $request->project_id,
-                $request->limit,
+                $limit,
                 true,
                 $request->department_id ? (string) $request->department_id : $request->department,
                 $request->store_id,

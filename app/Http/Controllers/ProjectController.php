@@ -44,10 +44,11 @@ class ProjectController extends Controller implements HasMiddleware
     public function index(Request $request): JsonResponse
     {
         try {
+            $limit = max(1, min(500, (int) ($request->limit ?? 100)));
             $projects = $this->projectRepository->getAll(
                 $request->search,
                 $request->status,
-                $request->limit ? (int) $request->limit : null,
+                $limit,
                 true,
                 $request->store_id ? (int) $request->store_id : null,
                 $request->type,

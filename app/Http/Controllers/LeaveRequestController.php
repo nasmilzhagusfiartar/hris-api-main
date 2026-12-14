@@ -47,9 +47,10 @@ class LeaveRequestController extends Controller implements HasMiddleware
         ]);
 
         try {
+            $limit = isset($validated['limit']) ? (int) $validated['limit'] : 100;
             $leaveRequests = $this->leaveRequestRepository->getAll(
                 $validated['search'] ?? null,
-                isset($validated['limit']) ? (int) $validated['limit'] : null,
+                $limit,
                 true,
                 $validated['status'] ?? null,
                 $validated['leave_type'] ?? null,

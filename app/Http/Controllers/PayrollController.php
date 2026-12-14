@@ -51,9 +51,10 @@ class PayrollController extends Controller implements HasMiddleware
         }
 
         try {
+            $limit = max(1, min(500, (int) ($request->limit ?? 100)));
             $payrolls = $this->payrollRepository->getAll(
                 $request->search,
-                $request->limit,
+                $limit,
                 true
             );
 

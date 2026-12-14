@@ -42,12 +42,13 @@ class TeamController extends Controller implements HasMiddleware
     public function index(Request $request): JsonResponse
     {
         try {
+            $limit = max(1, min(500, (int) ($request->limit ?? 100)));
             $teams = $this->teamRepository->getAll(
                 $request->search,
                 $request->leader_id,
                 $request->status,
                 $request->department,
-                $request->limit,
+                $limit,
                 true,
                 $request->store_id ? (int) $request->store_id : null
             );

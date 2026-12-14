@@ -36,10 +36,11 @@ class ProjectTaskController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         try {
+            $limit = max(1, min(500, (int) ($request->limit ?? 100)));
             $tasks = $this->projectTaskRepository->getAll(
                 $request->search,
                 $request->project_id ? (int) $request->project_id : null,
-                $request->limit ? (int) $request->limit : null,
+                $limit,
                 true
             );
 
