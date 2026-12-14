@@ -46,12 +46,12 @@ class ManagerSeeder extends Seeder
             ]
         );
 
-        // Ensure Manager leads at least one operational team (PT Hero Intiputra retail context)
+        // Ensure Manager leads at least one operational team (PT Toys City retail context)
         $team = Team::firstOrCreate(
             ['name' => 'Retail Sales & Store Operations'],
             [
                 'expected_size' => 10,
-                'description' => 'Retail sales and store operations team for PT Hero Intiputra.',
+                'description' => 'Retail sales and store operations team for PT Toys City.',
                 'icon' => 'store',
                 'department' => 'sales',
                 'status' => 'active',

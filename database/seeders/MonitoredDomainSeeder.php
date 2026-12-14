@@ -12,14 +12,14 @@ class MonitoredDomainSeeder extends Seeder
         $defaults = [
             [
                 'domain' => 'herointiputra.com',
-                'label' => 'PT Hero Intiputra',
+                'label' => 'PT Toys City',
                 'is_primary' => true,
                 'is_active' => true,
                 'notes' => 'Primary corporate domain',
             ],
             [
                 'domain' => 'hip.co.id',
-                'label' => 'PT Hero Intiputra (ID)',
+                'label' => 'PT Toys City (ID)',
                 'is_primary' => false,
                 'is_active' => true,
                 'notes' => 'Indonesian corporate domain',
