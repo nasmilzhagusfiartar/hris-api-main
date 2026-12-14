@@ -162,12 +162,9 @@ class EmployeeProfilePdfExportTest extends TestCase
         $this->get("/api/v1/employees/{$emp2->id}/export-pdf")
             ->assertStatus(403);
 
-        // Can export own profile via dedicated self-service endpoint
-        $own = $this->get('/api/v1/my-profile/export-pdf');
-        $own->assertStatus(200);
-        $this->assertStringContainsString('application/pdf', (string) $own->headers->get('Content-Type'));
-        $this->assertStringContainsString('profil-karyawan_emp-2026-201.pdf', (string) $own->headers->get('Content-Disposition'));
-        $this->assertStringStartsWith('%PDF-', (string) $own->getContent());
+        // Self-service profile PDF export is disabled (404)
+        $this->get('/api/v1/my-profile/export-pdf')
+            ->assertStatus(404);
     }
 
     public function test_store_head_is_blocked_from_exporting_other_employees(): void

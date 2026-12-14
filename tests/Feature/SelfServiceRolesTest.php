@@ -134,14 +134,12 @@ class SelfServiceRolesTest extends TestCase
             $pdfRes->assertStatus(200);
             $this->assertStringStartsWith('%PDF-', $pdfRes->getContent());
 
-            // 4. My Profile (view + export PDF)
+            // 4. My Profile (view; self PDF export disabled -> 404)
             $this->getJson('/api/v1/my-profile')->assertStatus(200);
-            $profilePdf = $this->get('/api/v1/my-profile/export-pdf');
-            $profilePdf->assertStatus(200);
-            $this->assertStringStartsWith('%PDF-', $profilePdf->getContent());
+            $this->get('/api/v1/my-profile/export-pdf')->assertStatus(404);
 
-            // 5. My Team
-            $this->getJson('/api/v1/my-team')->assertStatus(200);
+            // 5. My Team (disabled by FEATURE_TEAMS=false -> 404)
+            $this->getJson('/api/v1/my-team')->assertStatus(404);
         }
     }
 
@@ -167,7 +165,7 @@ class SelfServiceRolesTest extends TestCase
         $this->getJson('/api/v1/my-leave-requests')->assertStatus(200);
         $this->getJson('/api/v1/my-payslips')->assertStatus(200);
         $this->getJson('/api/v1/my-profile')->assertStatus(200);
-        $this->getJson('/api/v1/my-team')->assertStatus(200);
+        $this->getJson('/api/v1/my-team')->assertStatus(404);
     }
 
     public function test_vendor_employee_can_clock_in_but_is_blocked_from_payslips_and_leave(): void

@@ -174,11 +174,8 @@ class AllExportsVerificationTest extends TestCase
         );
         $this->assertStringContainsString('filename=', (string) $payrollExcel->headers->get('content-disposition'));
 
-        // 4. Employee can export own profile PDF
+        // 4. Self-service profile PDF export is disabled (404)
         Sanctum::actingAs($employee);
-        $myProfilePdf = $this->get('/api/v1/my-profile/export-pdf');
-        $myProfilePdf->assertStatus(200);
-        $this->assertStringContainsString('application/pdf', (string) $myProfilePdf->headers->get('content-type'));
-        $this->assertStringStartsWith('%PDF-', (string) $myProfilePdf->getContent());
+        $this->get('/api/v1/my-profile/export-pdf')->assertStatus(404);
     }
 }

@@ -101,7 +101,6 @@ Route::prefix('v1')
             Route::put('my-profile', [ProfileChangeRequestController::class, 'updateMyDirectProfile']);
             Route::post('my-profile/photo', [AuthController::class, 'uploadProfilePhoto'])->middleware('throttle:10,60');
             Route::delete('my-profile/photo', [AuthController::class, 'deleteProfilePhoto'])->middleware('throttle:10,60');
-            Route::get('my-profile/export-pdf', [EmployeeProfileController::class, 'exportMyProfilePdf'])->middleware('throttle:10,1');
             Route::get('my-profile/change-requests', [ProfileChangeRequestController::class, 'myRequests']);
             Route::post('my-profile/change-requests', [ProfileChangeRequestController::class, 'store'])->middleware('throttle:10,60');
             Route::post('my-profile/change-requests/{id}/cancel', [ProfileChangeRequestController::class, 'cancel']);
