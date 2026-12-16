@@ -241,7 +241,7 @@ class ProjectRepository implements ProjectRepositoryInterface
     {
         $projects = Project::query()
             ->accessibleBy(Auth::user())
-            ->get(['id', 'status', 'start_date', 'end_date']);
+            ->get(['id', 'status', 'start_date', 'end_date', 'finished_at']);
 
         $upcoming = 0;
         $ongoing = 0;
