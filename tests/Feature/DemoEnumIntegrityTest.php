@@ -2,13 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AccountType;
 use App\Enums\ProjectPriority;
 use App\Enums\ProjectStatus;
 use App\Enums\ProjectType;
 use App\Models\Project;
 use App\Models\Store;
+use App\Models\User;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use InvalidArgumentException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class DemoEnumIntegrityTest extends TestCase
@@ -27,12 +35,11 @@ class DemoEnumIntegrityTest extends TestCase
         ]);
     }
 
-    public function test_project_model_rejects_invalid_type_on_save(): void
+    public function test_project_model_rejects_invalid_type_with_validation_exception(): void
     {
         $store = $this->makeStore();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("Invalid project type 'store_renovation'");
+        $this->expectException(ValidationException::class);
 
         Project::create([
             'store_id' => $store->id,
@@ -45,12 +52,11 @@ class DemoEnumIntegrityTest extends TestCase
         ]);
     }
 
-    public function test_project_model_rejects_invalid_priority_on_save(): void
+    public function test_project_model_rejects_invalid_priority_with_validation_exception(): void
     {
         $store = $this->makeStore();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("Invalid project priority 'urgent'");
+        $this->expectException(ValidationException::class);
 
         Project::create([
             'store_id' => $store->id,
@@ -63,12 +69,11 @@ class DemoEnumIntegrityTest extends TestCase
         ]);
     }
 
-    public function test_project_model_rejects_invalid_status_on_save(): void
+    public function test_project_model_rejects_invalid_status_with_validation_exception(): void
     {
         $store = $this->makeStore();
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage("Invalid project status 'archived'");
+        $this->expectException(ValidationException::class);
 
         Project::create([
             'store_id' => $store->id,
@@ -99,6 +104,56 @@ class DemoEnumIntegrityTest extends TestCase
             'id' => $project->id,
             'type' => 'renovation',
         ]);
+
+        $this->artisan('data:check-enums')
+            ->expectsOutputToContain('OK:')
+            ->assertExitCode(0);
+    }
+
+    public function test_normalized_legacy_project_can_be_updated_without_error(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $admin = User::factory()->create(['email' => 'admin-norm@example.com', 'is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
+
+        $store = $this->makeStore();
+
+        // Simulate legacy rows inserted before normalization
+        $projectId = DB::table('projects')->insertGetId([
+            'store_id' => $store->id,
+            'name' => 'Legacy Planned Event',
+            'type' => ProjectType::EVENT_EXHIBITION->value,
+            'priority' => ProjectPriority::MEDIUM->value,
+            'status' => 'planned',
+            'start_date' => now()->addDays(5)->toDateString(),
+            'end_date' => now()->addDays(10)->toDateString(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Run normalization migration logic
+        $migration = require database_path('migrations/2026_12_16_120000_normalize_legacy_enum_values.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('projects', [
+            'id' => $projectId,
+            'status' => ProjectStatus::UPCOMING->value,
+        ]);
+
+        // Updating normalized project via API succeeds with 200
+        $this->putJson("/api/v1/projects/{$projectId}", [
+            'store_id' => $store->id,
+            'name' => 'Legacy Planned Event Updated',
+            'type' => ProjectType::RENOVATION->value,
+            'start_date' => now()->addDays(5)->toDateString(),
+            'end_date' => now()->addDays(12)->toDateString(),
+        ])->assertStatus(200)
+            ->assertJsonPath('data.name', 'Legacy Planned Event Updated')
+            ->assertJsonPath('data.type', ProjectType::RENOVATION->value);
 
         $this->artisan('data:check-enums')
             ->expectsOutputToContain('OK:')
