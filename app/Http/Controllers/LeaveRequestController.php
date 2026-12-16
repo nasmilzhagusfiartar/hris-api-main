@@ -146,10 +146,16 @@ class LeaveRequestController extends Controller implements HasMiddleware
         }
     }
 
-    public function approve(string $id)
+    public function approve(Request $request, string $id)
     {
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:500',
+            'decision_note' => 'nullable|string|max:500',
+        ]);
+        $note = $validated['decision_note'] ?? $validated['note'] ?? null;
+
         try {
-            $leaveRequest = $this->leaveRequestRepository->approve($id);
+            $leaveRequest = $this->leaveRequestRepository->approve($id, $note);
 
             return ResponseHelper::jsonResponse(true, 'Leave Request Approved Successfully', new LeaveRequestResource($leaveRequest), 200);
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -163,12 +169,25 @@ class LeaveRequestController extends Controller implements HasMiddleware
         }
     }
 
-    public function reject(string $id)
+    public function reject(Request $request, string $id)
     {
+        // Support both `reason` and `decision_note` payload keys
+        $rawReason = $request->input('reason', $request->input('decision_note'));
+        $request->merge(['reason' => is_string($rawReason) ? trim($rawReason) : $rawReason]);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'reason.required' => 'Rejection reason is required.',
+            'reason.min' => 'Rejection reason must be at least 5 characters.',
+        ]);
+
         try {
-            $leaveRequest = $this->leaveRequestRepository->reject($id);
+            $leaveRequest = $this->leaveRequestRepository->reject($id, $validated['reason']);
 
             return ResponseHelper::jsonResponse(true, 'Leave Request Rejected Successfully', new LeaveRequestResource($leaveRequest), 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             return ResponseHelper::jsonResponse(false, 'Leave Request Not Found', null, 404);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {

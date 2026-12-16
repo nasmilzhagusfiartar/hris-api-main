@@ -63,10 +63,16 @@ class LeaveRequestRejected extends Notification implements ShouldQueue
             ? $this->leaveRequest->leave_type->label()
             : (string) ($this->leaveRequest->leave_type->value ?? $this->leaveRequest->leave_type);
 
+        $reason = trim((string) ($this->leaveRequest->decision_note ?? ''));
+        $message = "Your leave request ({$leaveTypeLabel}) for {$this->leaveRequest->total_days} day(s) was rejected.";
+        if ($reason !== '') {
+            $message .= " Reason: {$reason}";
+        }
+
         return [
             'type' => 'leave_request_rejected',
             'title' => 'Leave Request Rejected',
-            'message' => "Your leave request ({$leaveTypeLabel}) for {$this->leaveRequest->total_days} day(s) could not be approved.",
+            'message' => $message,
             'route_name' => 'employee.attendance.my-attendances',
             'leave_request_id' => $this->leaveRequest->id,
             'leave_type' => $this->leaveRequest->leave_type,
@@ -74,6 +80,7 @@ class LeaveRequestRejected extends Notification implements ShouldQueue
             'end_date' => $this->leaveRequest->end_date,
             'total_days' => $this->leaveRequest->total_days,
             'status' => 'rejected',
+            'decision_note' => $reason !== '' ? $reason : null,
         ];
     }
 }

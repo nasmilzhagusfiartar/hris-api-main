@@ -33,7 +33,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         $managedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
         $ownEmployeeId = $authUser?->employeeProfile?->id;
 
-        $query = LeaveRequest::with(['employee.user.roles', 'employee.jobInformation.store', 'approver.user'])
+        $query = LeaveRequest::with(['employee.user.roles', 'employee.jobInformation.store', 'approver.user', 'decider'])
             ->when($ownEmployeeId, fn ($q) => $q->where('employee_id', '!=', $ownEmployeeId))
             ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
                 $q->whereHas('employee.jobInformation', function ($jq) use ($managedStoreIds) {
@@ -113,7 +113,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     public function getById(
         string $id
     ) {
-        $leaveRequest = LeaveRequest::with(['employee.user', 'employee.jobInformation', 'approver.user'])
+        $leaveRequest = LeaveRequest::with(['employee.user.roles', 'employee.jobInformation.store', 'approver.user', 'decider'])
             ->findOrFail($id);
 
         $authUser = Auth::user();
@@ -144,7 +144,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             return collect();
         }
 
-        return LeaveRequest::with(['employee.user', 'approver.user'])
+        return LeaveRequest::with(['employee.user', 'employee.jobInformation.store', 'approver.user', 'decider'])
             ->where('employee_id', $employeeId)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -204,20 +204,30 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         });
     }
 
-    public function approve(string $id)
+    public function approve(string $id, ?string $note = null)
     {
-        return DB::transaction(function () use ($id) {
+        return DB::transaction(function () use ($id, $note) {
             $leaveRequest = $this->getById($id);
             $this->assertCanManageLeaveRequest($leaveRequest);
+
+            if ($leaveRequest->status !== LeaveRequest::STATUS_PENDING) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => ['Only pending leave requests can be approved.'],
+                ]);
+            }
+
             $this->leaveBalanceService->assertCanApproveAnnualLeave($leaveRequest);
 
-            $data = [
-                'status' => 'approved',
-                'approved_by' => Auth::user()->employeeProfile?->id,
-            ];
+            $trimmedNote = $note !== null && trim($note) !== '' ? trim($note) : null;
+            $leaveRequest->update([
+                'status' => LeaveRequest::STATUS_APPROVED,
+                'approved_by' => Auth::user()?->employeeProfile?->id,
+                'decision_note' => $trimmedNote,
+                'decided_by' => Auth::id(),
+                'decided_at' => now(),
+            ]);
 
-            $leaveRequestDto = LeaveRequestDto::fromArrayForUpdate($data, $leaveRequest);
-            $leaveRequest->update($leaveRequestDto->toArray());
+            $leaveRequest->load(['employee.user.roles', 'employee.jobInformation.store', 'approver.user', 'decider']);
 
             DB::afterCommit(function () use ($leaveRequest) {
                 $this->emailService->sendLeaveRequestApprovedNotification($leaveRequest);
@@ -227,19 +237,27 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         });
     }
 
-    public function reject(string $id)
+    public function reject(string $id, string $reason)
     {
-        return DB::transaction(function () use ($id) {
+        return DB::transaction(function () use ($id, $reason) {
             $leaveRequest = $this->getById($id);
             $this->assertCanManageLeaveRequest($leaveRequest);
 
-            $data = [
-                'status' => 'rejected',
-                'approved_by' => Auth::user()->employeeProfile?->id,
-            ];
+            if ($leaveRequest->status !== LeaveRequest::STATUS_PENDING) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => ['Only pending leave requests can be rejected.'],
+                ]);
+            }
 
-            $leaveRequestDto = LeaveRequestDto::fromArrayForUpdate($data, $leaveRequest);
-            $leaveRequest->update($leaveRequestDto->toArray());
+            $leaveRequest->update([
+                'status' => LeaveRequest::STATUS_REJECTED,
+                'approved_by' => Auth::user()?->employeeProfile?->id,
+                'decision_note' => trim($reason),
+                'decided_by' => Auth::id(),
+                'decided_at' => now(),
+            ]);
+
+            $leaveRequest->load(['employee.user.roles', 'employee.jobInformation.store', 'approver.user', 'decider']);
 
             DB::afterCommit(function () use ($leaveRequest) {
                 $this->emailService->sendLeaveRequestRejectedNotification($leaveRequest);

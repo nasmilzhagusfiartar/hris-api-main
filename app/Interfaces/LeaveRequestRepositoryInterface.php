@@ -38,10 +38,12 @@ interface LeaveRequestRepositoryInterface
     );
 
     public function approve(
-        string $id
+        string $id,
+        ?string $note = null
     );
 
     public function reject(
-        string $id
+        string $id,
+        string $reason
     );
 }

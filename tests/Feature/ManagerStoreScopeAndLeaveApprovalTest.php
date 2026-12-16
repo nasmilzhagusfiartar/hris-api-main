@@ -133,7 +133,7 @@ class ManagerStoreScopeAndLeaveApprovalTest extends TestCase
             'status' => 'pending',
         ]);
         $this->postJson("/api/v1/leave-requests/approve/{$leaveSupSelf->id}")->assertStatus(403);
-        $this->postJson("/api/v1/leave-requests/reject/{$leaveSupSelf->id}")->assertStatus(403);
+        $this->postJson("/api/v1/leave-requests/reject/{$leaveSupSelf->id}", ['reason' => 'Not permitted to self-reject'])->assertStatus(403);
 
         // 5. Supervisor CANNOT approve another manager's leave request in the same store (403)
         $leaveHead = LeaveRequest::create([

@@ -36,6 +36,9 @@ class LeaveRequest extends Model
         'emergency_contact',
         'status',
         'approved_by',
+        'decision_note',
+        'decided_by',
+        'decided_at',
     ];
 
     protected function casts(): array
@@ -44,6 +47,7 @@ class LeaveRequest extends Model
             'leave_type' => LeaveType::class,
             'start_date' => 'date',
             'end_date' => 'date',
+            'decided_at' => 'datetime',
         ];
     }
 
@@ -67,5 +71,10 @@ class LeaveRequest extends Model
     public function approver()
     {
         return $this->belongsTo(EmployeeProfile::class, 'approved_by');
+    }
+
+    public function decider()
+    {
+        return $this->belongsTo(User::class, 'decided_by');
     }
 }

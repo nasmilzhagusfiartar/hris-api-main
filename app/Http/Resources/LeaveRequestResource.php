@@ -47,6 +47,14 @@ class LeaveRequestResource extends JsonResource
             'status' => $this->status,
             'can_decide' => $canDecide,
             'approved_by' => $this->approved_by,
+            'decision_note' => $this->decision_note,
+            'decided_at' => $this->decided_at,
+            'decided_by' => $this->whenLoaded('decider', function () {
+                return $this->decider ? [
+                    'id' => $this->decider->id,
+                    'name' => $this->decider->name,
+                ] : null;
+            }),
             'employee' => new EmployeeProfileResource($this->whenLoaded('employee')),
             'employee_leave_balance' => $this->whenLoaded('employee', function () {
                 return $this->employee
