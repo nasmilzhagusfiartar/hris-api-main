@@ -197,6 +197,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             $leaveRequest = LeaveRequest::create($leaveRequestDto->toArray());
 
             DB::afterCommit(function () use ($leaveRequest) {
+                \App\Repositories\DashboardRepository::forgetEmployeeStatisticsCache((int) $leaveRequest->employee_id);
                 $this->emailService->sendLeaveRequestCreatedNotification($leaveRequest);
             });
 
@@ -230,6 +231,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             $leaveRequest->load(['employee.user.roles', 'employee.jobInformation.store', 'approver.user', 'decider']);
 
             DB::afterCommit(function () use ($leaveRequest) {
+                \App\Repositories\DashboardRepository::forgetEmployeeStatisticsCache((int) $leaveRequest->employee_id);
                 $this->emailService->sendLeaveRequestApprovedNotification($leaveRequest);
             });
 
@@ -256,6 +258,8 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
                 'decided_by' => Auth::id(),
                 'decided_at' => now(),
             ]);
+
+            \App\Repositories\DashboardRepository::forgetEmployeeStatisticsCache((int) $leaveRequest->employee_id);
 
             $leaveRequest->load(['employee.user.roles', 'employee.jobInformation.store', 'approver.user', 'decider']);
 

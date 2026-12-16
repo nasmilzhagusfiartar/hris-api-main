@@ -199,11 +199,18 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         }
 
         $employee = Auth::user()->employeeProfile;
-        $startOfMonth = now()->startOfMonth()->toDateString();
-        $endOfMonth = now()->endOfMonth()->toDateString();
+        $today = now('Asia/Jakarta')->startOfDay();
+        if ($today->day >= 16) {
+            $periodStart = $today->copy()->day(16);
+            $periodEnd = $today->copy()->addMonthNoOverflow()->day(15);
+        } else {
+            $periodStart = $today->copy()->subMonthNoOverflow()->day(16);
+            $periodEnd = $today->copy()->day(15);
+        }
+        $periodLabel = $periodStart->format('d M').' – '.$periodEnd->format('d M Y');
 
         $monthRecords = Attendance::where('employee_id', $employeeId)
-            ->whereBetween('date', [$startOfMonth, $endOfMonth])
+            ->whereBetween('date', [$periodStart->toDateString(), $periodEnd->toDateString()])
             ->get(['status', 'check_in', 'check_out']);
 
         $presentDays = 0;
@@ -241,6 +248,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         return [
             'total_days' => $totalDays,
             'present_days' => $presentDays,
+            'period_label' => $periodLabel,
             'sick_days' => $sickDays,
             'absent_days' => $absentDays,
             'average_hours' => $averageHours,
@@ -292,6 +300,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
 
             $created = Attendance::create($attendanceDto->toArray());
             $this->clearAttendanceCache();
+            \App\Repositories\DashboardRepository::forgetEmployeeStatisticsCache((int) $employeeId);
             return $created;
         });
     }
@@ -322,6 +331,7 @@ class AttendanceRepository implements AttendanceRepositoryInterface
             $attendanceDto = AttendanceDto::fromArrayForUpdate($updateData, $attendance);
             $attendance->update($attendanceDto->toArray());
             $this->clearAttendanceCache();
+            \App\Repositories\DashboardRepository::forgetEmployeeStatisticsCache((int) $employeeId);
 
             return $attendance->load(['employee.user']);
         });

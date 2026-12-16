@@ -459,6 +459,13 @@ class DashboardRepository implements DashboardRepositoryInterface
         });
     }
 
+    public static function forgetEmployeeStatisticsCache(int $employeeId): void
+    {
+        $now = now();
+        cache()->forget(CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS.'employee_'.$employeeId.'_'.$now->format('Y-m-d-H'));
+        cache()->forget(CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS.'employee_'.$employeeId.'_'.$now->copy()->subHour()->format('Y-m-d-H'));
+    }
+
     public function getEmployeeStatistics(int $employeeId)
     {
         $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS.'employee_'.$employeeId.'_'.now()->format('Y-m-d-H');
