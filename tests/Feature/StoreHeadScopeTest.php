@@ -75,7 +75,9 @@ class StoreHeadScopeTest extends TestCase
 
     public function test_store_head_dashboard_search_and_direct_access_are_scoped_to_own_store_while_hr_sees_all(): void
     {
-        Sanctum::actingAs($this->hr);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
 
         $storeA = Store::find($this->postJson('/api/v1/stores', [
             'name' => 'Toys City Alpha',
@@ -147,7 +149,9 @@ class StoreHeadScopeTest extends TestCase
         $this->getJson("/api/v1/stores/{$storeA->id}")->assertStatus(200);
 
         // 2. Act as HR -> sees BOTH Store A and Store B in search & direct access
-        Sanctum::actingAs($this->hr);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
         $hrSearch = $this->getJson('/api/v1/search?q=Zebra')->assertStatus(200);
         $hrTitles = collect($hrSearch->json('data.items'))->pluck('title')->all();
         $this->assertContains('Zebra Alpha Staff', $hrTitles);

@@ -137,9 +137,9 @@ class LocationActiveEmployeeCountTest extends TestCase
 
     public function test_create_and_update_store_without_brand_defaults_and_preserves_existing_brand(): void
     {
-        $hr = User::factory()->create(['email' => 'hr-brand-test@example.com', 'is_active' => true]);
-        $hr->syncRoles(['hr']);
-        Sanctum::actingAs($hr);
+        $admin = User::factory()->create(['email' => 'admin-brand-test@example.com', 'is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
 
         // 1. Create store without brand -> defaults to "Toys City"
         $storeRes = $this->postJson('/api/v1/stores', [

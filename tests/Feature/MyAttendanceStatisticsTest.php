@@ -78,9 +78,12 @@ class MyAttendanceStatisticsTest extends TestCase
         $this->assertSame(12, $emptyRes->json('data.leave_balance'));
 
         // 2. Add 2 complete attendance days (8h and 9h => avg 8.5h) + 1 incomplete day (no check_out, ignored for avg)
-        $d1 = now()->startOfMonth()->toDateString();
-        $d2 = now()->startOfMonth()->addDay()->toDateString();
-        $d3 = now()->startOfMonth()->addDays(2)->toDateString();
+        // Use dates inside BOTH the current 16-15 payroll period and current calendar month
+        $today = now('Asia/Jakarta')->startOfDay();
+        $baseDay = $today->day >= 16 ? $today->copy()->day(16) : $today->copy()->startOfMonth();
+        $d1 = $baseDay->toDateString();
+        $d2 = $baseDay->copy()->addDay()->toDateString();
+        $d3 = $baseDay->copy()->addDays(2)->toDateString();
 
         Attendance::create([
             'employee_id' => $emp->id,

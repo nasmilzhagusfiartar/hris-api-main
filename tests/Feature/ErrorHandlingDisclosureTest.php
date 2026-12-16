@@ -64,13 +64,13 @@ class ErrorHandlingDisclosureTest extends TestCase
     {
         config(['app.debug' => false]);
 
-        $hr = User::factory()->create(['email' => 'hr-err@example.com']);
-        $hr->syncRoles(['hr']);
+        $admin = User::factory()->create(['email' => 'admin-err@example.com']);
+        $admin->syncRoles(['admin']);
         $employee = User::factory()->create(['email' => 'emp-err@example.com']);
         $employee->syncRoles(['employee']);
 
         // 422 Validation
-        Sanctum::actingAs($hr);
+        Sanctum::actingAs($admin);
         $this->postJson('/api/v1/stores', ['name' => ''])
             ->assertStatus(422)
             ->assertJsonStructure(['message', 'errors']);

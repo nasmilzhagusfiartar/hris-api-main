@@ -86,7 +86,9 @@ class LocationTeamHierarchyTest extends TestCase
 
     public function test_new_store_auto_creates_six_default_teams_and_head_office_rules_are_enforced(): void
     {
-        Sanctum::actingAs($this->hr);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
 
         // Creating a Store automatically creates the 6 exact default teams
         $storeRes = $this->postJson('/api/v1/stores', [
@@ -125,7 +127,9 @@ class LocationTeamHierarchyTest extends TestCase
 
     public function test_transferring_employee_to_team_in_another_location_ends_old_membership_and_updates_store(): void
     {
-        Sanctum::actingAs($this->hr);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
 
         $storeA = $this->postJson('/api/v1/stores', [
             'name' => 'Toys City Mall A',
@@ -164,7 +168,9 @@ class LocationTeamHierarchyTest extends TestCase
 
     public function test_kepala_toko_is_scoped_to_own_store_while_hr_sees_all_locations(): void
     {
-        Sanctum::actingAs($this->hr);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
 
         $store1 = Store::find($this->postJson('/api/v1/stores', [
             'name' => 'Toys City Store 1',

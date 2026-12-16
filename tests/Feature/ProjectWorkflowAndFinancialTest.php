@@ -290,8 +290,10 @@ class ProjectWorkflowAndFinancialTest extends TestCase
     {
         $today = now('Asia/Jakarta')->toDateString();
 
-        // HR creates project in Store A with budget & target_sales
-        Sanctum::actingAs($this->hr);
+        // Admin creates project in Store A
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
         $projectId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->storeA->id,
             'name' => 'Alpha Store Opening',

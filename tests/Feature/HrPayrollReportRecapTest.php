@@ -167,7 +167,13 @@ class HrPayrollReportRecapTest extends TestCase
 
     public function test_hr_can_view_and_export_payroll_recap_without_vendor_or_bank_account_and_logs_audit(): void
     {
+        // HR is now blocked from Payroll Recap endpoints (403)
         Sanctum::actingAs($this->hr);
+        $this->getJson('/api/v1/reports/payroll/periods')->assertStatus(403);
+        $this->getJson("/api/v1/reports/payroll/export?format=xlsx&payroll_id={$this->payroll->id}")->assertStatus(403);
+
+        // Finance can view periods & export Payroll Recap without vendor or bank account numbers
+        Sanctum::actingAs($this->finance);
 
         // 1. Payroll chart/summary endpoint disabled (404), periods endpoint returns available periods (200)
         $this->getJson("/api/v1/reports/payroll?payroll_id={$this->payroll->id}")
@@ -176,7 +182,7 @@ class HrPayrollReportRecapTest extends TestCase
         $this->assertEquals('16 Okt – 15 Nov 2026', $periodsRes->json('data.0.label'));
 
         // Export repository payload excludes vendor & bank account number
-        $exportPayload = app(\App\Interfaces\ReportRepositoryInterface::class)->getPayrollReport(['payroll_id' => $this->payroll->id], $this->hr);
+        $exportPayload = app(\App\Interfaces\ReportRepositoryInterface::class)->getPayrollReport(['payroll_id' => $this->payroll->id], $this->finance);
         $this->assertEquals(1, $exportPayload['summary']['total_employees_paid']);
         $this->assertEquals(6000000, (int) $exportPayload['summary']['total_base_salary']);
         $this->assertEquals(300000, (int) $exportPayload['summary']['total_deductions']);

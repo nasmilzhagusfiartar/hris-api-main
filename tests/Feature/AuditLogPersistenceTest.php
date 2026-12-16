@@ -32,8 +32,8 @@ class AuditLogPersistenceTest extends TestCase
         $security = User::factory()->create(['is_active' => true]);
         $security->syncRoles(['security']);
 
-        $hr = User::factory()->create(['is_active' => true]);
-        $hr->syncRoles(['hr']);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->syncRoles(['admin']);
 
         // 1. MfaAuditLogger records directly to permanent audit_logs
         app(MfaAuditLogger::class)->log('mfa_enabled', $security, null, ['method' => 'totp'], 200);
@@ -47,7 +47,7 @@ class AuditLogPersistenceTest extends TestCase
             'city' => 'Jakarta',
             'is_active' => true,
         ]);
-        $this->actingAs($hr, 'sanctum')->deleteJson("/api/v1/stores/{$store->id}")->assertOk();
+        $this->actingAs($admin, 'sanctum')->deleteJson("/api/v1/stores/{$store->id}")->assertOk();
 
         // Verify both events exist in permanent audit_logs table
         $this->assertTrue(DB::table('audit_logs')->where('event', 'mfa_enabled')->exists());

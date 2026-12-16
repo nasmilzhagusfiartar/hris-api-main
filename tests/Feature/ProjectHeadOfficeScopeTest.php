@@ -103,9 +103,9 @@ class ProjectHeadOfficeScopeTest extends TestCase
         $empStoreA = $this->createEmployee($storeA);
         $empStoreBVendor = $this->createEmployee($storeB, EmploymentType::VENDOR->value);
 
-        $hr = User::factory()->create(['email' => 'hr-proj-scope@example.com', 'is_active' => true]);
-        $hr->syncRoles(['hr']);
-        Sanctum::actingAs($hr);
+        $admin = User::factory()->create(['email' => 'admin-proj-scope@example.com', 'is_active' => true]);
+        $admin->syncRoles(['admin']);
+        Sanctum::actingAs($admin);
 
         // 1. Eligible members for Head Office includes employees from all stores + vendors
         $eligibleHo = $this->getJson("/api/v1/projects/eligible-members?store_id={$headOffice->id}")

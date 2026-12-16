@@ -32,7 +32,7 @@ class StoreDeleteCascadeTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->hr = User::factory()->create(['is_active' => true]);
-        $this->hr->syncRoles(['hr']);
+        $this->hr->syncRoles(['admin']);
     }
 
     public function test_deleting_location_without_active_employees_cascades_soft_delete_to_teams_and_ends_memberships(): void
