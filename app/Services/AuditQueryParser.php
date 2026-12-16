@@ -88,6 +88,54 @@ class AuditQueryParser
         }
     }
 
+    /**
+     * Apply structured filter parameters (category, status, code, method) safely with bound bindings.
+     *
+     * @param  array{category?: string|null, status?: string|null, code?: string|null, method?: string|null}  $filters
+     */
+    public static function applyStructuredFilters(Builder $query, array $filters): void
+    {
+        if (! empty($filters['category'])) {
+            self::applyFieldFilter($query, 'category', (string) $filters['category']);
+        }
+        if (! empty($filters['status'])) {
+            self::applyFieldFilter($query, 'status', (string) $filters['status']);
+        }
+        if (! empty($filters['code'])) {
+            self::applyFieldFilter($query, 'code', (string) $filters['code']);
+        }
+        if (! empty($filters['method'])) {
+            $methodRaw = strtoupper(trim((string) $filters['method']));
+            if ($methodRaw === 'PUT,PATCH' || $methodRaw === 'PUT_PATCH') {
+                $methodExpr = self::jsonVal('$.method');
+                $query->where(function (Builder $q) use ($methodExpr) {
+                    $q->whereIn('method', ['PUT', 'PATCH'])
+                        ->orWhereRaw("UPPER({$methodExpr}) IN (?, ?)", ['PUT', 'PATCH']);
+                });
+            } else {
+                self::applyFieldFilter($query, 'method', $methodRaw);
+            }
+        }
+    }
+
+    /**
+     * Apply pure global free-text search (email, name, IP, event name, URI) without field:value syntax parsing.
+     */
+    public static function applyFreeText(Builder $query, string $rawText): void
+    {
+        $trimmed = trim(mb_substr($rawText, 0, self::MAX_QUERY_LENGTH));
+        if ($trimmed === '') {
+            return;
+        }
+        $terms = preg_split('/\s+/', $trimmed) ?: [];
+        foreach ($terms as $term) {
+            $term = trim($term);
+            if ($term !== '') {
+                self::applyFreeTextTerm($query, $term);
+            }
+        }
+    }
+
     private static function applyFieldFilter(Builder $query, string $field, string $value): void
     {
         $statusExpr = self::statusExpr();

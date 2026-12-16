@@ -29,6 +29,12 @@ class AuditLogController extends Controller implements HasMiddleware
 
     public const MAX_RANGE_DAYS = 90;
 
+    private const ALLOWED_CATEGORIES = 'auth,create,update,delete,export';
+
+    private const ALLOWED_STATUSES = 'success,failed';
+
+    private const ALLOWED_METHODS = 'GET,POST,PUT,PATCH,DELETE,PUT_PATCH';
+
     private const ALLOWED_ACTIVITIES = 'all,auth,export,login,logout,failed_login,create,update,delete,access,mfa_enabled,mfa_disabled,mfa_success,mfa_failed,mfa_recovery_used,mfa_locked,mfa_reset,account_deactivated,account_reactivated,team_member_removed,team_lead_unassigned,employee_exported,sensitive_data_viewed,project_member_removed,payroll_report_exported,report_exported,department_created,department_updated,department_activated,department_deactivated,department_deleted,audit_log_exported,monitored_domain_created,monitored_domain_updated,monitored_domain_activated,monitored_domain_deactivated,monitored_domain_deleted,store_deleted';
 
     private const SENSITIVE_EVENT_TYPES = [
@@ -62,6 +68,10 @@ class AuditLogController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'search' => 'nullable|string|max:300',
             'q' => 'nullable|string|max:300',
+            'category' => 'nullable|string|in:'.self::ALLOWED_CATEGORIES,
+            'status' => 'nullable|string|in:'.self::ALLOWED_STATUSES,
+            'code' => ['nullable', 'string', 'regex:/^([1-5]\d{2}|[1-5]xx)$/i'],
+            'method' => ['nullable', 'string', 'in:'.self::ALLOWED_METHODS],
             'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'user_id' => 'nullable|integer|min:1',
@@ -133,6 +143,10 @@ class AuditLogController extends Controller implements HasMiddleware
             'format' => 'nullable|string|in:xlsx',
             'search' => 'nullable|string|max:300',
             'q' => 'nullable|string|max:300',
+            'category' => 'nullable|string|in:'.self::ALLOWED_CATEGORIES,
+            'status' => 'nullable|string|in:'.self::ALLOWED_STATUSES,
+            'code' => ['nullable', 'string', 'regex:/^([1-5]\d{2}|[1-5]xx)$/i'],
+            'method' => ['nullable', 'string', 'in:'.self::ALLOWED_METHODS],
             'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'user_id' => 'nullable|integer|min:1',
@@ -208,12 +222,23 @@ class AuditLogController extends Controller implements HasMiddleware
 
             $filterParts = [];
             $activityType = $validated['activity_type'] ?? ($validated['action'] ?? null);
-            if ($activityType && $activityType !== 'all') {
+            if (! empty($validated['category'])) {
+                $filterParts[] = 'Category: '.$validated['category'];
+            } elseif ($activityType && $activityType !== 'all') {
                 $filterParts[] = 'Action: '.$activityType;
+            }
+            if (! empty($validated['status'])) {
+                $filterParts[] = 'Status: '.$validated['status'];
+            }
+            if (! empty($validated['code'])) {
+                $filterParts[] = 'Code: '.$validated['code'];
+            }
+            if (! empty($validated['method'])) {
+                $filterParts[] = 'Method: '.str_replace('_', '/', (string) $validated['method']);
             }
             $queryText = trim((string) ($validated['q'] ?? ($validated['search'] ?? '')));
             if ($queryText !== '') {
-                $filterParts[] = 'Query: '.$queryText;
+                $filterParts[] = 'Search: '.$queryText;
             }
             if (! empty($validated['user_id'])) {
                 $filterParts[] = 'User ID: '.$validated['user_id'];
@@ -240,8 +265,12 @@ class AuditLogController extends Controller implements HasMiddleware
                 'filters' => array_filter([
                     'start_date' => $startDate,
                     'end_date' => $endDate,
+                    'category' => $validated['category'] ?? null,
+                    'status' => $validated['status'] ?? null,
+                    'code' => $validated['code'] ?? null,
+                    'method' => $validated['method'] ?? null,
                     'activity_type' => $activityType,
-                    'q' => $queryText !== '' ? $queryText : null,
+                    'search' => $queryText !== '' ? $queryText : null,
                     'user_id' => $validated['user_id'] ?? null,
                     'user' => $validated['user'] ?? null,
                     'module' => $moduleFilter !== '' ? $moduleFilter : null,
@@ -273,9 +302,8 @@ class AuditLogController extends Controller implements HasMiddleware
      */
     private function buildFilteredQuery(array $validated): Builder
     {
-        $search = isset($validated['q']) && trim((string) $validated['q']) !== ''
-            ? trim((string) $validated['q'])
-            : (isset($validated['search']) ? trim((string) $validated['search']) : '');
+        $qParam = isset($validated['q']) ? trim((string) $validated['q']) : '';
+        $searchParam = isset($validated['search']) ? trim((string) $validated['search']) : '';
         $activityType = $validated['activity_type'] ?? ($validated['action'] ?? 'all');
         $startDate = $validated['start_date'] ?? null;
         $endDate = $validated['end_date'] ?? null;
@@ -326,8 +354,17 @@ class AuditLogController extends Controller implements HasMiddleware
             });
         }
 
-        if ($search !== '') {
-            AuditQueryParser::apply($query, $search);
+        AuditQueryParser::applyStructuredFilters($query, [
+            'category' => $validated['category'] ?? null,
+            'status' => $validated['status'] ?? null,
+            'code' => $validated['code'] ?? null,
+            'method' => $validated['method'] ?? null,
+        ]);
+
+        if ($qParam !== '') {
+            AuditQueryParser::apply($query, $qParam);
+        } elseif ($searchParam !== '') {
+            AuditQueryParser::applyFreeText($query, $searchParam);
         }
 
         if ($activityType && $activityType !== 'all') {

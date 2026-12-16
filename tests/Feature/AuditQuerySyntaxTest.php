@@ -100,57 +100,110 @@ class AuditQuerySyntaxTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         // status:failed -> 429 and 500
-        $resFailed = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('status:failed'))->assertOk();
+        $resFailed = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('status:failed'))->assertOk();
         $this->assertCount(2, $resFailed->json('data.data'));
 
         // status:success -> 200
-        $resSuccess = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('status:success'))->assertOk();
+        $resSuccess = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('status:success'))->assertOk();
         $this->assertCount(1, $resSuccess->json('data.data'));
 
         // code:429 exact
-        $res429 = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('code:429'))->assertOk();
+        $res429 = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('code:429'))->assertOk();
         $this->assertCount(1, $res429->json('data.data'));
         $this->assertSame(429, $res429->json('data.data.0.request.status_code'));
 
         // code:4xx range
-        $res4xx = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('code:4xx'))->assertOk();
+        $res4xx = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('code:4xx'))->assertOk();
         $this->assertCount(1, $res4xx->json('data.data'));
 
         // code:5xx range
-        $res5xx = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('code:5xx'))->assertOk();
+        $res5xx = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('code:5xx'))->assertOk();
         $this->assertCount(1, $res5xx->json('data.data'));
 
         // user: partial email
-        $resUser = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('user:siti@'))->assertOk();
+        $resUser = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('user:siti@'))->assertOk();
         $this->assertCount(1, $resUser->json('data.data'));
 
         // ip: prefix
-        $resIp = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('ip:172.18'))->assertOk();
+        $resIp = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('ip:172.18'))->assertOk();
         $this->assertCount(1, $resIp->json('data.data'));
 
         // category:export
-        $resCat = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('category:export'))->assertOk();
+        $resCat = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('category:export'))->assertOk();
         $this->assertCount(1, $resCat->json('data.data'));
 
         // event: partial name
-        $resEv = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('event:report_export'))->assertOk();
+        $resEv = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('event:report_export'))->assertOk();
         $this->assertCount(1, $resEv->json('data.data'));
 
         // method:DELETE
-        $resMethod = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('method:DELETE'))->assertOk();
+        $resMethod = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('method:DELETE'))->assertOk();
         $this->assertCount(1, $resMethod->json('data.data'));
 
         // Combined AND: status:failed category:auth user:admin@
-        $resCombo = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('status:failed category:auth user:admin@'))->assertOk();
+        $resCombo = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('status:failed category:auth user:admin@'))->assertOk();
         $this->assertCount(1, $resCombo->json('data.data'));
         $this->assertSame(429, $resCombo->json('data.data.0.request.status_code'));
 
         // Unknown field treated safely as free text (0 results, HTTP 200, no error)
-        $resUnknown = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode('nonexistent_field:abc'))->assertOk();
+        $resUnknown = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode('nonexistent_field:abc'))->assertOk();
         $this->assertCount(0, $resUnknown->json('data.data'));
 
         // SQL injection attempt is safely bound as free text (HTTP 200, 0 rows, never leaks all rows)
-        $resSqli = $this->getJson('/api/v1/cti/audit-logs?search='.urlencode("' OR 1=1 --"))->assertOk();
+        $resSqli = $this->getJson('/api/v1/cti/audit-logs?q='.urlencode("' OR 1=1 --"))->assertOk();
         $this->assertCount(0, $resSqli->json('data.data'));
+    }
+
+    public function test_structured_filter_parameters_global_search_and_export(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        // Status = failed -> 429 and 500
+        $this->getJson('/api/v1/cti/audit-logs?status=failed')
+            ->assertOk()
+            ->assertJsonCount(2, 'data.data');
+
+        // Status Code = 429
+        $this->getJson('/api/v1/cti/audit-logs?code=429')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.request.status_code', 429);
+
+        // Status Code = 5xx
+        $this->getJson('/api/v1/cti/audit-logs?code=5xx')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.request.status_code', 500);
+
+        // Category = auth + global search = admin@
+        $this->getJson('/api/v1/cti/audit-logs?category=auth&search='.urlencode('admin@'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.request.status_code', 429);
+
+        // Global search matches IP prefix
+        $this->getJson('/api/v1/cti/audit-logs?search=172.18')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data');
+
+        // Method = DELETE
+        $this->getJson('/api/v1/cti/audit-logs?method=DELETE')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.data');
+
+        // Invalid structured parameter values rejected with 422
+        $this->getJson('/api/v1/cti/audit-logs?status=invalid')->assertStatus(422);
+        $this->getJson('/api/v1/cti/audit-logs?category=hacked')->assertStatus(422);
+        $this->getJson('/api/v1/cti/audit-logs?code=abc')->assertStatus(422);
+        $this->getJson('/api/v1/cti/audit-logs?method=TRACE')->assertStatus(422);
+
+        // SQLi in global search safely bound (200, 0 rows)
+        $this->getJson('/api/v1/cti/audit-logs?search='.urlencode("' OR 1=1 --"))
+            ->assertOk()
+            ->assertJsonCount(0, 'data.data');
+
+        // Export Excel follows structured filters
+        $this->get('/api/v1/cti/audit-logs/export?format=xlsx&status=failed&code=429&category=auth&search=admin@')
+            ->assertOk();
     }
 }
