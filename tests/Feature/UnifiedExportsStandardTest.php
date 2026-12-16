@@ -138,9 +138,13 @@ class UnifiedExportsStandardTest extends TestCase
         $profilePdf->assertOk();
         $this->assertStringContainsString('profil-karyawan_emp99.pdf', (string) $profilePdf->headers->get('Content-Disposition'));
 
-        $auditPdf = $this->get('/api/v1/audit-logs/export?format=pdf&start_date=2026-11-01&end_date=2026-11-15');
-        $auditPdf->assertOk();
-        $this->assertStringContainsString('audit-log_20261101-20261115.pdf', (string) $auditPdf->headers->get('Content-Disposition'));
+        $auditXlsx = $this->get('/api/v1/audit-logs/export?format=xlsx&start_date=2026-11-01&end_date=2026-11-15');
+        $auditXlsx->assertOk();
+        $this->assertStringContainsString('audit-log_20261101-20261115.xlsx', (string) $auditXlsx->headers->get('Content-Disposition'));
+
+        // Removed PDF formats return 422
+        $this->getJson('/api/v1/audit-logs/export?format=pdf&start_date=2026-11-01&end_date=2026-11-15')->assertStatus(422);
+        $this->getJson('/api/v1/reports/employees/export?format=pdf')->assertStatus(422);
 
         $tpl = $this->get('/api/v1/employees/import/template');
         $tpl->assertOk();
@@ -159,7 +163,7 @@ class UnifiedExportsStandardTest extends TestCase
         $this->getJson('/api/v1/reports/attendance/export?format=pdf&start_date=2026-11-01&end_date=2026-11-15')->assertStatus(403);
         $this->getJson('/api/v1/reports/employees/export?format=xlsx')->assertStatus(403);
         $this->getJson('/api/v1/reports/payroll/export?format=pdf&payroll_id='.$payroll->id)->assertStatus(403);
-        $this->getJson('/api/v1/audit-logs/export?format=pdf')->assertStatus(403);
+        $this->getJson('/api/v1/audit-logs/export?format=xlsx')->assertStatus(403);
     }
 
     public function test_excel_exports_store_numeric_values_and_sum_formulas(): void

@@ -72,19 +72,9 @@ class AuditLogExportTest extends TestCase
 
         Sanctum::actingAs($security);
 
-        // 1. Export PDF with filter
-        $pdfResponse = $this->get('/api/v1/audit-logs/export?format=pdf&activity_type=login');
-        $pdfResponse->assertStatus(200);
-        $this->assertStringContainsString('application/pdf', (string) $pdfResponse->headers->get('content-type'));
-        $this->assertStringStartsWith('%PDF-', (string) $pdfResponse->getContent());
-
-        // Verify audit_log_exported recorded for PDF
-        $exportedPdf = DB::table('audit_logs')
-            ->where('type', 'request')
-            ->where('content', 'like', '%"mfa_event":"audit_log_exported"%')
-            ->where('content', 'like', '%"format":"pdf"%')
-            ->exists();
-        $this->assertTrue($exportedPdf, 'PDF export must be logged as audit_log_exported');
+        // 1. PDF format is no longer supported (422)
+        $this->getJson('/api/v1/audit-logs/export?format=pdf&activity_type=login')
+            ->assertStatus(422);
 
         // 2. Export XLSX via /cti/audit-logs/export
         $xlsxResponse = $this->get('/api/v1/cti/audit-logs/export?format=xlsx&activity_type=failed_login');
@@ -140,7 +130,7 @@ class AuditLogExportTest extends TestCase
 
         Sanctum::actingAs($admin);
 
-        $res = $this->getJson('/api/v1/audit-logs/export?format=pdf');
+        $res = $this->getJson('/api/v1/audit-logs/export?format=xlsx');
         $res->assertStatus(422)
             ->assertJsonPath('success', false)
             ->assertJsonPath('data.max_rows', AuditLogController::MAX_EXPORT_ROWS);
@@ -152,7 +142,7 @@ class AuditLogExportTest extends TestCase
             $user = $this->makeUserWithRole($role);
             Sanctum::actingAs($user);
 
-            $this->getJson('/api/v1/audit-logs/export?format=pdf')
+            $this->getJson('/api/v1/audit-logs/export?format=xlsx')
                 ->assertStatus(403);
             $this->getJson('/api/v1/cti/audit-logs/export?format=xlsx')
                 ->assertStatus(403);

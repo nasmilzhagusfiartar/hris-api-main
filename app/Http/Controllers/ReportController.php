@@ -294,7 +294,7 @@ class ReportController extends Controller implements HasMiddleware
     public function exportEmployees(Request $request)
     {
         $validated = $request->validate([
-            'format' => 'nullable|string|in:pdf,xlsx',
+            'format' => 'nullable|string|in:xlsx',
             'team_id' => 'nullable|integer',
             'department_id' => 'nullable|integer|min:1',
             'department' => 'nullable|string|max:100',
@@ -309,87 +309,17 @@ class ReportController extends Controller implements HasMiddleware
         }
 
         try {
-            $format = $validated['format'] ?? 'pdf';
+            $format = $validated['format'] ?? 'xlsx';
             $nowWib = Carbon::now('Asia/Jakarta');
-            $filename = 'data-karyawan_'.$nowWib->format('Ymd').'.'.$format;
+            $filename = 'data-karyawan_'.$nowWib->format('Ymd').'.xlsx';
             $meta = $this->buildExportMetaAndLog($request, 'employees', $format, $validated, $filename);
 
             $report = $this->reportRepository->getEmployeeReport($validated, Auth::user());
 
-            $empRows = collect($report['employees'] ?? [])
-                ->values()
-                ->map(fn ($e, $idx) => [
-                    (string) ($idx + 1),
-                    $e['code'] ?? '—',
-                    $e['name'] ?? '—',
-                    $e['location'] ?? '—',
-                    $e['job_title'] ?? '—',
-                    $e['employment_type'] ?? '—',
-                    $e['status'] ?? '—',
-                    $e['start_date'] ?? '—',
-                ])
-                ->all();
-
-            $typeRows = collect($report['by_employment_type'] ?? [])
-                ->map(fn ($t) => [$t['type'] ?? '—', (string) ($t['total'] ?? 0).' orang'])
-                ->values()
-                ->all();
-
-            $headings = ['No', 'Kode', 'Nama', 'Lokasi', 'Jabatan', 'Jenis Karyawan', 'Status', 'Tanggal Masuk'];
-
-            if ($format === 'xlsx') {
-                return Excel::download(
-                    new EmployeeDataReportExport($report, $meta),
-                    $filename
-                );
-            }
-
-            $statusFilterLabel = match (strtolower((string) $validated['status'])) {
-                'all' => 'Semua Status',
-                'active' => 'Aktif',
-                'on_leave' => 'Cuti',
-                'resigned' => 'Resign',
-                'inactive' => 'Nonaktif',
-                'terminated' => 'Diberhentikan',
-                default => ucfirst((string) $validated['status']),
-            };
-
-            $pdf = Pdf::loadView('pdf.report-generic', [
-                'title' => 'DAFTAR DATA KARYAWAN',
-                'meta' => $meta,
-                'infoRows' => [
-                    ['label' => 'Lokasi', 'value' => $meta['location_label']],
-                    ['label' => 'Status Karyawan', 'value' => $statusFilterLabel],
-                    ['label' => 'Tanggal Cetak', 'value' => $meta['printed_date_id']],
-                    ['label' => 'Total Karyawan', 'value' => count($empRows).' orang'],
-                ],
-                'sections' => [
-                    [
-                        'title' => 'Daftar Karyawan',
-                        'headings' => $headings,
-                        'alignments' => ['center', 'left', 'left', 'left', 'left', 'left', 'center', 'left'],
-                        'rows' => $empRows,
-                        'empty_message' => 'Tidak ada data karyawan untuk filter yang dipilih.',
-                    ],
-                    [
-                        'title' => 'Ringkasan per Jenis Karyawan',
-                        'neutral_head' => true,
-                        'headings' => ['Jenis Karyawan', 'Jumlah'],
-                        'alignments' => ['left', 'right'],
-                        'rows' => $typeRows,
-                        'empty_message' => 'Tidak ada data ringkasan.',
-                    ],
-                ],
-            ])
-                ->setOption('isRemoteEnabled', false)
-                ->setOption('isPhpEnabled', true)
-                ->setPaper('a4', 'landscape');
-
-            return response($pdf->output(), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            return Excel::download(
+                new EmployeeDataReportExport($report, $meta),
+                $filename
+            );
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

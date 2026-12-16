@@ -9,7 +9,6 @@ use App\Http\Resources\AuditLogResource;
 use App\Http\Resources\PaginateResource;
 use App\Models\User;
 use App\Services\MfaAuditLogger;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -124,12 +123,12 @@ class AuditLogController extends Controller implements HasMiddleware
     }
 
     /**
-     * Export filtered audit logs to PDF or Excel (XLSX).
+     * Export filtered audit logs to Excel (XLSX).
      */
     public function export(Request $request)
     {
         $validated = $request->validate([
-            'format' => 'nullable|string|in:pdf,xlsx',
+            'format' => 'nullable|string|in:xlsx',
             'search' => 'nullable|string|max:150',
             'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
@@ -147,7 +146,7 @@ class AuditLogController extends Controller implements HasMiddleware
         }
 
         try {
-            $format = $validated['format'] ?? 'pdf';
+            $format = $validated['format'] ?? 'xlsx';
             $moduleFilter = isset($validated['module']) ? trim((string) $validated['module']) : '';
 
             $query = $this->buildFilteredQuery($validated);
@@ -254,31 +253,10 @@ class AuditLogController extends Controller implements HasMiddleware
             $meta['printed_date_id'] = \App\Helpers\IndonesianDateHelper::formatDate($nowWib);
             $meta['generated_at_wib'] = \App\Helpers\IndonesianDateHelper::formatDateTimeWib($nowWib);
 
-            if ($format === 'xlsx') {
-                return Excel::download(
-                    new AuditLogExport($rowsArray, $summary, $meta),
-                    "{$baseFilename}.xlsx"
-                );
-            }
-
-            $pdf = Pdf::loadView('pdf.audit-log-report', [
-                'title' => 'LAPORAN AUDIT LOG AKTIVITAS PENGGUNA',
-                'showSignature' => false,
-                'infoRows' => [
-                    ['label' => 'Periode', 'value' => $meta['period_label']],
-                    ['label' => 'Filter', 'value' => $meta['filters_label']],
-                    ['label' => 'Tanggal Cetak', 'value' => $meta['printed_date_id']],
-                    ['label' => 'Total Baris', 'value' => number_format(count($rowsArray)).' aktivitas'],
-                ],
-                'rows' => $rowsArray,
-                'summary' => $summary,
-                'meta' => $meta,
-            ])
-                ->setOption('isRemoteEnabled', false)
-                ->setOption('isPhpEnabled', true)
-                ->setPaper('a4', 'landscape');
-
-            return $pdf->download("{$baseFilename}.pdf");
+            return Excel::download(
+                new AuditLogExport($rowsArray, $summary, $meta),
+                "{$baseFilename}.xlsx"
+            );
         } catch (\Throwable $e) {
             return ResponseHelper::serverError($e);
         }

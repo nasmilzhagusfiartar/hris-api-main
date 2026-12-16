@@ -105,7 +105,7 @@ class AllExportsVerificationTest extends TestCase
         foreach ([$employee, $security] as $blocked) {
             Sanctum::actingAs($blocked);
             $this->get("/api/v1/reports/attendance/export?format=pdf&start_date={$exportStart}&end_date={$exportEnd}")->assertStatus(403);
-            $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
+            $this->get('/api/v1/reports/employees/export?format=xlsx')->assertStatus(403);
             $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
         }
 
@@ -114,7 +114,7 @@ class AllExportsVerificationTest extends TestCase
         $manager->syncRoles(['manager']);
         Sanctum::actingAs($manager);
         $this->get("/api/v1/reports/attendance/export?format=pdf&start_date={$exportStart}&end_date={$exportEnd}")->assertStatus(200);
-        $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
+        $this->get('/api/v1/reports/employees/export?format=xlsx')->assertStatus(403);
         $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
 
         // 1c. Finance: attendance 200, payroll 200, employees 403
@@ -123,9 +123,9 @@ class AllExportsVerificationTest extends TestCase
         Sanctum::actingAs($finance);
         $this->get("/api/v1/reports/attendance/export?format=pdf&start_date={$exportStart}&end_date={$exportEnd}")->assertStatus(200);
         $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(200);
-        $this->get('/api/v1/reports/employees/export?format=pdf')->assertStatus(403);
+        $this->get('/api/v1/reports/employees/export?format=xlsx')->assertStatus(403);
 
-        // 2. HR can export Attendance, Employees, and Payroll Recap in both PDF & XLSX
+        // 2. HR can export Attendance & Payroll Recap in PDF & XLSX; Employee Data is XLSX-only
         Sanctum::actingAs($hr);
 
         // Attendance export requires start_date & end_date and rejects range > 31 days (422)
@@ -133,13 +133,15 @@ class AllExportsVerificationTest extends TestCase
         $this->getJson('/api/v1/reports/attendance/export?format=xlsx&start_date='.now()->subDays(45)->toDateString().'&end_date='.$exportEnd)
             ->assertStatus(422);
 
-        $reportEndpoints = [
+        // Employee Data PDF export is no longer supported (422)
+        $this->getJson('/api/v1/reports/employees/export?format=pdf')->assertStatus(422);
+
+        $pdfAndXlsxEndpoints = [
             "/api/v1/reports/attendance/export?start_date={$exportStart}&end_date={$exportEnd}&",
-            '/api/v1/reports/employees/export?status=active&',
             '/api/v1/reports/payroll/export?',
         ];
 
-        foreach ($reportEndpoints as $endpoint) {
+        foreach ($pdfAndXlsxEndpoints as $endpoint) {
             $pdfRes = $this->get($endpoint.'format=pdf&period=last_6_months');
             $pdfRes->assertStatus(200);
             $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
@@ -154,6 +156,15 @@ class AllExportsVerificationTest extends TestCase
             );
             $this->assertStringContainsString('filename=', (string) $xlsxRes->headers->get('content-disposition'));
         }
+
+        // Employee Data XLSX succeeds
+        $empXlsxRes = $this->get('/api/v1/reports/employees/export?status=active&format=xlsx');
+        $empXlsxRes->assertStatus(200);
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $empXlsxRes->headers->get('content-type')
+        );
+        $this->assertStringContainsString('filename=', (string) $empXlsxRes->headers->get('content-disposition'));
 
         // Verify report_exported logged in Audit Log
         $this->assertTrue(

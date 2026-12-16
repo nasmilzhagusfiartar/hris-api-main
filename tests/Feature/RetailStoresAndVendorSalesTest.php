@@ -241,7 +241,7 @@ class RetailStoresAndVendorSalesTest extends TestCase
             'department' => 'store_operations',
         ], auth()->user());
         $this->assertSame(1, $empReportData['total_employees']);
-        $this->get('/api/v1/reports/employees/export?format=pdf&department=store_operations')
+        $this->get('/api/v1/reports/employees/export?format=xlsx&department=store_operations')
             ->assertStatus(200);
         $this->assertNotNull($regularB);
     }
