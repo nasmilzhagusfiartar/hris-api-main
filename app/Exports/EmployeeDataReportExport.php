@@ -94,7 +94,7 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
                     'DAFTAR DATA KARYAWAN',
                     'H',
                     $this->meta,
-                    'Tanggal Cetak: '.($this->meta['printed_date_id'] ?? \App\Helpers\IndonesianDateHelper::formatDate()),
+                    'Tanggal Cetak: '.($this->meta['printed_date_id'] ?? \App\Helpers\IndonesianDateHelper::formatDate(now('Asia/Jakarta'))),
                     'Filter: '.($this->meta['filter_summary'] ?? 'Lokasi: Semua Lokasi | Status: Aktif')
                 );
 
@@ -147,7 +147,7 @@ class EmployeeDataReportExport extends DefaultValueBinder implements FromArray, 
 
                     $sheet->setCellValue("A{$r}", 'TOTAL');
                     $sheet->mergeCells("A{$r}:B{$r}");
-                    $sheet->getCell("C{$r}")->setValue("=SUM(C{$sumFirst}:C{$sumLast})");
+                    $this->writeFormula($sheet, "C{$r}", "=SUM(C{$sumFirst}:C{$sumLast})");
                     $sheet->getStyle("C{$r}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
                     $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $this->applyTableBorders($sheet, "A{$summaryStart}", "C{$r}");

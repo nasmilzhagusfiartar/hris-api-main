@@ -3,6 +3,7 @@
 namespace App\Exports\Concerns;
 
 use App\Helpers\IndonesianDateHelper;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -133,6 +134,17 @@ trait AppliesStandardReportLayout
                 ],
             ],
         ]);
+    }
+
+    /**
+     * Write a trusted system-generated Excel formula (e.g. =SUM(...)) explicitly
+     * as DataType::TYPE_FORMULA without triggering EscapesSpreadsheetFormulas.
+     */
+    protected function writeFormula(Worksheet $sheet, string $cellRef, string $formula): void
+    {
+        $cell = $sheet->getCell($cellRef);
+        $cell->setValueExplicit($formula, DataType::TYPE_FORMULA);
+        $cell->getStyle()->setQuotePrefix(false);
     }
 
     /**

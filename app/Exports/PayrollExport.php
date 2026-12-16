@@ -179,12 +179,12 @@ class PayrollExport extends DefaultValueBinder implements FromCollection, Should
                     $sheet->getStyle("A{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
                     foreach (['I', 'J', 'K', 'L'] as $col) {
-                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $this->writeFormula($sheet, "{$col}{$totalRow}", "=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
                         $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
                         $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     }
                     foreach (['M', 'N', 'O'] as $col) {
-                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $this->writeFormula($sheet, "{$col}{$totalRow}", "=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
                         $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
                         $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                     }

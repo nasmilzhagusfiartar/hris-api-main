@@ -133,10 +133,9 @@ class PayrollRecapSummarySheet extends DefaultValueBinder implements FromArray, 
                     $sheet->getStyle("C{$firstLocRow}:E{$lastLocRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
                     $sheet->setCellValue("A{$totalRow}", 'TOTAL');
-                    $sheet->getCell("B{$totalRow}")->setValue("=SUM(B{$firstLocRow}:B{$lastLocRow})");
-                    $sheet->getCell("C{$totalRow}")->setValue("=SUM(C{$firstLocRow}:C{$lastLocRow})");
-                    $sheet->getCell("D{$totalRow}")->setValue("=SUM(D{$firstLocRow}:D{$lastLocRow})");
-                    $sheet->getCell("E{$totalRow}")->setValue("=SUM(E{$firstLocRow}:E{$lastLocRow})");
+                    foreach (['B', 'C', 'D', 'E'] as $col) {
+                        $this->writeFormula($sheet, "{$col}{$totalRow}", "=SUM({$col}{$firstLocRow}:{$col}{$lastLocRow})");
+                    }
 
                     $sheet->getStyle("B{$totalRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
                     $sheet->getStyle("B{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);

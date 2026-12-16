@@ -148,7 +148,13 @@ class ExportFormulaInjectionTest extends TestCase
                             $this->assertTrue($cell->getStyle()->getQuotePrefix());
                             $escapedFound = true;
                         }
-                        $this->assertNotSame(DataType::TYPE_FORMULA, $cell->getDataType());
+                        if ($cell->getDataType() === DataType::TYPE_FORMULA) {
+                            $this->assertMatchesRegularExpression(
+                                '/^=SUM\([A-Z]+\d+:[A-Z]+\d+\)$/',
+                                $v,
+                                'Only trusted system =SUM(...) formulas may be stored as TYPE_FORMULA'
+                            );
+                        }
                     }
                 }
             }

@@ -135,12 +135,12 @@ class PayrollRecapDetailSheet extends DefaultValueBinder implements FromArray, S
                     $sheet->getStyle("A{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
                     foreach (['F', 'G', 'H'] as $col) {
-                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $this->writeFormula($sheet, "{$col}{$totalRow}", "=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
                         $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
                         $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     }
                     foreach (['I', 'J', 'K'] as $col) {
-                        $sheet->getCell("{$col}{$totalRow}")->setValue("=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
+                        $this->writeFormula($sheet, "{$col}{$totalRow}", "=SUM({$col}{$firstDataRow}:{$col}{$lastDataRow})");
                         $sheet->getStyle("{$col}{$totalRow}")->getNumberFormat()->setFormatCode(self::CURRENCY_FORMAT);
                         $sheet->getStyle("{$col}{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                     }

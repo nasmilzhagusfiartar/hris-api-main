@@ -91,7 +91,7 @@ class AuditLogSummarySheet extends DefaultValueBinder implements FromArray, Shou
 
                     $totalRow = $lastActRow + 1;
                     $sheet->setCellValue("A{$totalRow}", 'TOTAL');
-                    $sheet->getCell("B{$totalRow}")->setValue("=SUM(B{$firstActRow}:B{$lastActRow})");
+                    $this->writeFormula($sheet, "B{$totalRow}", "=SUM(B{$firstActRow}:B{$lastActRow})");
                     $sheet->getStyle("B{$totalRow}")->getNumberFormat()->setFormatCode(self::INTEGER_FORMAT);
                     $sheet->getStyle("B{$totalRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
