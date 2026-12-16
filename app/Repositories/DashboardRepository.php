@@ -168,6 +168,80 @@ class DashboardRepository implements DashboardRepositoryInterface
     }
 
     /**
+     * Shared "Today" attendance snapshot used by both Dashboard and Attendance statistics.
+     * Always filters by active employees in scope and attendance `date` (NOT `created_at`).
+     *
+     * @param  array<int>|null  $storeIds
+     * @return array{date: string, clocked_in: int, on_leave: int, not_clocked_out: int}
+     */
+    public static function computeTodaySnapshot(?array $storeIds = null, ?Carbon $referenceDate = null): array
+    {
+        $todayStr = ($referenceDate ? $referenceDate->copy() : now('Asia/Jakarta'))->toDateString();
+
+        if ($storeIds !== null && empty($storeIds)) {
+            return [
+                'date' => $todayStr,
+                'clocked_in' => 0,
+                'on_leave' => 0,
+                'not_clocked_out' => 0,
+            ];
+        }
+
+        $activeEmpIds = EmployeeProfile::query()
+            ->whereNull('employee_profiles.deleted_at')
+            ->whereHas('user', function (Builder $uq) {
+                $uq->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->whereDoesntHave('roles', function (Builder $rq) {
+                        $rq->whereIn('name', ['super-admin', 'security']);
+                    });
+            })
+            ->whereHas('jobInformation', function (Builder $jq) use ($storeIds) {
+                $jq->whereNotIn('status', JobStatus::inactiveValues());
+                if ($storeIds !== null) {
+                    $jq->whereIn('store_id', $storeIds);
+                }
+            })
+            ->pluck('employee_profiles.id')
+            ->all();
+
+        if (empty($activeEmpIds)) {
+            return [
+                'date' => $todayStr,
+                'clocked_in' => 0,
+                'on_leave' => 0,
+                'not_clocked_out' => 0,
+            ];
+        }
+
+        $todayAttStats = DB::table('attendances')
+            ->whereIn('employee_id', $activeEmpIds)
+            ->whereDate('date', $todayStr)
+            ->whereNotNull('check_in')
+            ->selectRaw('
+                COUNT(DISTINCT employee_id) as clocked_in,
+                COUNT(DISTINCT CASE WHEN check_out IS NULL THEN employee_id END) as not_clocked_out
+            ')
+            ->first();
+
+        $onLeaveToday = (int) DB::table('leave_requests')
+            ->whereNull('deleted_at')
+            ->whereIn('employee_id', $activeEmpIds)
+            ->where('status', LeaveRequest::STATUS_APPROVED)
+            ->whereDate('start_date', '<=', $todayStr)
+            ->whereDate('end_date', '>=', $todayStr)
+            ->distinct('employee_id')
+            ->count('employee_id');
+
+        return [
+            'date' => $todayStr,
+            'clocked_in' => (int) ($todayAttStats->clocked_in ?? 0),
+            'on_leave' => $onLeaveToday,
+            'not_clocked_out' => (int) ($todayAttStats->not_clocked_out ?? 0),
+        ];
+    }
+
+    /**
      * Compute shared HR/Admin/Manager dashboard metrics for an optional store scope.
      *
      * @param  array<int>|null  $storeIds
@@ -209,37 +283,8 @@ class DashboardRepository implements DashboardRepositoryInterface
             }
         }
 
-        // 2. Today snapshot (based on attendance `date`, NOT `created_at`; no percentage/target)
-        $todayStr = $today->toDateString();
-        $activeEmpIds = $activeEmployees->pluck('id')->all();
-
-        $clockedInToday = 0;
-        $notClockedOutToday = 0;
-        $onLeaveToday = 0;
-
-        if (! empty($activeEmpIds)) {
-            $todayAttStats = DB::table('attendances')
-                ->whereIn('employee_id', $activeEmpIds)
-                ->whereDate('date', $todayStr)
-                ->whereNotNull('check_in')
-                ->selectRaw('
-                    COUNT(DISTINCT employee_id) as clocked_in,
-                    COUNT(DISTINCT CASE WHEN check_out IS NULL THEN employee_id END) as not_clocked_out
-                ')
-                ->first();
-
-            $clockedInToday = (int) ($todayAttStats->clocked_in ?? 0);
-            $notClockedOutToday = (int) ($todayAttStats->not_clocked_out ?? 0);
-
-            $onLeaveToday = (int) DB::table('leave_requests')
-                ->whereNull('deleted_at')
-                ->whereIn('employee_id', $activeEmpIds)
-                ->where('status', LeaveRequest::STATUS_APPROVED)
-                ->whereDate('start_date', '<=', $todayStr)
-                ->whereDate('end_date', '>=', $todayStr)
-                ->distinct('employee_id')
-                ->count('employee_id');
-        }
+        // 2. Today snapshot (shared helper with Attendance statistics)
+        $todaySnapshot = self::computeTodaySnapshot($storeIds, $today);
 
         // 3. Pending Approvals (Leave Requests + Profile Change Requests, respecting scope & permissions, excluding own requests)
         $ownEmployeeId = $user?->employeeProfile?->id;
@@ -326,12 +371,7 @@ class DashboardRepository implements DashboardRepositoryInterface
                 'added_this_month' => $addedThisMonth,
             ],
             'teams' => $teamsStats,
-            'today' => [
-                'date' => $todayStr,
-                'clocked_in' => $clockedInToday,
-                'on_leave' => $onLeaveToday,
-                'not_clocked_out' => $notClockedOutToday,
-            ],
+            'today' => $todaySnapshot,
             'pending_approvals' => [
                 'total' => $pendingLeaves + $pendingChangeRequests,
                 'leave_requests' => $pendingLeaves,

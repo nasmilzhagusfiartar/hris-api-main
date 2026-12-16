@@ -337,10 +337,8 @@ class AttendanceRepository implements AttendanceRepositoryInterface
         return cache()->remember($cacheKey, 10, function () use ($managedStoreIds) {
             $excludedIds = $this->getSecurityEmployeeIds();
             $today = now()->format('Y-m-d');
-            $yesterday = now()->subDay()->format('Y-m-d');
-            $startOfMonth = now()->startOfMonth()->format('Y-m-d');
-            $lastWeekStart = now()->subWeek()->startOfWeek()->format('Y-m-d');
-            $lastWeekEnd = now()->subWeek()->endOfWeek()->format('Y-m-d');
+            $today = now('Asia/Jakarta')->toDateString();
+            $startOfMonth = now('Asia/Jakarta')->startOfMonth()->toDateString();
 
             $scopedEmployeeIds = null;
             if ($managedStoreIds !== null) {
@@ -353,8 +351,11 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                         ->all();
             }
 
-            // Single optimized query for attendance stats (today, yesterday, incomplete check-outs this month)
-            $attendanceStats = DB::table('attendances')
+            // Shared Today snapshot (identical to Dashboard Today card)
+            $todaySnapshot = DashboardRepository::computeTodaySnapshot($managedStoreIds);
+
+            // Historical incomplete checkouts this month (kept for API/filter compatibility)
+            $incompleteCheckouts = (int) DB::table('attendances')
                 ->when(! empty($excludedIds), fn ($q) => $q->whereNotIn('employee_id', $excludedIds))
                 ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
                     if (empty($scopedEmployeeIds)) {
@@ -363,128 +364,18 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                         $q->whereIn('employee_id', $scopedEmployeeIds);
                     }
                 })
-                ->selectRaw("
-                    COUNT(CASE
-                        WHEN DATE(date) = ?
-                        AND status = 'present'
-                        THEN 1
-                    END) as present_today,
-                    COUNT(CASE
-                        WHEN DATE(date) = ?
-                        AND status = 'present'
-                        THEN 1
-                    END) as present_yesterday,
-                    COUNT(CASE
-                        WHEN DATE(date) = ?
-                        AND status = 'absent'
-                        THEN 1
-                    END) as absent_today,
-                    COUNT(CASE
-                        WHEN DATE(date) = ?
-                        AND status = 'absent'
-                        THEN 1
-                    END) as absent_yesterday,
-                    COUNT(CASE
-                        WHEN DATE(date) >= ?
-                        AND DATE(date) < ?
-                        AND check_in IS NOT NULL
-                        AND check_out IS NULL
-                        THEN 1
-                    END) as incomplete_checkouts,
-                    COUNT(CASE
-                        WHEN DATE(date) BETWEEN ? AND ?
-                        AND status = 'present'
-                        THEN 1
-                    END) as last_week_present
-                ", [
-                    $today,
-                    $yesterday,
-                    $today,
-                    $yesterday,
-                    $startOfMonth,
-                    $today,
-                    $lastWeekStart,
-                    $lastWeekEnd,
-                ])
-                ->first();
-
-            // Remote workers today
-            $remoteToday = DB::table('attendances')
-                ->join('employee_profiles', 'attendances.employee_id', '=', 'employee_profiles.id')
-                ->join('job_information', 'employee_profiles.id', '=', 'job_information.employee_id')
-                ->where('attendances.date', '>=', $today.' 00:00:00')
-                ->where('attendances.date', '<=', $today.' 23:59:59')
-                ->where('job_information.work_location', 'remote')
-                ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
-                    if (empty($managedStoreIds)) {
-                        $q->whereRaw('1 = 0');
-                    } else {
-                        $q->whereIn('job_information.store_id', $managedStoreIds);
-                    }
-                })
+                ->whereDate('date', '>=', $startOfMonth)
+                ->whereDate('date', '<', $today)
+                ->whereNotNull('check_in')
+                ->whereNull('check_out')
                 ->count();
-
-            // Leave requests stats (exclude own pending requests from approval queue count)
-            $ownEmployeeId = Auth::user()?->employeeProfile?->id;
-            $leaveStats = DB::table('leave_requests')
-                ->whereNull('deleted_at')
-                ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
-                    if (empty($scopedEmployeeIds)) {
-                        $q->whereRaw('1 = 0');
-                    } else {
-                        $q->whereIn('employee_id', $scopedEmployeeIds);
-                    }
-                })
-                ->selectRaw("
-                    COUNT(CASE
-                        WHEN status = 'approved'
-                        AND start_date <= ?
-                        AND end_date >= ?
-                        THEN 1
-                    END) as on_leave_today,
-                    COUNT(CASE WHEN status = 'pending' AND (? IS NULL OR employee_id != ?) THEN 1 END) as pending_requests
-                ", [$today, $today, $ownEmployeeId, $ownEmployeeId])
-                ->first();
-
-            // Get employee count (excluding security role, respecting location scope)
-            $totalEmployees = DB::table('employee_profiles')
-                ->when(! empty($excludedIds), fn ($q) => $q->whereNotIn('id', $excludedIds))
-                ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
-                    if (empty($scopedEmployeeIds)) {
-                        $q->whereRaw('1 = 0');
-                    } else {
-                        $q->whereIn('id', $scopedEmployeeIds);
-                    }
-                })
-                ->count();
-
-            // Calculate rates
-            $presentToday = (int) $attendanceStats->present_today;
-            $presentYesterday = (int) $attendanceStats->present_yesterday;
-            $absentToday = (int) $attendanceStats->absent_today;
-            $absentYesterday = (int) $attendanceStats->absent_yesterday;
-            $lastWeekPresent = (int) $attendanceStats->last_week_present;
-
-            $attendanceRate = $totalEmployees > 0
-                ? round(($presentToday / $totalEmployees) * 100, 1)
-                : 0;
-
-            $lastWeekDays = 5;
-            $lastWeekRate = $totalEmployees > 0 && $lastWeekDays > 0
-                ? round(($lastWeekPresent / ($totalEmployees * $lastWeekDays)) * 100, 1)
-                : 0;
 
             return [
-                'present_today' => $presentToday,
-                'present_change' => $presentToday - $presentYesterday,
-                'absent_today' => $absentToday,
-                'absent_change' => $absentToday - $absentYesterday,
-                'incomplete_checkouts' => (int) $attendanceStats->incomplete_checkouts,
-                'on_leave_today' => (int) $leaveStats->on_leave_today,
-                'remote_today' => $remoteToday,
-                'attendance_rate' => $attendanceRate,
-                'rate_change' => round($attendanceRate - $lastWeekRate, 1),
-                'pending_requests' => (int) $leaveStats->pending_requests,
+                'date' => $todaySnapshot['date'],
+                'present_today' => $todaySnapshot['clocked_in'],
+                'on_leave_today' => $todaySnapshot['on_leave'],
+                'not_clocked_out' => $todaySnapshot['not_clocked_out'],
+                'incomplete_checkouts' => $incompleteCheckouts,
             ];
         });
     }
