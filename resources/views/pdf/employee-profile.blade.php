@@ -86,10 +86,6 @@
             <td>{{ $employee->blood_type ?: '—' }}</td>
         </tr>
         @endif
-        <tr>
-            <td class="font-bold">Hobi</td>
-            <td colspan="3">{{ $employee->hobby ?: '—' }}</td>
-        </tr>
     </tbody>
 </table>
 
@@ -191,28 +187,6 @@
                 <td>{{ $exp->company_name ?: '—' }}</td>
                 <td>{{ $exp->position ?: '—' }}</td>
                 <td class="text-center">{{ ($exp->start_date ? $fmtDate($exp->start_date) : '—') . ' – ' . ($exp->end_date ? $fmtDate($exp->end_date) : 'Sekarang') }}</td>
-            </tr>
-        @endforeach
-    </tbody>
-</table>
-@endif
-
-@if($employee->certifications && $employee->certifications->isNotEmpty())
-<div class="section-title">Sertifikasi</div>
-<table class="data neutral-head">
-    <thead>
-        <tr>
-            <th>Nama Sertifikasi</th>
-            <th>Penerbit</th>
-            <th class="text-center">Tahun</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach($employee->certifications as $cert)
-            <tr>
-                <td>{{ $cert->name ?: '—' }}</td>
-                <td>{{ $cert->issuer ?: '—' }}</td>
-                <td class="text-center">{{ $cert->issue_date ? \Carbon\Carbon::parse($cert->issue_date)->format('Y') : '—' }}</td>
             </tr>
         @endforeach
     </tbody>

@@ -109,6 +109,13 @@ class EmployeeProfileStoreRequest extends FormRequest
                 'family_members' => \App\Helpers\PhoneNumberHelper::normalizeNestedPhones($this->input('family_members')),
             ]);
         }
+
+        // Default & normalize bank_name to BCA
+        if (! $this->has('bank_name') || trim((string) $this->input('bank_name')) === '') {
+            $this->merge(['bank_name' => BankName::BCA->value]);
+        } elseif (is_string($this->input('bank_name'))) {
+            $this->merge(['bank_name' => strtolower(trim($this->input('bank_name')))]);
+        }
     }
 
     /**
@@ -199,9 +206,9 @@ class EmployeeProfileStoreRequest extends FormRequest
             'work_experiences.*.job_description' => ['nullable', 'string', 'max:2000'],
             'work_experiences.*.reason_for_leaving' => ['nullable', 'string', 'max:500'],
 
-            // Bank Information fields
-            'bank_name' => ['required', 'string', 'in:'.implode(',', array_column(BankName::cases(), 'value'))],
-            'account_number' => ['required', 'string', 'max:50', Rule::unique('bank_information', 'account_number')],
+            // Bank Information fields (BCA only, 10 numeric digits)
+            'bank_name' => ['required', 'string', 'in:'.BankName::BCA->value],
+            'account_number' => ['required', 'string', 'regex:/^\d{10}$/', Rule::unique('bank_information', 'account_number')],
             'account_holder_name' => ['required', 'string', 'max:255'],
             'bank_branch' => ['nullable', 'string', 'max:255'],
             'account_type' => ['nullable', 'string', 'in:'.implode(',', array_column(AccountType::cases(), 'value'))],

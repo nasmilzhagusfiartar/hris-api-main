@@ -128,6 +128,13 @@ class EmployeeProfileUpdateRequest extends FormRequest
                 'family_members' => \App\Helpers\PhoneNumberHelper::normalizeNestedPhones($this->input('family_members')),
             ]);
         }
+
+        if ($this->has('bank_name') && is_string($this->input('bank_name'))) {
+            $trimmed = strtolower(trim($this->input('bank_name')));
+            if ($trimmed !== '') {
+                $this->merge(['bank_name' => $trimmed]);
+            }
+        }
     }
 
     /**
@@ -141,6 +148,8 @@ class EmployeeProfileUpdateRequest extends FormRequest
         $employee = EmployeeProfile::with('bankInformation')->find($employeeId);
         $userId = $employee?->user_id;
         $bankId = $employee?->bankInformation?->id;
+        $existingBankRaw = $employee?->bankInformation?->bank_name;
+        $existingBankName = strtolower(trim((string) ($existingBankRaw instanceof \BackedEnum ? $existingBankRaw->value : ($existingBankRaw ?? ''))));
         $currentYear = (int) date('Y');
         $maxBirthDate = now()->subYears(15)->format('Y-m-d');
 
@@ -227,9 +236,23 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'work_experiences.*.job_description' => ['nullable', 'string', 'max:2000'],
             'work_experiences.*.reason_for_leaving' => ['nullable', 'string', 'max:500'],
 
-            // Bank Information fields
-            'bank_name' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(BankName::cases(), 'value'))],
-            'account_number' => ['sometimes', 'required', 'string', 'max:50', 'not_regex:/\*/', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
+            // Bank Information fields (BCA only for new/changed bank; preserve legacy non-BCA if unchanged)
+            'bank_name' => [
+                'sometimes',
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail) use ($existingBankName): void {
+                    $normalized = strtolower(trim((string) $value));
+                    if ($normalized === BankName::BCA->value) {
+                        return;
+                    }
+                    if ($existingBankName !== '' && $normalized === $existingBankName) {
+                        return;
+                    }
+                    $fail('Only BCA bank accounts are supported.');
+                },
+            ],
+            'account_number' => ['sometimes', 'required', 'string', 'not_regex:/\*/', 'regex:/^\d{10}$/', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
             'account_holder_name' => ['sometimes', 'required', 'string', 'max:255'],
             'bank_branch' => ['nullable', 'string', 'max:255'],
             'account_type' => ['nullable', 'string', 'in:'.implode(',', array_column(AccountType::cases(), 'value'))],

@@ -635,11 +635,18 @@ class ProfileChangeRequestService
 
         if ($section === ProfileChangeRequest::SECTION_BANK_INFORMATION) {
             $bankId = $employee->bankInformation?->id;
+            if (array_key_exists('bank_name', $payload) && is_string($payload['bank_name'])) {
+                $trimmedBank = strtolower(trim($payload['bank_name']));
+                $payload['bank_name'] = $trimmedBank === '' ? BankName::BCA->value : $trimmedBank;
+            }
 
             $validator = Validator::make($payload, [
-                'bank_name' => ['sometimes', 'required', 'string', 'in:'.implode(',', array_column(BankName::cases(), 'value'))],
-                'account_number' => ['sometimes', 'required', 'string', 'max:50', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
+                'bank_name' => ['sometimes', 'required', 'string', 'in:'.BankName::BCA->value],
+                'account_number' => ['sometimes', 'required', 'string', 'regex:/^\d{10}$/', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
                 'account_holder_name' => ['sometimes', 'required', 'string', 'max:255'],
+            ], [
+                'bank_name.in' => 'Only BCA bank accounts are supported.',
+                'account_number.regex' => 'BCA account number must be exactly 10 digits.',
             ]);
 
             return $validator->validate();
