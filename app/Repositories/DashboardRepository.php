@@ -3,11 +3,18 @@
 namespace App\Repositories;
 
 use App\Constants\CacheConstants;
+use App\Enums\EmploymentType;
+use App\Enums\JobStatus;
 use App\Interfaces\DashboardRepositoryInterface;
 use App\Models\Attendance;
+use App\Models\EmployeeProfile;
+use App\Models\LeaveRequest;
+use App\Models\ProfileChangeRequest;
 use App\Models\Project;
 use App\Models\Team;
+use App\Services\AttendanceRecapCalculator;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class DashboardRepository implements DashboardRepositoryInterface
@@ -106,6 +113,215 @@ class DashboardRepository implements DashboardRepositoryInterface
         ];
     }
 
+    /**
+     * Canonical active employees query aligned with Store::activeJobInformations():
+     * active job status, non-deleted profile, active non-deleted user, excluding hidden roles (super-admin, security).
+     *
+     * @param  array<int>|null  $storeIds
+     */
+    private function activeEmployeesQuery(?array $storeIds = null): Builder
+    {
+        return EmployeeProfile::query()
+            ->with(['user', 'jobInformation.store'])
+            ->whereNull('employee_profiles.deleted_at')
+            ->whereHas('user', function (Builder $uq) {
+                $uq->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->whereDoesntHave('roles', function (Builder $rq) {
+                        $rq->whereIn('name', ['super-admin', 'security']);
+                    });
+            })
+            ->whereHas('jobInformation', function (Builder $jq) use ($storeIds) {
+                $jq->whereNotIn('status', JobStatus::inactiveValues());
+                if ($storeIds !== null) {
+                    $jq->whereIn('store_id', $storeIds);
+                }
+            });
+    }
+
+    /**
+     * Resolve current payroll attendance period (16th of previous month to min(today, 15th of current month))
+     * and the immediately preceding payroll period for comparison.
+     *
+     * @return array{start: Carbon, end: Carbon, prev_start: Carbon, prev_end: Carbon, label: string}
+     */
+    public static function resolveAttendancePeriod(?Carbon $referenceDate = null): array
+    {
+        $today = ($referenceDate ? $referenceDate->copy() : now('Asia/Jakarta'))->startOfDay();
+        $start = $today->copy()->subMonthNoOverflow()->day(16)->startOfDay();
+        $cutoff15 = $today->copy()->day(15)->startOfDay();
+        $end = $today->gt($cutoff15) ? $cutoff15 : $today->copy();
+
+        $prevStart = $start->copy()->subMonthNoOverflow()->day(16)->startOfDay();
+        $prevEnd = $start->copy()->subDay()->startOfDay();
+
+        $label = $start->year === $end->year
+            ? $start->format('d M').' – '.$end->format('d M Y')
+            : $start->format('d M Y').' – '.$end->format('d M Y');
+
+        return [
+            'start' => $start,
+            'end' => $end,
+            'prev_start' => $prevStart,
+            'prev_end' => $prevEnd,
+            'label' => $label,
+        ];
+    }
+
+    /**
+     * Compute shared HR/Admin/Manager dashboard metrics for an optional store scope.
+     *
+     * @param  array<int>|null  $storeIds
+     * @return array<string, mixed>
+     */
+    private function computeOperationalStatistics($user, string $scopeName, ?array $storeIds = null): array
+    {
+        $today = now('Asia/Jakarta');
+        $currentMonth = $today->month;
+        $currentYear = $today->year;
+
+        // 1. Active employees (same definition as Locations)
+        $activeEmployees = ($storeIds !== null && empty($storeIds))
+            ? collect()
+            : $this->activeEmployeesQuery($storeIds)->get();
+
+        $totalEmployees = $activeEmployees->count();
+        $internalCount = 0;
+        $vendorCount = 0;
+        $addedThisMonth = 0;
+
+        foreach ($activeEmployees as $emp) {
+            $job = $emp->jobInformation;
+            $empType = $job?->employment_type instanceof \BackedEnum
+                ? strtolower($job->employment_type->value)
+                : strtolower((string) ($job?->employment_type ?? ''));
+
+            if ($empType === EmploymentType::VENDOR->value) {
+                $vendorCount++;
+            } else {
+                $internalCount++;
+            }
+
+            if ($job?->start_date) {
+                $startDate = Carbon::parse($job->start_date);
+                if ($startDate->year === $currentYear && $startDate->month === $currentMonth) {
+                    $addedThisMonth++;
+                }
+            }
+        }
+
+        // 2. Attendance rate for current payroll period via shared AttendanceRecapCalculator
+        $period = self::resolveAttendancePeriod($today);
+        $calculator = app(AttendanceRecapCalculator::class);
+
+        $currentRecaps = $calculator->calculateForEmployees($activeEmployees, $period['start'], $period['end']);
+        $attendanceRate = $calculator->calculateAggregateRate($currentRecaps);
+
+        $prevRecaps = $calculator->calculateForEmployees($activeEmployees, $period['prev_start'], $period['prev_end']);
+        $prevAttendanceRate = $calculator->calculateAggregateRate($prevRecaps);
+        $attendanceRateChange = round($attendanceRate - $prevAttendanceRate, 1);
+
+        // 3. Pending Approvals (Leave Requests + Profile Change Requests, respecting scope & permissions)
+        $pendingLeaves = 0;
+        $canSeeLeaves = $user && ($user->can('leave-request-approve') || $user->can('leave-request-list'));
+        if ($canSeeLeaves && ($storeIds === null || ! empty($storeIds))) {
+            $leaveQuery = LeaveRequest::query()
+                ->where('status', LeaveRequest::STATUS_PENDING)
+                ->whereHas('employee', function (Builder $eq) use ($storeIds) {
+                    $eq->whereNull('deleted_at');
+                    if ($storeIds !== null) {
+                        $eq->whereHas('jobInformation', fn (Builder $jq) => $jq->whereIn('store_id', $storeIds));
+                    }
+                });
+            $pendingLeaves = (int) $leaveQuery->count();
+        }
+
+        $pendingChangeRequests = 0;
+        $canReviewChanges = $user && $user->can('profile-change-review');
+        if ($canReviewChanges && ($storeIds === null || ! empty($storeIds))) {
+            $pcrQuery = ProfileChangeRequest::query()
+                ->where('status', ProfileChangeRequest::STATUS_PENDING);
+            if ($storeIds !== null) {
+                $pcrQuery->whereHas('employeeProfile.jobInformation', fn (Builder $jq) => $jq->whereIn('store_id', $storeIds));
+            }
+            $pendingChangeRequests = (int) $pcrQuery->count();
+        }
+
+        // 4. Projects (computedStatus: ongoing + upcoming, respecting user access scope)
+        $scopedProjects = Project::query()
+            ->accessibleBy($user)
+            ->get(['id', 'status', 'start_date', 'end_date', 'finished_at']);
+
+        $ongoingProjects = 0;
+        $upcomingProjects = 0;
+        foreach ($scopedProjects as $proj) {
+            $computed = $proj->computedStatus();
+            if ($computed === 'ongoing') {
+                $ongoingProjects++;
+            } elseif ($computed === 'upcoming') {
+                $upcomingProjects++;
+            }
+        }
+
+        // 5. Optional legacy sections (only computed when feature flags are enabled)
+        $teamsStats = ['total' => 0, 'new_teams' => 0];
+        if (config('features.teams', false)) {
+            $teamQuery = Team::query()->whereNull('deleted_at');
+            if ($storeIds !== null) {
+                $teamQuery->whereIn('store_id', $storeIds);
+            }
+            $teamsStats = [
+                'total' => (int) (clone $teamQuery)->count(),
+                'new_teams' => (int) (clone $teamQuery)
+                    ->whereYear('created_at', $currentYear)
+                    ->whereMonth('created_at', $currentMonth)
+                    ->count(),
+            ];
+        }
+
+        $tasksStats = ['completed' => 0, 'change' => 0];
+        if (config('features.project_tasks', false)) {
+            $empIds = $activeEmployees->pluck('id')->all();
+            $tasksCompleted = empty($empIds)
+                ? 0
+                : (int) DB::table('project_tasks')
+                    ->when($storeIds !== null, fn ($q) => $q->whereIn('assignee_id', $empIds))
+                    ->whereIn('status', ['completed', 'done'])
+                    ->count();
+            $tasksStats = ['completed' => $tasksCompleted, 'change' => 0];
+        }
+
+        return [
+            'scope' => $scopeName,
+            'employees' => [
+                'total' => $totalEmployees,
+                'internal_count' => $internalCount,
+                'vendor_count' => $vendorCount,
+                'added_this_month' => $addedThisMonth,
+            ],
+            'teams' => $teamsStats,
+            'attendance' => [
+                'rate' => $attendanceRate,
+                'change' => $attendanceRateChange,
+                'period_start' => $period['start']->toDateString(),
+                'period_end' => $period['end']->toDateString(),
+                'period_label' => $period['label'],
+            ],
+            'pending_approvals' => [
+                'total' => $pendingLeaves + $pendingChangeRequests,
+                'leave_requests' => $pendingLeaves,
+                'change_requests' => $pendingChangeRequests,
+            ],
+            'tasks' => $tasksStats,
+            'projects' => [
+                'active' => $ongoingProjects,
+                'ongoing' => $ongoingProjects,
+                'upcoming' => $upcomingProjects,
+                'new_projects' => $upcomingProjects,
+            ],
+        ];
+    }
+
     public function getStatistics($user = null)
     {
         $user = $user ?: auth()->user();
@@ -114,10 +330,13 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         $securityEmpIds = $this->getSecurityEmployeeIds();
 
-        // If Finance-only role calls getStatistics, return payroll-scoped overview without exposing global HRIS team/project stats
+        // Finance-only role: payroll-scoped overview without exposing global HRIS employee/team/task stats
         if ($isFinanceOnly) {
-            $paidPayrolls = (int) DB::table('payrolls')->where('status', 'paid')->count();
-            $pendingPayrolls = (int) DB::table('payrolls')->where('status', 'pending')->count();
+            $paidPayrolls = (int) DB::table('payrolls')->whereNull('deleted_at')->where('status', 'paid')->count();
+            $pendingPayrolls = (int) DB::table('payrolls')
+                ->whereNull('deleted_at')
+                ->whereIn('status', ['draft', 'pending', 'processing'])
+                ->count();
             $totalPayrollEmployees = (int) DB::table('payroll_details')
                 ->when(! empty($securityEmpIds), fn ($q) => $q->whereNotIn('employee_id', $securityEmpIds))
                 ->distinct('employee_id')
@@ -127,6 +346,8 @@ class DashboardRepository implements DashboardRepositoryInterface
                 'scope' => 'finance',
                 'employees' => [
                     'total' => $totalPayrollEmployees,
+                    'internal_count' => $totalPayrollEmployees,
+                    'vendor_count' => 0,
                     'added_this_month' => 0,
                 ],
                 'teams' => [
@@ -136,6 +357,14 @@ class DashboardRepository implements DashboardRepositoryInterface
                 'attendance' => [
                     'rate' => 0,
                     'change' => 0,
+                    'period_start' => null,
+                    'period_end' => null,
+                    'period_label' => null,
+                ],
+                'pending_approvals' => [
+                    'total' => 0,
+                    'leave_requests' => 0,
+                    'change_requests' => 0,
                 ],
                 'tasks' => [
                     'completed' => $paidPayrolls,
@@ -143,269 +372,123 @@ class DashboardRepository implements DashboardRepositoryInterface
                 ],
                 'projects' => [
                     'active' => $pendingPayrolls,
+                    'ongoing' => 0,
+                    'upcoming' => 0,
                     'new_projects' => 0,
                 ],
             ];
         }
 
-        // If Manager role, scope statistics strictly to their managed team(s)
+        // Manager role: scoped strictly to managed store(s) using the same shared calculators
         if ($isManagerOnly) {
-            $scope = $this->getManagerScope($user);
-            $teamIds = $scope['team_ids'];
-            $empIds = $scope['employee_ids'];
+            $managedStoreIds = method_exists($user, 'scopedStoreIds')
+                ? ($user->scopedStoreIds() ?? [])
+                : [];
 
-            $currentMonth = now()->month;
-            $currentYear = now()->year;
-            $yesterday = Carbon::yesterday()->toDateString();
+            $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS.'manager_'.$user->id.'_'.now()->format('Y-m-d-H-i');
 
-            $totalEmployees = count($empIds);
-            $addedThisMonth = empty($empIds)
-                ? 0
-                : (int) DB::table('employee_profiles')
-                    ->whereIn('id', $empIds)
-                    ->whereMonth('created_at', $currentMonth)
-                    ->whereYear('created_at', $currentYear)
-                    ->count();
-
-            $totalTeams = count($teamIds);
-            $newTeams = empty($teamIds)
-                ? 0
-                : (int) DB::table('teams')
-                    ->whereIn('id', $teamIds)
-                    ->whereMonth('created_at', $currentMonth)
-                    ->whereYear('created_at', $currentYear)
-                    ->count();
-
-            $totalActualAttendances = empty($empIds)
-                ? 0
-                : (int) DB::table('attendances')
-                    ->whereIn('employee_id', $empIds)
-                    ->whereMonth('date', $currentMonth)
-                    ->whereYear('date', $currentYear)
-                    ->whereIn('status', ['present', 'late'])
-                    ->count();
-
-            $totalWorkDays = max(1, now()->day);
-            $expected = $totalEmployees * $totalWorkDays;
-            $attendanceRate = $expected > 0 ? round(($totalActualAttendances / $expected) * 100, 1) : 0;
-
-            $tasksCompleted = empty($empIds)
-                ? 0
-                : (int) DB::table('project_tasks')
-                    ->whereIn('assignee_id', $empIds)
-                    ->whereIn('status', ['completed', 'done'])
-                    ->count();
-
-            $activeProjects = empty($teamIds)
-                ? 0
-                : (int) DB::table('project_teams')
-                    ->join('projects', 'projects.id', '=', 'project_teams.project_id')
-                    ->whereIn('project_teams.team_id', $teamIds)
-                    ->where('projects.status', 'active')
-                    ->distinct('projects.id')
-                    ->count('projects.id');
-
-            return [
-                'scope' => 'team',
-                'employees' => [
-                    'total' => $totalEmployees,
-                    'added_this_month' => $addedThisMonth,
-                ],
-                'teams' => [
-                    'total' => $totalTeams,
-                    'new_teams' => $newTeams,
-                ],
-                'attendance' => [
-                    'rate' => $attendanceRate,
-                    'change' => 0,
-                ],
-                'tasks' => [
-                    'completed' => $tasksCompleted,
-                    'change' => 0,
-                ],
-                'projects' => [
-                    'active' => $activeProjects,
-                    'new_projects' => 0,
-                ],
-            ];
+            return cache()->remember($cacheKey, CacheConstants::FIVE_MINUTES, function () use ($user, $managedStoreIds) {
+                return $this->computeOperationalStatistics($user, 'store', $managedStoreIds);
+            });
         }
 
-        $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS . 'global_' . now()->format('Y-m-d-H');
+        $userId = $user?->id ?? 0;
+        $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS.'global_'.$userId.'_'.now()->format('Y-m-d-H');
 
-        return cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () use ($securityEmpIds) {
-            $startOfMonth = now()->startOfMonth();
-            $endOfMonth = now()->endOfMonth();
-            $yesterdayStart = Carbon::yesterday()->startOfDay();
-            $yesterdayEnd = Carbon::yesterday()->endOfDay();
-            $lastWeekStart = Carbon::now()->subWeek()->startOfWeek();
-            $lastWeekEnd = Carbon::now()->subWeek()->endOfWeek();
-
-            $totalEmployees = (int) DB::table('employee_profiles')
-                ->when(! empty($securityEmpIds), fn ($q) => $q->whereNotIn('id', $securityEmpIds))
-                ->whereNull('deleted_at')
-                ->count();
-
-            $employeesThisMonth = (int) DB::table('employee_profiles')
-                ->when(! empty($securityEmpIds), fn ($q) => $q->whereNotIn('id', $securityEmpIds))
-                ->whereNull('deleted_at')
-                ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-                ->count();
-
-            $totalTeams = (int) DB::table('teams')->whereNull('deleted_at')->count();
-            $newTeamsThisMonth = (int) DB::table('teams')
-                ->whereNull('deleted_at')
-                ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-                ->count();
-
-            // Attendance stats (excluding security role)
-            $totalActualAttendances = (int) DB::table('attendances')
-                ->when(! empty($securityEmpIds), fn ($q) => $q->whereNotIn('employee_id', $securityEmpIds))
-                ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-                ->count();
-
-            $lastWeekActualAttendances = (int) DB::table('attendances')
-                ->when(! empty($securityEmpIds), fn ($q) => $q->whereNotIn('employee_id', $securityEmpIds))
-                ->whereBetween('created_at', [$lastWeekStart, $lastWeekEnd])
-                ->count();
-
-            // Calculate attendance rates
-            $totalWorkDays = now()->day;
-            $totalExpectedAttendances = $totalEmployees * $totalWorkDays;
-
-            $attendanceRate = $totalExpectedAttendances > 0
-                ? round(($totalActualAttendances / $totalExpectedAttendances) * 100, 1)
-                : 0;
-
-            $lastWeekWorkDays = 5;
-            $lastWeekExpectedAttendances = $totalEmployees * $lastWeekWorkDays;
-
-            $lastWeekAttendanceRate = $lastWeekExpectedAttendances > 0
-                ? round(($lastWeekActualAttendances / $lastWeekExpectedAttendances) * 100, 1)
-                : 0;
-
-            $attendanceRateChange = round($attendanceRate - $lastWeekAttendanceRate, 1);
-
-            // Task stats
-            $tasksCompleted = (int) DB::table('project_tasks')
-                ->whereIn('status', ['completed', 'done'])
-                ->count();
-
-            $tasksCompletedYesterday = (int) DB::table('project_tasks')
-                ->whereIn('status', ['completed', 'done'])
-                ->whereBetween('updated_at', [$yesterdayStart, $yesterdayEnd])
-                ->count();
-
-            $tasksChange = $tasksCompleted - $tasksCompletedYesterday;
-
-            // Project stats
-            $activeProjects = (int) DB::table('projects')
-                ->where('status', 'active')
-                ->whereNull('deleted_at')
-                ->count();
-
-            $newProjectsThisMonth = (int) DB::table('projects')
-                ->where('status', 'active')
-                ->whereNull('deleted_at')
-                ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
-                ->count();
-
-            return [
-                'scope' => 'global',
-                'employees' => [
-                    'total' => $totalEmployees,
-                    'added_this_month' => $employeesThisMonth,
-                ],
-                'teams' => [
-                    'total' => $totalTeams,
-                    'new_teams' => $newTeamsThisMonth,
-                ],
-                'attendance' => [
-                    'rate' => $attendanceRate,
-                    'change' => $attendanceRateChange,
-                ],
-                'tasks' => [
-                    'completed' => $tasksCompleted,
-                    'change' => $tasksChange,
-                ],
-                'projects' => [
-                    'active' => $activeProjects,
-                    'new_projects' => $newProjectsThisMonth,
-                ],
-            ];
+        return cache()->remember($cacheKey, CacheConstants::FIVE_MINUTES, function () use ($user) {
+            return $this->computeOperationalStatistics($user, 'global', null);
         });
     }
 
     public function getEmployeeStatistics(int $employeeId)
     {
-        $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS . 'employee_' . $employeeId . '_' . now()->format('Y-m-d-H');
+        $cacheKey = CacheConstants::CACHE_KEY_DASHBOARD_STATISTICS.'employee_'.$employeeId.'_'.now()->format('Y-m-d-H');
 
-        $stats = cache()->remember($cacheKey, CacheConstants::ONE_HOUR, function () use ($employeeId) {
-            $startOfMonth = now()->startOfMonth();
-            $endOfMonth = now()->endOfMonth();
-            $yesterday = Carbon::yesterday()->toDateString();
+        $stats = cache()->remember($cacheKey, CacheConstants::FIVE_MINUTES, function () use ($employeeId) {
+            $today = now('Asia/Jakarta')->startOfDay();
+            $startOfMonth = $today->copy()->startOfMonth();
+            $yesterday = $today->copy()->subDay()->toDateString();
 
-            $attendanceStats = DB::table('attendances')
-                ->where('employee_id', $employeeId)
-                ->whereBetween('date', [$startOfMonth, $endOfMonth])
-                ->selectRaw("
-                    COUNT(CASE WHEN status = 'present' THEN 1 END) as present_days,
-                    COUNT(CASE WHEN status = 'absent' THEN 1 END) as absent_days,
-                    COUNT(CASE WHEN status = 'sick_leave' THEN 1 END) as sick_days,
-                    COUNT(CASE WHEN status = 'late' THEN 1 END) as late_days
-                ")
-                ->first();
+            $empModel = EmployeeProfile::with(['user', 'jobInformation.store'])->find($employeeId);
 
-            $totalDays = now()->day;
-            $presentDays = (int) ($attendanceStats->present_days ?? 0);
-            $attendanceRate = $totalDays > 0 ? round(($presentDays / $totalDays) * 100, 1) : 0;
+            if ($empModel) {
+                $recaps = app(AttendanceRecapCalculator::class)->calculateForEmployees(
+                    collect([$empModel]),
+                    $startOfMonth,
+                    $today
+                );
+                $calc = $recaps[$employeeId] ?? [];
+                $presentDays = (int) ($calc['attended_days'] ?? 0);
+                $absentDays = (int) ($calc['absent_days'] ?? 0);
+                $sickDays = (int) ($calc['sick_days'] ?? 0);
+                $lateDays = (int) ($calc['late_days'] ?? 0);
+                $attendanceRate = (float) ($calc['attendance_rate'] ?? 0.0);
+            } else {
+                $presentDays = 0;
+                $absentDays = 0;
+                $sickDays = 0;
+                $lateDays = 0;
+                $attendanceRate = 0.0;
+            }
 
-            $taskStats = DB::table('project_tasks')
-                ->where('assignee_id', $employeeId)
-                ->selectRaw("
-                    COUNT(CASE WHEN status = 'done' THEN 1 END) as total_done,
-                    COUNT(CASE WHEN status = 'in_progress' THEN 1 END) as in_progress,
-                    COUNT(CASE WHEN status = 'todo' THEN 1 END) as todo,
-                    COUNT(CASE WHEN status = 'review' THEN 1 END) as review,
-                    COUNT(CASE
-                        WHEN status = 'done'
-                        AND DATE(updated_at) = ?
-                        THEN 1
-                    END) as done_yesterday
-                ", [$yesterday])
-                ->first();
+            $tasksData = [
+                'done' => 0,
+                'done_yesterday' => 0,
+                'in_progress' => 0,
+                'todo' => 0,
+                'review' => 0,
+            ];
 
-            $assignedProjects = DB::table('project_members')
-                ->join('projects', 'projects.id', '=', 'project_members.project_id')
-                ->where('project_members.employee_id', $employeeId)
-                ->whereNull('projects.deleted_at')
-                ->whereIn('projects.status', ['active', 'ongoing', 'upcoming'])
-                ->selectRaw('COUNT(DISTINCT projects.id) as assigned_count')
-                ->first();
+            if (config('features.project_tasks', false)) {
+                $taskStats = DB::table('project_tasks')
+                    ->where('assignee_id', $employeeId)
+                    ->selectRaw("
+                        COUNT(CASE WHEN status = 'done' THEN 1 END) as total_done,
+                        COUNT(CASE WHEN status = 'in_progress' THEN 1 END) as in_progress,
+                        COUNT(CASE WHEN status = 'todo' THEN 1 END) as todo,
+                        COUNT(CASE WHEN status = 'review' THEN 1 END) as review,
+                        COUNT(CASE
+                            WHEN status = 'done'
+                            AND DATE(updated_at) = ?
+                            THEN 1
+                        END) as done_yesterday
+                    ", [$yesterday])
+                    ->first();
 
-            $ledProjects = DB::table('projects')
-                ->where('project_leader_id', $employeeId)
-                ->where('status', 'active')
-                ->selectRaw('COUNT(*) as led_count')
-                ->first();
-
-            return [
-                'attendance' => [
-                    'rate' => $attendanceRate,
-                    'present_days' => $presentDays,
-                    'absent_days' => (int) ($attendanceStats->absent_days ?? 0),
-                    'sick_days' => (int) ($attendanceStats->sick_days ?? 0),
-                    'late_days' => (int) ($attendanceStats->late_days ?? 0),
-                ],
-                'tasks' => [
+                $tasksData = [
                     'done' => (int) ($taskStats->total_done ?? 0),
                     'done_yesterday' => (int) ($taskStats->done_yesterday ?? 0),
                     'in_progress' => (int) ($taskStats->in_progress ?? 0),
                     'todo' => (int) ($taskStats->todo ?? 0),
                     'review' => (int) ($taskStats->review ?? 0),
+                ];
+            }
+
+            // Active projects (computedStatus in ongoing/upcoming, excluding soft-deleted)
+            $assignedProjects = Project::query()
+                ->whereHas('activeMembers', fn (Builder $mq) => $mq->where('employee_id', $employeeId))
+                ->get(['id', 'status', 'start_date', 'end_date', 'finished_at'])
+                ->filter(fn (Project $p) => in_array($p->computedStatus(), ['ongoing', 'upcoming'], true))
+                ->count();
+
+            $ledProjects = Project::query()
+                ->where('project_leader_id', $employeeId)
+                ->get(['id', 'status', 'start_date', 'end_date', 'finished_at'])
+                ->filter(fn (Project $p) => in_array($p->computedStatus(), ['ongoing', 'upcoming'], true))
+                ->count();
+
+            return [
+                'attendance' => [
+                    'rate' => min(100.0, $attendanceRate),
+                    'present_days' => $presentDays,
+                    'absent_days' => $absentDays,
+                    'sick_days' => $sickDays,
+                    'late_days' => $lateDays,
                 ],
+                'tasks' => $tasksData,
                 'projects' => [
-                    'assigned_active' => (int) ($assignedProjects->assigned_count ?? 0),
-                    'led_active' => (int) ($ledProjects->led_count ?? 0),
+                    'assigned_active' => $assignedProjects,
+                    'led_active' => $ledProjects,
                 ],
             ];
         });

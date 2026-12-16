@@ -369,6 +369,36 @@ class AttendanceRecapCalculator
     }
 
     /**
+     * Compute aggregate attendance rate across a set of employee recap rows returned by calculateForEmployees().
+     * Formula: total attended / total effective working days (working_days - leave - sick - permission) * 100, capped at 100%.
+     *
+     * @param  array<int, array<string, mixed>>  $recaps
+     */
+    public function calculateAggregateRate(array $recaps): float
+    {
+        $totalAttended = 0;
+        $totalEffectiveWorkingDays = 0;
+
+        foreach ($recaps as $row) {
+            $attended = (int) ($row['attended_days'] ?? 0);
+            $working = (int) ($row['working_days'] ?? 0);
+            $leave = (int) ($row['leave_days'] ?? 0);
+            $sick = (int) ($row['sick_days'] ?? 0);
+            $permission = (int) ($row['permission_days'] ?? 0);
+
+            $effectiveDenominator = max(0, $working - $leave - $sick - $permission);
+            $totalAttended += $attended;
+            $totalEffectiveWorkingDays += $effectiveDenominator;
+        }
+
+        if ($totalEffectiveWorkingDays <= 0) {
+            return 0.0;
+        }
+
+        return min(100.0, round(($totalAttended / $totalEffectiveWorkingDays) * 100, 1));
+    }
+
+    /**
      * @param  Collection<int, LeaveRequest>  $empLeaveRequests
      * @return array<string, string>
      */

@@ -274,26 +274,35 @@ class ProjectRepository implements ProjectRepositoryInterface
     {
         $today = now('Asia/Jakarta')->toDateString();
         $until = now('Asia/Jakarta')->addDays($days)->toDateString();
+        $tasksEnabled = (bool) config('features.project_tasks', false);
 
-        return Project::query()
+        $query = Project::query()
             ->accessibleBy(Auth::user())
             ->with(['store', 'projectLeader.user'])
             ->withCount('activeMembers')
-            ->withCount(['tasks' => fn ($q) => $q->where('status', '!=', 'cancelled')])
-            ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')])
-            ->whereIn('status', ['planned', 'ongoing'])
+            ->whereNotIn('status', ['cancelled', 'completed'])
+            ->whereNull('finished_at')
             ->where(function (Builder $q) use ($today, $until) {
                 $q->whereBetween('start_date', [$today, $until])
                     ->orWhere(function (Builder $ongoing) use ($today) {
-                        $ongoing->where('status', 'ongoing')
+                        $ongoing->whereDate('start_date', '<=', $today)
                             ->where(function (Builder $ed) use ($today) {
                                 $ed->whereNull('end_date')->orWhereDate('end_date', '>=', $today);
                             });
                     });
             })
             ->orderBy('start_date')
-            ->limit(10)
-            ->get();
+            ->limit(20);
+
+        if ($tasksEnabled) {
+            $query->withCount(['tasks' => fn ($q) => $q->where('status', '!=', 'cancelled')])
+                ->withCount(['tasks as completed_tasks_count' => fn ($q) => $q->where('status', 'done')]);
+        }
+
+        return $query->get()
+            ->filter(fn (Project $p) => in_array($p->computedStatus(), ['upcoming', 'ongoing'], true))
+            ->take(10)
+            ->values();
     }
 
     /**

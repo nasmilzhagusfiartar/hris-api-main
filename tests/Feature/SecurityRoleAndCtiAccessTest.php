@@ -181,7 +181,28 @@ test('dashboard statistics and quick action counts filter data by role scope', f
     $employee = User::factory()->create(['email' => 'emp.dash@gmail.com']);
     $employee->assignRole('employee');
 
+    $storeA = \App\Models\Store::create([
+        'code' => 'SEC-A',
+        'type' => \App\Models\Store::TYPE_STORE,
+        'name' => 'Toys City Store A',
+        'brand' => 'Toys City',
+        'city' => 'Jakarta',
+        'is_active' => true,
+        'head_user_id' => $managerA->id,
+    ]);
+
+    $storeB = \App\Models\Store::create([
+        'code' => 'SEC-B',
+        'type' => \App\Models\Store::TYPE_STORE,
+        'name' => 'Toys City Store B',
+        'brand' => 'Toys City',
+        'city' => 'Bekasi',
+        'is_active' => true,
+        'head_user_id' => $managerB->id,
+    ]);
+
     $teamA = Team::create([
+        'store_id' => $storeA->id,
         'name' => 'Team A',
         'icon' => 'team-icons/activity.png',
         'expected_size' => 5,
@@ -192,6 +213,7 @@ test('dashboard statistics and quick action counts filter data by role scope', f
     ]);
 
     $teamB = Team::create([
+        'store_id' => $storeB->id,
         'name' => 'Team B',
         'icon' => 'team-icons/activity.png',
         'expected_size' => 5,
@@ -216,6 +238,7 @@ test('dashboard statistics and quick action counts filter data by role scope', f
     ]);
     JobInformation::create([
         'employee_id' => $empProfile1->id,
+        'store_id' => $storeA->id,
         'job_title' => 'Dev',
         'team_id' => $teamA->id,
         'years_experience' => 1,
@@ -243,6 +266,7 @@ test('dashboard statistics and quick action counts filter data by role scope', f
     ]);
     JobInformation::create([
         'employee_id' => $empProfile2->id,
+        'store_id' => $storeB->id,
         'job_title' => 'Ops',
         'team_id' => $teamB->id,
         'years_experience' => 1,
@@ -266,13 +290,14 @@ test('dashboard statistics and quick action counts filter data by role scope', f
         'status' => 'pending',
     ]);
 
-    // 1. Manager A only sees 1 employee in Team A and 0 pending leave requests (since pending leave is in Team B)
+    // 1. Manager A only sees 1 employee in Store A and 0 pending leave requests (since pending leave is in Store B)
     Sanctum::actingAs($managerA);
     $mgrStats = $this->getJson('/api/v1/dashboard/statistics');
     $mgrStats->assertStatus(200)
-        ->assertJsonPath('data.scope', 'team')
+        ->assertJsonPath('data.scope', 'store')
         ->assertJsonPath('data.employees.total', 1)
-        ->assertJsonPath('data.teams.total', 1);
+        ->assertJsonPath('data.teams.total', 0)
+        ->assertJsonPath('data.pending_approvals.leave_requests', 0);
 
     $mgrCounts = $this->getJson('/api/v1/dashboard/quick-action-counts');
     $mgrCounts->assertStatus(200)

@@ -7,6 +7,8 @@ class CacheConstants
     /**
      * Cache TTL (Time To Live) in seconds
      */
+    public const FIVE_MINUTES = 300;
+
     public const ONE_HOUR = 3600;
 
     public const ONE_DAY = 86400;
