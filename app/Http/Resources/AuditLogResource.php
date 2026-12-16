@@ -43,13 +43,10 @@ class AuditLogResource extends JsonResource
         $rawUserAgent = (string) ($headers['user-agent'] ?? $headers['User-Agent'] ?? '');
         $parsedDevice = UserAgentParser::parse($rawUserAgent, is_array($headers) ? $headers : []);
 
-        // Extract IP address (prefer X-Forwarded-For / X-Real-IP if behind proxy, fallback to ip_address)
-        $forwardedFor = $headers['x-forwarded-for'] ?? $headers['x-real-ip'] ?? null;
-        $ipAddress = is_string($forwardedFor) && trim($forwardedFor) !== ''
-            ? trim(explode(',', $forwardedFor)[0])
-            : ($content['ip_address'] ?? '127.0.0.1');
+        // Use the IP address recorded safely by Laravel ($request->ip())
+        $ipAddress = (string) ($content['ip_address'] ?? '127.0.0.1');
 
-        // Format timestamp in Asia/Jakarta (WIB): "13 Nov 2026, 20:09 WIB"
+        // Format timestamp in Asia/Jakarta (WIB): "13 Nov 2026, 20:09:15 WIB"
         $createdAtUtc = $this->created_at
             ? Carbon::parse($this->created_at, 'UTC')->setTimezone('Asia/Jakarta')
             : now('Asia/Jakarta');
@@ -60,7 +57,7 @@ class AuditLogResource extends JsonResource
             $createdAtUtc->format('d'),
             $monthName,
             $createdAtUtc->format('Y'),
-            $createdAtUtc->format('H:i')
+            $createdAtUtc->format('H:i:s')
         );
 
         // User resolution (enriched via controller map if available)
@@ -69,12 +66,12 @@ class AuditLogResource extends JsonResource
         $enrichedUser = $this->enriched_user ?? null;
 
         $userId = $contentUser['id'] ?? ($enrichedUser['id'] ?? null);
-        $userName = $enrichedUser['name']
-            ?? $contentUser['name']
-            ?? ($payload['email'] ?? 'Guest / Unauthenticated');
         $userEmail = $enrichedUser['email']
             ?? $contentUser['email']
-            ?? ($payload['email'] ?? '-');
+            ?? (is_string($payload['email'] ?? null) ? $payload['email'] : null);
+        $userName = $enrichedUser['name']
+            ?? $contentUser['name']
+            ?? ($userEmail ?: 'System');
         $userRoles = $enrichedUser['roles'] ?? [];
         $primaryRole = ! empty($userRoles)
             ? strtoupper((string) $userRoles[0]) === 'HR'
@@ -119,6 +116,9 @@ class AuditLogResource extends JsonResource
             'user_agent' => $rawUserAgent,
             'device' => $parsedDevice,
             'category' => ($this->category ?? null) ?: \App\Helpers\AuditCategoryHelper::resolve($this->event ?? ($content['mfa_event'] ?? null), $method, $uri),
+            'event' => $this->event ?? ($content['mfa_event'] ?? null),
+            'meta' => is_array($content['mfa_meta'] ?? null) ? $content['mfa_meta'] : null,
+            'changes' => $content['changes'] ?? ($content['mfa_meta']['changes'] ?? null),
             'activity' => $activity,
             'request' => [
                 'method' => $method,
@@ -214,35 +214,89 @@ class AuditLogResource extends JsonResource
                     'description' => 'Account reactivated',
                     'module' => 'User Security',
                 ],
+                'account_locked' => [
+                    'type' => 'account_locked',
+                    'label' => 'Account locked',
+                    'description' => 'Locked account '.($meta['target_email'] ?? ''),
+                    'module' => 'Account Security',
+                ],
+                'account_unlocked' => [
+                    'type' => 'account_unlocked',
+                    'label' => 'Account unlocked',
+                    'description' => 'Unlocked account '.($meta['target_email'] ?? ''),
+                    'module' => 'Account Security',
+                ],
+                'password_reset_by_admin' => [
+                    'type' => 'password_reset_by_admin',
+                    'label' => 'Password reset by admin',
+                    'description' => 'Generated temporary password for '.($meta['target_email'] ?? 'user'),
+                    'module' => 'Account Security',
+                ],
+                'password_changed' => [
+                    'type' => 'password_changed',
+                    'label' => 'Password changed',
+                    'description' => 'User changed account password',
+                    'module' => 'Security',
+                ],
+                'account_temporarily_locked' => [
+                    'type' => 'account_temporarily_locked',
+                    'label' => 'Login temporarily locked',
+                    'description' => 'Account temporarily locked after repeated failed login attempts',
+                    'module' => 'Authentication',
+                ],
+                'login_blocked_locked_account' => [
+                    'type' => 'login_blocked_locked_account',
+                    'label' => 'Login blocked (locked account)',
+                    'description' => 'Sign-in blocked because account is locked',
+                    'module' => 'Authentication',
+                ],
+                'breach_check_exported' => [
+                    'type' => 'breach_check_exported',
+                    'label' => 'Email breach history exported',
+                    'description' => 'Exported email breach check history ('.($meta['total_rows'] ?? 0).' rows)',
+                    'module' => 'Email Breach',
+                ],
+                'employment_letter_generated' => [
+                    'type' => 'employment_letter_generated',
+                    'label' => 'Employment letter generated',
+                    'description' => 'Generated employment verification letter',
+                    'module' => 'Employees',
+                ],
+                'employment_letter_downloaded', 'employment_letter_reused' => [
+                    'type' => $event,
+                    'label' => 'Employment letter downloaded',
+                    'description' => 'Downloaded employment verification letter',
+                    'module' => 'Employees',
+                ],
                 'employee_exported' => [
                     'type' => 'employee_exported',
-                    'label' => 'Employee PDF Exported',
+                    'label' => 'Employee profile exported',
                     'description' => 'Exported employee profile PDF',
                     'module' => 'Employees',
                 ],
                 'sensitive_data_viewed' => [
                     'type' => 'sensitive_data_viewed',
-                    'label' => 'Sensitive Data Viewed',
+                    'label' => 'Sensitive data viewed',
                     'description' => 'Viewed sensitive employee data',
                     'module' => 'Employees',
                 ],
                 'payroll_report_exported' => [
                     'type' => 'payroll_report_exported',
-                    'label' => 'Payroll Report Exported',
+                    'label' => 'Payroll report exported',
                     'description' => 'Exported payroll report ('.strtoupper((string) ($meta['format'] ?? 'file')).')',
                     'module' => 'Reports',
                 ],
                 'report_exported' => [
                     'type' => 'report_exported',
-                    'label' => 'Report Exported',
+                    'label' => 'Report exported',
                     'description' => 'Exported '.($meta['report_type'] ?? 'HRIS').' report ('.strtoupper((string) ($meta['format'] ?? 'file')).')',
                     'module' => 'Reports',
                 ],
                 'audit_log_exported' => [
                     'type' => 'audit_log_exported',
-                    'label' => 'Audit Log Exported',
+                    'label' => 'Audit log exported',
                     'description' => 'Exported audit log report ('.strtoupper((string) ($meta['format'] ?? 'file')).', '.($meta['total_rows'] ?? 0).' rows)',
-                    'module' => 'Audit User',
+                    'module' => 'Audit Log',
                 ],
                 'monitored_domain_created' => [
                     'type' => 'monitored_domain_created',
@@ -324,9 +378,9 @@ class AuditLogResource extends JsonResource
                 ],
                 default => [
                     'type' => $event,
-                    'label' => ucwords(str_replace('_', ' ', $event)),
-                    'description' => "Security event: {$event}",
-                    'module' => 'Security / Audit',
+                    'label' => ucfirst(str_replace('_', ' ', $event)),
+                    'description' => ucfirst(str_replace('_', ' ', $event)),
+                    'module' => $module,
                 ],
             };
         }
@@ -335,7 +389,7 @@ class AuditLogResource extends JsonResource
         if (stripos($cleanPath, '/login') !== false && $statusCode >= 400) {
             return [
                 'type' => 'failed_login',
-                'label' => 'Failed Login',
+                'label' => 'Login failed',
                 'description' => "Failed login attempt (HTTP {$statusCode})",
                 'module' => 'Authentication',
             ];
