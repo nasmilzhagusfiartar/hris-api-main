@@ -424,8 +424,10 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                 })
                 ->count();
 
-            // Leave requests stats
+            // Leave requests stats (exclude own pending requests from approval queue count)
+            $ownEmployeeId = Auth::user()?->employeeProfile?->id;
             $leaveStats = DB::table('leave_requests')
+                ->whereNull('deleted_at')
                 ->when($scopedEmployeeIds !== null, function ($q) use ($scopedEmployeeIds) {
                     if (empty($scopedEmployeeIds)) {
                         $q->whereRaw('1 = 0');
@@ -440,8 +442,8 @@ class AttendanceRepository implements AttendanceRepositoryInterface
                         AND end_date >= ?
                         THEN 1
                     END) as on_leave_today,
-                    COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_requests
-                ", [$today, $today])
+                    COUNT(CASE WHEN status = 'pending' AND (? IS NULL OR employee_id != ?) THEN 1 END) as pending_requests
+                ", [$today, $today, $ownEmployeeId, $ownEmployeeId])
                 ->first();
 
             // Get employee count (excluding security role, respecting location scope)

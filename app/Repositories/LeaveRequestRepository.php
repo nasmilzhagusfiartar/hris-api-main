@@ -31,8 +31,10 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
     ) {
         $authUser = Auth::user();
         $managedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
+        $ownEmployeeId = $authUser?->employeeProfile?->id;
 
         $query = LeaveRequest::with(['employee.user.roles', 'employee.jobInformation.store', 'approver.user'])
+            ->when($ownEmployeeId, fn ($q) => $q->where('employee_id', '!=', $ownEmployeeId))
             ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
                 $q->whereHas('employee.jobInformation', function ($jq) use ($managedStoreIds) {
                     $jq->whereIn('store_id', $managedStoreIds);

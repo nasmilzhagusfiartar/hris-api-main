@@ -8,6 +8,7 @@ use App\Enums\LeaveType;
 use App\Models\EmployeeProfile;
 use App\Models\JobInformation;
 use App\Models\LeaveRequest;
+use App\Models\ProfileChangeRequest;
 use App\Models\Store;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -127,13 +128,13 @@ class LeaveRequestFilterAndScopeTest extends TestCase
             'status' => LeaveRequest::STATUS_APPROVED,
         ]);
 
-        // 1. Manager A sees only Store A requests; cannot decide own leave, CAN decide staff A pending leave
+        // 1. Manager A does NOT see own leave in approval queue, ONLY sees staff A pending leave (can_decide = true)
         Sanctum::actingAs($mgrA->user);
         $mgrRes = $this->getJson('/api/v1/leave-requests/all/paginated?row_per_page=10&status=pending')
             ->assertStatus(200);
         $mgrItems = collect($mgrRes->json('data.data'))->keyBy('id');
-        $this->assertCount(2, $mgrItems);
-        $this->assertFalse($mgrItems[$lrMgrA->id]['can_decide']);
+        $this->assertCount(1, $mgrItems);
+        $this->assertArrayNotHasKey($lrMgrA->id, $mgrItems);
         $this->assertTrue($mgrItems[$lrStaffAPending->id]['can_decide']);
 
         // Manager A filtering by Store B returns empty
@@ -141,7 +142,7 @@ class LeaveRequestFilterAndScopeTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(0, 'data.data');
 
-        // 2. HR sees all locations and can filter by store_id, leave_type, status, and date range
+        // 2. HR sees all locations (excluding own requests) and can filter by store_id, leave_type, status, and date range
         Sanctum::actingAs($hr->user);
         $this->getJson('/api/v1/leave-requests/all/paginated?row_per_page=10&status=pending&leave_type=sick_leave')
             ->assertStatus(200)
@@ -152,5 +153,33 @@ class LeaveRequestFilterAndScopeTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.id', $lrStaffBApproved->id);
+
+        // 3. HR does NOT see own profile change request in review list or pending-count, but sees staff's change request
+        $hrOwnPcr = ProfileChangeRequest::create([
+            'employee_profile_id' => $hr->id,
+            'requested_by' => $hr->user_id,
+            'section' => ProfileChangeRequest::SECTION_PERSONAL_IDENTITY,
+            'changes' => [['field' => 'marital_status', 'old_value' => 'single', 'new_value' => 'married']],
+            'payload' => ['marital_status' => 'married'],
+            'status' => ProfileChangeRequest::STATUS_PENDING,
+        ]);
+        $staffPcr = ProfileChangeRequest::create([
+            'employee_profile_id' => $staffA->id,
+            'requested_by' => $staffA->user_id,
+            'section' => ProfileChangeRequest::SECTION_PERSONAL_IDENTITY,
+            'changes' => [['field' => 'marital_status', 'old_value' => 'single', 'new_value' => 'married']],
+            'payload' => ['marital_status' => 'married'],
+            'status' => ProfileChangeRequest::STATUS_PENDING,
+        ]);
+
+        $pcrListRes = $this->getJson('/api/v1/profile-change-requests?status=pending')
+            ->assertStatus(200);
+        $pcrIds = collect($pcrListRes->json('data.data'))->pluck('id')->all();
+        $this->assertNotContains($hrOwnPcr->id, $pcrIds);
+        $this->assertContains($staffPcr->id, $pcrIds);
+
+        $this->getJson('/api/v1/profile-change-requests/pending-count')
+            ->assertStatus(200)
+            ->assertJsonPath('data.pending_count', 1);
     }
 }

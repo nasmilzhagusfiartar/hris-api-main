@@ -191,6 +191,9 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
 
         $perPage = (int) ($validated['row_per_page'] ?? 15);
         $statusFilter = $validated['status'] ?? ProfileChangeRequest::STATUS_PENDING;
+        $authUser = $request->user();
+        $authUserId = $authUser?->id;
+        $ownProfileId = $authUser?->employeeProfile?->id;
 
         $query = ProfileChangeRequest::with([
             'employeeProfile.user',
@@ -198,6 +201,8 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
             'reviewer',
             'attachments',
         ])
+            ->when($authUserId, fn (Builder $q) => $q->where('requested_by', '!=', $authUserId))
+            ->when($ownProfileId, fn (Builder $q) => $q->where('employee_profile_id', '!=', $ownProfileId))
             ->when($statusFilter !== 'all', fn (Builder $q) => $q->where('status', $statusFilter))
             ->when(! empty($validated['section']), fn (Builder $q) => $q->where('section', $validated['section']))
             ->when(! empty($validated['store_id']), function (Builder $q) use ($validated) {
@@ -225,9 +230,16 @@ class ProfileChangeRequestController extends Controller implements HasMiddleware
     /**
      * GET /api/v1/profile-change-requests/pending-count
      */
-    public function pendingCount(): JsonResponse
+    public function pendingCount(Request $request): JsonResponse
     {
-        $count = ProfileChangeRequest::where('status', ProfileChangeRequest::STATUS_PENDING)->count();
+        $authUser = $request->user();
+        $authUserId = $authUser?->id;
+        $ownProfileId = $authUser?->employeeProfile?->id;
+
+        $count = ProfileChangeRequest::where('status', ProfileChangeRequest::STATUS_PENDING)
+            ->when($authUserId, fn (Builder $q) => $q->where('requested_by', '!=', $authUserId))
+            ->when($ownProfileId, fn (Builder $q) => $q->where('employee_profile_id', '!=', $ownProfileId))
+            ->count();
 
         return ResponseHelper::jsonResponse(true, 'Pending count retrieved.', [
             'pending_count' => $count,

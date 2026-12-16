@@ -221,12 +221,16 @@ class DashboardRepository implements DashboardRepositoryInterface
         $prevAttendanceRate = $calculator->calculateAggregateRate($prevRecaps);
         $attendanceRateChange = round($attendanceRate - $prevAttendanceRate, 1);
 
-        // 3. Pending Approvals (Leave Requests + Profile Change Requests, respecting scope & permissions)
+        // 3. Pending Approvals (Leave Requests + Profile Change Requests, respecting scope & permissions, excluding own requests)
+        $ownEmployeeId = $user?->employeeProfile?->id;
+        $authUserId = $user?->id;
+
         $pendingLeaves = 0;
         $canSeeLeaves = $user && ($user->can('leave-request-approve') || $user->can('leave-request-list'));
         if ($canSeeLeaves && ($storeIds === null || ! empty($storeIds))) {
             $leaveQuery = LeaveRequest::query()
                 ->where('status', LeaveRequest::STATUS_PENDING)
+                ->when($ownEmployeeId, fn (Builder $q) => $q->where('employee_id', '!=', $ownEmployeeId))
                 ->whereHas('employee', function (Builder $eq) use ($storeIds) {
                     $eq->whereNull('deleted_at');
                     if ($storeIds !== null) {
@@ -240,7 +244,9 @@ class DashboardRepository implements DashboardRepositoryInterface
         $canReviewChanges = $user && $user->can('profile-change-review');
         if ($canReviewChanges && ($storeIds === null || ! empty($storeIds))) {
             $pcrQuery = ProfileChangeRequest::query()
-                ->where('status', ProfileChangeRequest::STATUS_PENDING);
+                ->where('status', ProfileChangeRequest::STATUS_PENDING)
+                ->when($authUserId, fn (Builder $q) => $q->where('requested_by', '!=', $authUserId))
+                ->when($ownEmployeeId, fn (Builder $q) => $q->where('employee_profile_id', '!=', $ownEmployeeId));
             if ($storeIds !== null) {
                 $pcrQuery->whereHas('employeeProfile.jobInformation', fn (Builder $jq) => $jq->whereIn('store_id', $storeIds));
             }
