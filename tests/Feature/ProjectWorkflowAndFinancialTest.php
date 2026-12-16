@@ -363,13 +363,13 @@ class ProjectWorkflowAndFinancialTest extends TestCase
             ->assertJsonValidationErrors(['type']);
 
         // 2. Existing legacy row in DB with type 'bazaar' renders as event_exhibition / Event / Exhibition
-        $legacy = Project::create([
+        $legacy = Project::withoutEvents(fn () => Project::create([
             'store_id' => $this->storeA->id,
             'name' => 'Old Bazaar Record',
             'type' => 'bazaar',
             'status' => 'planned',
             'start_date' => $today->copy()->addDays(2)->toDateString(),
-        ]);
+        ]));
 
         $this->getJson("/api/v1/projects/{$legacy->id}")
             ->assertStatus(200)

@@ -2,20 +2,54 @@
 
 namespace App\Models;
 
+use App\Enums\ProjectPriority;
+use App\Enums\ProjectStatus;
+use App\Enums\ProjectType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use InvalidArgumentException;
 
 class Project extends Model
 {
     use HasFactory, SoftDeletes;
 
     public const SALES_ELIGIBLE_TYPES = [
-        'event_exhibition',
-        'promo_campaign',
-        'store_opening',
+        ProjectType::EVENT_EXHIBITION->value,
+        ProjectType::PROMO_CAMPAIGN->value,
+        ProjectType::STORE_OPENING->value,
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Project $project) {
+            if ($project->type !== null && $project->type !== '') {
+                $validTypes = array_column(ProjectType::cases(), 'value');
+                $typeVal = $project->type instanceof ProjectType ? $project->type->value : (string) $project->type;
+                if (! in_array($typeVal, $validTypes, true)) {
+                    throw new InvalidArgumentException("Invalid project type '{$typeVal}'. Allowed: ".implode(', ', $validTypes));
+                }
+            }
+
+            if ($project->priority !== null && $project->priority !== '') {
+                $validPriorities = array_column(ProjectPriority::cases(), 'value');
+                $priorityVal = $project->priority instanceof ProjectPriority ? $project->priority->value : (string) $project->priority;
+                if (! in_array($priorityVal, $validPriorities, true)) {
+                    throw new InvalidArgumentException("Invalid project priority '{$priorityVal}'. Allowed: ".implode(', ', $validPriorities));
+                }
+            }
+
+            if ($project->status !== null && $project->status !== '') {
+                // Allow canonical ProjectStatus values plus legacy 'planned'/'completed' for backward compatibility
+                $validStatuses = array_merge(array_column(ProjectStatus::cases(), 'value'), ['planned', 'completed']);
+                $statusVal = $project->status instanceof ProjectStatus ? $project->status->value : (string) $project->status;
+                if (! in_array($statusVal, $validStatuses, true)) {
+                    throw new InvalidArgumentException("Invalid project status '{$statusVal}'. Allowed: ".implode(', ', array_column(ProjectStatus::cases(), 'value')));
+                }
+            }
+        });
+    }
 
     protected $fillable = [
         'store_id',

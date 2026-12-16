@@ -107,7 +107,7 @@ class MyTeamSelfServiceTest extends TestCase
         $activeProj = Project::create([
             'store_id' => $this->store->id,
             'name' => 'Bazaar Aktif',
-            'type' => 'bazaar',
+            'type' => 'event_exhibition',
             'priority' => 'high',
             'status' => 'ongoing',
             'start_date' => now()->toDateString(),
@@ -124,7 +124,7 @@ class MyTeamSelfServiceTest extends TestCase
         $completedProj = Project::create([
             'store_id' => $this->store->id,
             'name' => 'Bazaar Selesai',
-            'type' => 'bazaar',
+            'type' => 'event_exhibition',
             'priority' => 'low',
             'status' => 'completed',
             'start_date' => now()->subMonth()->toDateString(),

@@ -10,6 +10,24 @@ class Payroll extends Model
 {
     use HasFactory, SoftDeletes;
 
+    public const STATUS_DRAFT = 'draft';
+
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_PROCESSING = 'processing';
+
+    public const STATUS_PAID = 'paid';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const VALID_STATUSES = [
+        self::STATUS_DRAFT,
+        self::STATUS_PENDING,
+        self::STATUS_PROCESSING,
+        self::STATUS_PAID,
+        self::STATUS_CANCELLED,
+    ];
+
     protected $fillable = [
         'salary_month',
         'period_start',
