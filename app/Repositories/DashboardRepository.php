@@ -12,7 +12,6 @@ use App\Models\LeaveRequest;
 use App\Models\ProfileChangeRequest;
 use App\Models\Project;
 use App\Models\Team;
-use App\Services\AttendanceRecapCalculator;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -210,16 +209,37 @@ class DashboardRepository implements DashboardRepositoryInterface
             }
         }
 
-        // 2. Attendance rate for current payroll period via shared AttendanceRecapCalculator
-        $period = self::resolveAttendancePeriod($today);
-        $calculator = app(AttendanceRecapCalculator::class);
+        // 2. Today snapshot (based on attendance `date`, NOT `created_at`; no percentage/target)
+        $todayStr = $today->toDateString();
+        $activeEmpIds = $activeEmployees->pluck('id')->all();
 
-        $currentRecaps = $calculator->calculateForEmployees($activeEmployees, $period['start'], $period['end']);
-        $attendanceRate = $calculator->calculateAggregateRate($currentRecaps);
+        $clockedInToday = 0;
+        $notClockedOutToday = 0;
+        $onLeaveToday = 0;
 
-        $prevRecaps = $calculator->calculateForEmployees($activeEmployees, $period['prev_start'], $period['prev_end']);
-        $prevAttendanceRate = $calculator->calculateAggregateRate($prevRecaps);
-        $attendanceRateChange = round($attendanceRate - $prevAttendanceRate, 1);
+        if (! empty($activeEmpIds)) {
+            $todayAttStats = DB::table('attendances')
+                ->whereIn('employee_id', $activeEmpIds)
+                ->whereDate('date', $todayStr)
+                ->whereNotNull('check_in')
+                ->selectRaw('
+                    COUNT(DISTINCT employee_id) as clocked_in,
+                    COUNT(DISTINCT CASE WHEN check_out IS NULL THEN employee_id END) as not_clocked_out
+                ')
+                ->first();
+
+            $clockedInToday = (int) ($todayAttStats->clocked_in ?? 0);
+            $notClockedOutToday = (int) ($todayAttStats->not_clocked_out ?? 0);
+
+            $onLeaveToday = (int) DB::table('leave_requests')
+                ->whereNull('deleted_at')
+                ->whereIn('employee_id', $activeEmpIds)
+                ->where('status', LeaveRequest::STATUS_APPROVED)
+                ->whereDate('start_date', '<=', $todayStr)
+                ->whereDate('end_date', '>=', $todayStr)
+                ->distinct('employee_id')
+                ->count('employee_id');
+        }
 
         // 3. Pending Approvals (Leave Requests + Profile Change Requests, respecting scope & permissions, excluding own requests)
         $ownEmployeeId = $user?->employeeProfile?->id;
@@ -306,12 +326,11 @@ class DashboardRepository implements DashboardRepositoryInterface
                 'added_this_month' => $addedThisMonth,
             ],
             'teams' => $teamsStats,
-            'attendance' => [
-                'rate' => $attendanceRate,
-                'change' => $attendanceRateChange,
-                'period_start' => $period['start']->toDateString(),
-                'period_end' => $period['end']->toDateString(),
-                'period_label' => $period['label'],
+            'today' => [
+                'date' => $todayStr,
+                'clocked_in' => $clockedInToday,
+                'on_leave' => $onLeaveToday,
+                'not_clocked_out' => $notClockedOutToday,
             ],
             'pending_approvals' => [
                 'total' => $pendingLeaves + $pendingChangeRequests,
@@ -360,13 +379,7 @@ class DashboardRepository implements DashboardRepositoryInterface
                     'total' => 0,
                     'new_teams' => 0,
                 ],
-                'attendance' => [
-                    'rate' => 0,
-                    'change' => 0,
-                    'period_start' => null,
-                    'period_end' => null,
-                    'period_label' => null,
-                ],
+                'today' => null,
                 'pending_approvals' => [
                     'total' => 0,
                     'leave_requests' => 0,
@@ -412,30 +425,25 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         $stats = cache()->remember($cacheKey, CacheConstants::FIVE_MINUTES, function () use ($employeeId) {
             $today = now('Asia/Jakarta')->startOfDay();
-            $startOfMonth = $today->copy()->startOfMonth();
+            $startOfMonth = $today->copy()->startOfMonth()->toDateString();
+            $endOfMonth = $today->copy()->endOfMonth()->toDateString();
             $yesterday = $today->copy()->subDay()->toDateString();
 
-            $empModel = EmployeeProfile::with(['user', 'jobInformation.store'])->find($employeeId);
+            $attStats = DB::table('attendances')
+                ->where('employee_id', $employeeId)
+                ->whereBetween('date', [$startOfMonth, $endOfMonth])
+                ->selectRaw("
+                    COUNT(CASE WHEN status IN ('present', 'late') THEN 1 END) as present_days,
+                    COUNT(CASE WHEN status = 'absent' THEN 1 END) as absent_days,
+                    COUNT(CASE WHEN status = 'sick_leave' THEN 1 END) as sick_days,
+                    COUNT(CASE WHEN status = 'late' THEN 1 END) as late_days
+                ")
+                ->first();
 
-            if ($empModel) {
-                $recaps = app(AttendanceRecapCalculator::class)->calculateForEmployees(
-                    collect([$empModel]),
-                    $startOfMonth,
-                    $today
-                );
-                $calc = $recaps[$employeeId] ?? [];
-                $presentDays = (int) ($calc['attended_days'] ?? 0);
-                $absentDays = (int) ($calc['absent_days'] ?? 0);
-                $sickDays = (int) ($calc['sick_days'] ?? 0);
-                $lateDays = (int) ($calc['late_days'] ?? 0);
-                $attendanceRate = (float) ($calc['attendance_rate'] ?? 0.0);
-            } else {
-                $presentDays = 0;
-                $absentDays = 0;
-                $sickDays = 0;
-                $lateDays = 0;
-                $attendanceRate = 0.0;
-            }
+            $presentDays = (int) ($attStats->present_days ?? 0);
+            $absentDays = (int) ($attStats->absent_days ?? 0);
+            $sickDays = (int) ($attStats->sick_days ?? 0);
+            $lateDays = (int) ($attStats->late_days ?? 0);
 
             $tasksData = [
                 'done' => 0,
@@ -485,7 +493,6 @@ class DashboardRepository implements DashboardRepositoryInterface
 
             return [
                 'attendance' => [
-                    'rate' => min(100.0, $attendanceRate),
                     'present_days' => $presentDays,
                     'absent_days' => $absentDays,
                     'sick_days' => $sickDays,
