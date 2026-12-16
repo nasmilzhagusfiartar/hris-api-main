@@ -33,9 +33,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 Request::HEADER_X_FORWARDED_AWS_ELB,
         );
 
-        $middleware->api(append: [
+        $middleware->api(prepend: [
             \App\Http\Middleware\RecordAuditLog::class,
         ]);
+        $middleware->prependToPriorityList(
+            \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,
+            \App\Http\Middleware\RecordAuditLog::class,
+        );
         $middleware->alias([
             'project.member' => \App\Http\Middleware\EnsureProjectMembership::class,
             'mfa.enrolled' => \App\Http\Middleware\EnsureMfaEnrolled::class,

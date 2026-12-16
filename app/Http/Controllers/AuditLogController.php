@@ -530,7 +530,8 @@ class AuditLogController extends Controller implements HasMiddleware
             ->whereRaw("{$uriExpr} NOT LIKE '%/api/v1/health%'")
             ->where(function (Builder $q) use ($uriExpr, $mfaEventExpr) {
                 $q->whereRaw("{$uriExpr} NOT LIKE '%/cti/audit-logs%'")
-                    ->orWhereRaw("{$mfaEventExpr} = 'audit_log_exported'");
+                    ->orWhereRaw("{$mfaEventExpr} = 'audit_log_exported'")
+                    ->orWhereRaw("{$mfaEventExpr} = 'access_denied'");
             });
     }
 

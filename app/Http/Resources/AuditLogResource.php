@@ -250,6 +250,12 @@ class AuditLogResource extends JsonResource
                     'description' => 'Sign-in blocked because account is locked',
                     'module' => 'Authentication',
                 ],
+                'access_denied' => [
+                    'type' => 'access_denied',
+                    'label' => 'Access denied',
+                    'description' => sprintf('Denied %s %s (HTTP %d)', $method, $cleanPath, $statusCode),
+                    'module' => $module,
+                ],
                 'breach_check_exported' => [
                     'type' => 'breach_check_exported',
                     'label' => 'Email breach history exported',

@@ -30,6 +30,7 @@ class AuditCategoryHelper
                     'login',
                     'logout',
                     'failed_login',
+                    'access_denied',
                     'account_temporarily_locked',
                     'login_blocked_locked_account',
                     'password_changed',
