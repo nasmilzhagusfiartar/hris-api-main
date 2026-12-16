@@ -30,7 +30,7 @@ class DemoSeedCommand extends Command
 {
     protected $signature = 'demo:seed {--force : Wajib disertakan untuk menjalankan seeder data dummy}';
 
-    protected $description = 'Seed idempotent fictional demo data for TC HRIS (APP_ENV=local only)';
+    protected $description = 'Seed idempotent fictional demo data with real Toys City locations and @hip.co.id emails (APP_ENV=local only)';
 
     public function handle(): int
     {
@@ -55,7 +55,7 @@ class DemoSeedCommand extends Command
 
         $passwordHash = Hash::make($demoPassword);
 
-        // 1. Locations: existing Head Office + 3 fictional stores
+        // 1. Existing Head Office (do NOT alter existing PIM store #5 / code '01')
         $headOffice = Store::where('type', Store::TYPE_HEAD_OFFICE)->first()
             ?? Store::firstOrCreate(
                 ['code' => 'HO-01'],
@@ -65,90 +65,203 @@ class DemoSeedCommand extends Command
                     'brand' => 'PT Toys City',
                     'city' => 'Bekasi',
                     'address' => 'Ruko Giant Blok B8–B9, Jl. Raya Jatiwaringin, Jaticempaka, Kec. Pondok Gede, Kota Bekasi, Jawa Barat 17411',
+                    'phone' => null,
                     'is_active' => true,
                 ]
             );
 
-        $storeDefs = [
+        // 2. Rename the 3 previous fictional stores IN-PLACE to real Toys City stores (codes 02-04)
+        //    and create the remaining 8 real Toys City stores (codes 05-12) without employees.
+        $realStoreDefs = [
             [
-                'code' => 'TC-SNT',
-                'name' => 'Toys City Mall Sentosa',
+                'key' => 'SMB',
+                'legacy_codes' => ['TC-SNT', '02'],
+                'legacy_names' => ['Toys City Mall Sentosa', 'Toys City Summarecon Mall Bekasi'],
+                'code' => '02',
+                'name' => 'Toys City Summarecon Mall Bekasi',
                 'city' => 'Bekasi',
-                'address' => 'Mall Sentosa Lt. 2 Unit 14, Jl. Ahmad Yani No. 10, Bekasi',
+                'address' => 'Summarecon Mall Bekasi Lt. 3, Jl. Bulevar Ahmad Yani, Marga Mulya, Bekasi Utara, Kota Bekasi',
             ],
             [
-                'code' => 'TC-HRP',
-                'name' => 'Toys City Plaza Harapan',
-                'city' => 'Jakarta Timur',
-                'address' => 'Plaza Harapan Lt. 1 Unit 08, Jl. Raya Kalimalang No. 22, Jakarta Timur',
+                'key' => 'BSD',
+                'legacy_codes' => ['TC-HRP', '03'],
+                'legacy_names' => ['Toys City Plaza Harapan', 'Toys City AEON Mall BSD'],
+                'code' => '03',
+                'name' => 'Toys City AEON Mall BSD',
+                'city' => 'Tangerang',
+                'address' => 'AEON Mall BSD Lt. 2, Jl. BSD Raya Utama, Pagedangan, Kabupaten Tangerang, Banten',
             ],
             [
-                'code' => 'TC-GLN',
-                'name' => 'Toys City Galeri Nusantara',
-                'city' => 'Depok',
-                'address' => 'Galeri Nusantara Lt. 2 Unit 05, Jl. Margonda Raya No. 88, Depok',
+                'key' => 'BOT',
+                'legacy_codes' => ['TC-GLN', '04'],
+                'legacy_names' => ['Toys City Galeri Nusantara', 'Toys City Botani Square Bogor'],
+                'code' => '04',
+                'name' => 'Toys City Botani Square Bogor',
+                'city' => 'Bogor',
+                'address' => 'Botani Square Lt. LG, Jl. Pajajaran, Bogor',
+            ],
+            [
+                'key' => 'DLM',
+                'legacy_codes' => ['05'],
+                'legacy_names' => ['Toys City AEON Mall Deltamas Cikarang'],
+                'code' => '05',
+                'name' => 'Toys City AEON Mall Deltamas Cikarang',
+                'city' => 'Cikarang',
+                'address' => 'AEON Mall Deltamas Lt. 2, Jl. Ganesha Boulevard, Kota Deltamas, Cikarang Pusat, Kabupaten Bekasi',
+            ],
+            [
+                'key' => 'GLX',
+                'legacy_codes' => ['06'],
+                'legacy_names' => ['Toys City Galaxy Surabaya'],
+                'code' => '06',
+                'name' => 'Toys City Galaxy Surabaya',
+                'city' => 'Surabaya',
+                'address' => 'Galaxy Mall Lt. 3, Jl. Dharma Husada Indah Timur, Mulyorejo, Surabaya',
+            ],
+            [
+                'key' => 'LPG',
+                'legacy_codes' => ['07'],
+                'legacy_names' => ['Toys City Lampung City Mall'],
+                'code' => '07',
+                'name' => 'Toys City Lampung City Mall',
+                'city' => 'Bandar Lampung',
+                'address' => 'Lampung City Mall Lt. Dasar, Jl. Yos Sudarso, Bandar Lampung',
+            ],
+            [
+                'key' => 'BDG',
+                'legacy_codes' => ['08'],
+                'legacy_names' => ['Toys City Summarecon Mall Bandung'],
+                'code' => '08',
+                'name' => 'Toys City Summarecon Mall Bandung',
+                'city' => 'Bandung',
+                'address' => 'Summarecon Mall Bandung Lt. 1, Jl. Grand Bulevar, Gedebage, Bandung',
+            ],
+            [
+                'key' => 'YSM',
+                'legacy_codes' => ['09'],
+                'legacy_names' => ['Toys City Yasmin Square Bogor'],
+                'code' => '09',
+                'name' => 'Toys City Yasmin Square Bogor',
+                'city' => 'Bogor',
+                'address' => 'Yasmin Square Lt. 2, Jl. KH R. Abdullah Bin Nuh, Bogor Barat, Kota Bogor',
+            ],
+            [
+                'key' => 'TRG',
+                'legacy_codes' => ['10'],
+                'legacy_names' => ['Toys City Hero Terogong Jakarta'],
+                'code' => '10',
+                'name' => 'Toys City Hero Terogong Jakarta',
+                'city' => 'Jakarta Selatan',
+                'address' => 'Hero Terogong Lt. 2, Jl. Terogong Raya, Cilandak Barat, Jakarta Selatan',
+            ],
+            [
+                'key' => 'KMG',
+                'legacy_codes' => ['11'],
+                'legacy_names' => ['Toys City Hero Kemang Villa Jakarta'],
+                'code' => '11',
+                'name' => 'Toys City Hero Kemang Villa Jakarta',
+                'city' => 'Jakarta Selatan',
+                'address' => 'Hero Kemang Villa Lt. 2, Jl. Kemang Selatan I, Mampang Prapatan, Jakarta Selatan',
+            ],
+            [
+                'key' => 'TRS',
+                'legacy_codes' => ['12'],
+                'legacy_names' => ['Toys City Teras Kota BSD'],
+                'code' => '12',
+                'name' => 'Toys City Teras Kota BSD',
+                'city' => 'Tangerang Selatan',
+                'address' => 'Teras Kota Entertainment Center, Jl. Pahlawan Seribu, Lengkong Gudang, Serpong, Tangerang Selatan',
             ],
         ];
 
         $stores = [];
-        foreach ($storeDefs as $def) {
-            $stores[$def['code']] = Store::firstOrCreate(
-                ['code' => $def['code']],
-                [
+        foreach ($realStoreDefs as $def) {
+            $store = Store::withTrashed()
+                ->whereIn('code', $def['legacy_codes'])
+                ->orWhereIn('name', $def['legacy_names'])
+                ->first();
+
+            if ($store) {
+                if ($store->trashed()) {
+                    $store->restore();
+                }
+                $store->update([
+                    'code' => $def['code'],
                     'type' => Store::TYPE_STORE,
                     'name' => $def['name'],
                     'brand' => 'Toys City',
                     'city' => $def['city'],
                     'address' => $def['address'],
+                    'phone' => null,
                     'is_active' => true,
-                ]
-            );
+                ]);
+            } else {
+                $store = Store::create([
+                    'code' => $def['code'],
+                    'type' => Store::TYPE_STORE,
+                    'name' => $def['name'],
+                    'brand' => 'Toys City',
+                    'city' => $def['city'],
+                    'address' => $def['address'],
+                    'phone' => null,
+                    'is_active' => true,
+                ]);
+            }
+
+            $stores[$def['key']] = $store->fresh();
         }
 
-        // 2. ~32 Fictional Employees (@tchris.test)
+        // 3. Fictional employees with @hip.co.id emails (migrating old @tchris.test accounts in-place)
+        //    8 real vendors (Emway, MAP, Tosyen, CCM, Agatha, Intex, Bariel, MSC) -> 9 vendor employees total across 3 stores
         $staffSpecs = [
             // Head Office (2)
-            ['email' => 'hr.demo@tchris.test', 'name' => 'Rina Kartika', 'role' => 'hr', 'store' => 'HO', 'title' => 'HR Officer', 'type' => 'full_time', 'start' => '2024-02-01', 'salary' => 8500000, 'gender' => 'female'],
-            ['email' => 'finance.demo@tchris.test', 'name' => 'Darmawan Putra', 'role' => 'finance', 'store' => 'HO', 'title' => 'Finance Specialist', 'type' => 'full_time', 'start' => '2024-05-15', 'salary' => 8800000, 'gender' => 'male'],
+            ['old_email' => 'hr.demo@tchris.test', 'email' => 'rina.kartika@hip.co.id', 'name' => 'Rina Kartika', 'role' => 'hr', 'store' => 'HO', 'title' => 'HR Officer', 'type' => 'full_time', 'start' => '2024-02-01', 'salary' => 8500000, 'gender' => 'female'],
+            ['old_email' => 'finance.demo@tchris.test', 'email' => 'darmawan.putra@hip.co.id', 'name' => 'Darmawan Putra', 'role' => 'finance', 'store' => 'HO', 'title' => 'Finance Specialist', 'type' => 'full_time', 'start' => '2024-05-15', 'salary' => 8800000, 'gender' => 'male'],
 
-            // Toys City Mall Sentosa (10 active)
-            ['email' => 'kt.sentosa@tchris.test', 'name' => 'Hendra Wijaya', 'role' => 'manager', 'store' => 'TC-SNT', 'title' => 'Kepala Toko', 'type' => 'full_time', 'start' => '2023-03-01', 'salary' => 9200000, 'gender' => 'male', 'is_head' => true],
-            ['email' => 'spv.sentosa@tchris.test', 'name' => 'Lestari Wulandari', 'role' => 'manager', 'store' => 'TC-SNT', 'title' => 'Supervisor', 'type' => 'full_time', 'start' => '2024-07-01', 'salary' => 7400000, 'gender' => 'female'],
-            ['email' => 'kk.sentosa@tchris.test', 'name' => 'Nadia Permata', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2024-01-10', 'salary' => 6200000, 'gender' => 'female'],
-            ['email' => 'kasir1.sentosa@tchris.test', 'name' => 'Bagus Pratama', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2025-02-01', 'salary' => 5400000, 'gender' => 'male'],
-            ['email' => 'kasir2.sentosa@tchris.test', 'name' => 'Putri Rahmawati', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-04-01', 'salary' => 5200000, 'gender' => 'female'],
-            ['email' => 'kasir3.sentosa@tchris.test', 'name' => 'Fajar Nugroho', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-06-15', 'salary' => 5200000, 'gender' => 'male'],
-            ['email' => 'gudang.sentosa@tchris.test', 'name' => 'Slamet Riyadi', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Staff Gudang', 'type' => 'full_time', 'start' => '2024-09-01', 'salary' => 5600000, 'gender' => 'male'],
-            ['email' => 'vendor1.sentosa@tchris.test', 'name' => 'Siti Aminah', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Sales Counter (Vendor)', 'type' => 'vendor', 'vendor' => 'PT Mainan Edukasi Nusantara', 'start' => '2024-10-01', 'salary' => 0, 'gender' => 'female'],
-            ['email' => 'vendor2.sentosa@tchris.test', 'name' => 'Rizky Ramadhan', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Sales Counter (Vendor)', 'type' => 'vendor', 'vendor' => 'CV Kreatif Anak Bangsa', 'start' => '2026-05-01', 'salary' => 0, 'gender' => 'male'],
+            // Toys City Summarecon Mall Bekasi (10 active: 7 internal + 3 vendor)
+            ['old_email' => 'kt.sentosa@tchris.test', 'email' => 'hendra.wijaya@hip.co.id', 'name' => 'Hendra Wijaya', 'role' => 'manager', 'store' => 'SMB', 'title' => 'Kepala Toko', 'type' => 'full_time', 'start' => '2023-03-01', 'salary' => 9200000, 'gender' => 'male', 'is_head' => true],
+            ['old_email' => 'spv.sentosa@tchris.test', 'email' => 'lestari.wulandari@hip.co.id', 'name' => 'Lestari Wulandari', 'role' => 'manager', 'store' => 'SMB', 'title' => 'Supervisor', 'type' => 'full_time', 'start' => '2024-07-01', 'salary' => 7400000, 'gender' => 'female'],
+            ['old_email' => 'kk.sentosa@tchris.test', 'email' => 'nadia.permata@hip.co.id', 'name' => 'Nadia Permata', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2024-01-10', 'salary' => 6200000, 'gender' => 'female'],
+            ['old_email' => 'kasir1.sentosa@tchris.test', 'email' => 'bagus.pratama@hip.co.id', 'name' => 'Bagus Pratama', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2025-02-01', 'salary' => 5400000, 'gender' => 'male'],
+            ['old_email' => 'kasir2.sentosa@tchris.test', 'email' => 'putri.rahmawati@hip.co.id', 'name' => 'Putri Rahmawati', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-04-01', 'salary' => 5200000, 'gender' => 'female'],
+            ['old_email' => 'kasir3.sentosa@tchris.test', 'email' => 'fajar.nugroho@hip.co.id', 'name' => 'Fajar Nugroho', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-06-15', 'salary' => 5200000, 'gender' => 'male'],
+            ['old_email' => 'gudang.sentosa@tchris.test', 'email' => 'slamet.riyadi@hip.co.id', 'name' => 'Slamet Riyadi', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Staff Gudang', 'type' => 'full_time', 'start' => '2024-09-01', 'salary' => 5600000, 'gender' => 'male'],
+            ['old_email' => 'vendor1.sentosa@tchris.test', 'email' => 'siti.aminah@hip.co.id', 'name' => 'Siti Aminah', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'Emway', 'start' => '2024-10-01', 'salary' => 0, 'gender' => 'female'],
+            ['old_email' => 'vendor2.sentosa@tchris.test', 'email' => 'rizky.ramadhan@hip.co.id', 'name' => 'Rizky Ramadhan', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'MAP', 'start' => '2026-05-01', 'salary' => 0, 'gender' => 'male'],
+            ['old_email' => null, 'email' => 'tiara.ananda@hip.co.id', 'name' => 'Tiara Ananda', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'Tosyen', 'start' => '2025-04-10', 'salary' => 0, 'gender' => 'female'],
 
-            // Toys City Plaza Harapan (9 active)
-            ['email' => 'kt.harapan@tchris.test', 'name' => 'Bambang Suryanto', 'role' => 'manager', 'store' => 'TC-HRP', 'title' => 'Kepala Toko', 'type' => 'full_time', 'start' => '2023-06-01', 'salary' => 9000000, 'gender' => 'male', 'is_head' => true],
-            ['email' => 'spv.harapan@tchris.test', 'name' => 'Dewi Anggraini', 'role' => 'manager', 'store' => 'TC-HRP', 'title' => 'Supervisor', 'type' => 'full_time', 'start' => '2024-08-10', 'salary' => 7200000, 'gender' => 'female'],
-            ['email' => 'kk.harapan@tchris.test', 'name' => 'Ayu Safitri', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2024-04-01', 'salary' => 6100000, 'gender' => 'female'],
-            ['email' => 'kasir1.harapan@tchris.test', 'name' => 'Dimas Saputra', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2025-01-15', 'salary' => 5400000, 'gender' => 'male'],
-            ['email' => 'kasir2.harapan@tchris.test', 'name' => 'Melati Kusuma', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-03-01', 'salary' => 5200000, 'gender' => 'female'],
-            ['email' => 'gudang.harapan@tchris.test', 'name' => 'Eko Prasetyo', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Staff Gudang', 'type' => 'full_time', 'start' => '2024-11-01', 'salary' => 5500000, 'gender' => 'male'],
-            ['email' => 'vendor1.harapan@tchris.test', 'name' => 'Tania Maharani', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Sales Counter (Vendor)', 'type' => 'vendor', 'vendor' => 'PT Bintang Ceria Toys', 'start' => '2025-03-01', 'salary' => 0, 'gender' => 'female'],
-            ['email' => 'vendor2.harapan@tchris.test', 'name' => 'Ilham Hidayat', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Sales Counter (Vendor)', 'type' => 'vendor', 'vendor' => 'PT Mainan Edukasi Nusantara', 'start' => '2026-07-01', 'salary' => 0, 'gender' => 'male'],
+            // Toys City AEON Mall BSD (9 active: 6 internal + 3 vendor)
+            ['old_email' => 'kt.harapan@tchris.test', 'email' => 'bambang.suryanto@hip.co.id', 'name' => 'Bambang Suryanto', 'role' => 'manager', 'store' => 'BSD', 'title' => 'Kepala Toko', 'type' => 'full_time', 'start' => '2023-06-01', 'salary' => 9000000, 'gender' => 'male', 'is_head' => true],
+            ['old_email' => 'spv.harapan@tchris.test', 'email' => 'dewi.anggraini@hip.co.id', 'name' => 'Dewi Anggraini', 'role' => 'manager', 'store' => 'BSD', 'title' => 'Supervisor', 'type' => 'full_time', 'start' => '2024-08-10', 'salary' => 7200000, 'gender' => 'female'],
+            ['old_email' => 'kk.harapan@tchris.test', 'email' => 'ayu.safitri@hip.co.id', 'name' => 'Ayu Safitri', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2024-04-01', 'salary' => 6100000, 'gender' => 'female'],
+            ['old_email' => 'kasir1.harapan@tchris.test', 'email' => 'dimas.saputra@hip.co.id', 'name' => 'Dimas Saputra', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2025-01-15', 'salary' => 5400000, 'gender' => 'male'],
+            ['old_email' => 'kasir2.harapan@tchris.test', 'email' => 'melati.kusuma@hip.co.id', 'name' => 'Melati Kusuma', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-03-01', 'salary' => 5200000, 'gender' => 'female'],
+            ['old_email' => 'gudang.harapan@tchris.test', 'email' => 'eko.prasetyo@hip.co.id', 'name' => 'Eko Prasetyo', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Staff Gudang', 'type' => 'full_time', 'start' => '2024-11-01', 'salary' => 5500000, 'gender' => 'male'],
+            ['old_email' => 'vendor1.harapan@tchris.test', 'email' => 'tania.maharani@hip.co.id', 'name' => 'Tania Maharani', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'CCM', 'start' => '2025-03-01', 'salary' => 0, 'gender' => 'female'],
+            ['old_email' => 'vendor2.harapan@tchris.test', 'email' => 'ilham.hidayat@hip.co.id', 'name' => 'Ilham Hidayat', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'Agatha', 'start' => '2026-07-01', 'salary' => 0, 'gender' => 'male'],
+            ['old_email' => null, 'email' => 'farah.nabila@hip.co.id', 'name' => 'Farah Nabila', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'Intex', 'start' => '2025-05-01', 'salary' => 0, 'gender' => 'female'],
 
-            // Toys City Galeri Nusantara (9 active)
-            ['email' => 'kt.nusantara@tchris.test', 'name' => 'Agus Setiawan', 'role' => 'manager', 'store' => 'TC-GLN', 'title' => 'Kepala Toko', 'type' => 'full_time', 'start' => '2023-09-01', 'salary' => 9100000, 'gender' => 'male', 'is_head' => true],
-            ['email' => 'spv.nusantara@tchris.test', 'name' => 'Ratna Sari', 'role' => 'manager', 'store' => 'TC-GLN', 'title' => 'Supervisor', 'type' => 'full_time', 'start' => '2024-10-01', 'salary' => 7300000, 'gender' => 'female'],
-            ['email' => 'kk.nusantara@tchris.test', 'name' => 'Intan Puspita', 'role' => 'employee', 'store' => 'TC-GLN', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2024-03-15', 'salary' => 6100000, 'gender' => 'female'],
-            ['email' => 'kasir1.nusantara@tchris.test', 'name' => 'Arif Budiman', 'role' => 'employee', 'store' => 'TC-GLN', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2025-04-01', 'salary' => 5400000, 'gender' => 'male'],
-            ['email' => 'kasir2.nusantara@tchris.test', 'name' => 'Wulan Oktaviani', 'role' => 'employee', 'store' => 'TC-GLN', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-05-10', 'salary' => 5200000, 'gender' => 'female'],
-            ['email' => 'kasir3.nusantara@tchris.test', 'name' => 'Yusuf Kurniawan', 'role' => 'employee', 'store' => 'TC-GLN', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2024-12-01', 'salary' => 5400000, 'gender' => 'male'],
-            ['email' => 'gudang.nusantara@tchris.test', 'name' => 'Wahyu Santoso', 'role' => 'employee', 'store' => 'TC-GLN', 'title' => 'Staff Gudang', 'type' => 'full_time', 'start' => '2025-06-01', 'salary' => 5500000, 'gender' => 'male'],
-            ['email' => 'vendor1.nusantara@tchris.test', 'name' => 'Novi Andriani', 'role' => 'employee', 'store' => 'TC-GLN', 'title' => 'Sales Counter (Vendor)', 'type' => 'vendor', 'vendor' => 'CV Kreatif Anak Bangsa', 'start' => '2024-06-01', 'salary' => 0, 'gender' => 'female'],
+            // Toys City Botani Square Bogor (10 active: 7 internal + 3 vendor)
+            ['old_email' => 'kt.nusantara@tchris.test', 'email' => 'agus.setiawan@hip.co.id', 'name' => 'Agus Setiawan', 'role' => 'manager', 'store' => 'BOT', 'title' => 'Kepala Toko', 'type' => 'full_time', 'start' => '2023-09-01', 'salary' => 9100000, 'gender' => 'male', 'is_head' => true],
+            ['old_email' => 'spv.nusantara@tchris.test', 'email' => 'ratna.sari@hip.co.id', 'name' => 'Ratna Sari', 'role' => 'manager', 'store' => 'BOT', 'title' => 'Supervisor', 'type' => 'full_time', 'start' => '2024-10-01', 'salary' => 7300000, 'gender' => 'female'],
+            ['old_email' => 'kk.nusantara@tchris.test', 'email' => 'intan.puspita@hip.co.id', 'name' => 'Intan Puspita', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2024-03-15', 'salary' => 6100000, 'gender' => 'female'],
+            ['old_email' => 'kasir1.nusantara@tchris.test', 'email' => 'arif.budiman@hip.co.id', 'name' => 'Arif Budiman', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2025-04-01', 'salary' => 5400000, 'gender' => 'male'],
+            ['old_email' => 'kasir2.nusantara@tchris.test', 'email' => 'wulan.oktaviani@hip.co.id', 'name' => 'Wulan Oktaviani', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Kasir', 'type' => 'contract', 'start' => '2026-05-10', 'salary' => 5200000, 'gender' => 'female'],
+            ['old_email' => 'kasir3.nusantara@tchris.test', 'email' => 'yusuf.kurniawan@hip.co.id', 'name' => 'Yusuf Kurniawan', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2024-12-01', 'salary' => 5400000, 'gender' => 'male'],
+            ['old_email' => 'gudang.nusantara@tchris.test', 'email' => 'wahyu.santoso@hip.co.id', 'name' => 'Wahyu Santoso', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Staff Gudang', 'type' => 'full_time', 'start' => '2025-06-01', 'salary' => 5500000, 'gender' => 'male'],
+            ['old_email' => 'vendor1.nusantara@tchris.test', 'email' => 'novi.andriani@hip.co.id', 'name' => 'Novi Andriani', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'Bariel', 'start' => '2024-06-01', 'salary' => 0, 'gender' => 'female'],
+            ['old_email' => null, 'email' => 'rendra.maulana@hip.co.id', 'name' => 'Rendra Maulana', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'MSC', 'start' => '2025-08-01', 'salary' => 0, 'gender' => 'male'],
+            ['old_email' => null, 'email' => 'citra.kirana@hip.co.id', 'name' => 'Citra Kirana', 'role' => 'employee', 'store' => 'BOT', 'title' => 'Sales Counter', 'type' => 'vendor', 'vendor' => 'Emway', 'start' => '2026-02-01', 'salary' => 0, 'gender' => 'female'],
 
             // 2 Resigned Internal Employees (for Paklaring testing)
-            ['email' => 'resign1.demo@tchris.test', 'name' => 'Galih Prakoso', 'role' => 'employee', 'store' => 'TC-SNT', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2023-08-01', 'end' => '2026-11-30', 'status' => JobStatus::RESIGNED->value, 'salary' => 5500000, 'gender' => 'male'],
-            ['email' => 'resign2.demo@tchris.test', 'name' => 'Maya Puspitasari', 'role' => 'employee', 'store' => 'TC-HRP', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2023-04-15', 'end' => '2026-12-05', 'status' => JobStatus::RESIGNED->value, 'salary' => 6300000, 'gender' => 'female'],
+            ['old_email' => 'resign1.demo@tchris.test', 'email' => 'galih.prakoso@hip.co.id', 'name' => 'Galih Prakoso', 'role' => 'employee', 'store' => 'SMB', 'title' => 'Kasir', 'type' => 'full_time', 'start' => '2023-08-01', 'end' => '2026-11-30', 'status' => JobStatus::RESIGNED->value, 'salary' => 5500000, 'gender' => 'male'],
+            ['old_email' => 'resign2.demo@tchris.test', 'email' => 'maya.puspitasari@hip.co.id', 'name' => 'Maya Puspitasari', 'role' => 'employee', 'store' => 'BSD', 'title' => 'Kepala Kasir', 'type' => 'full_time', 'start' => '2023-04-15', 'end' => '2026-12-05', 'status' => JobStatus::RESIGNED->value, 'salary' => 6300000, 'gender' => 'female'],
         ];
 
         $profilesByEmail = [];
         $accountsByRole = [];
+        $dummyCountByStore = [];
+        $vendorCountByName = [];
 
         foreach ($staffSpecs as $idx => $spec) {
             $seq = $idx + 1;
@@ -156,7 +269,15 @@ class DemoSeedCommand extends Command
             $isActiveUser = $status === JobStatus::ACTIVE->value;
             $store = $spec['store'] === 'HO' ? $headOffice : $stores[$spec['store']];
 
+            // Find existing demo user by new email or legacy @tchris.test email (in-place email update, no duplicates)
             $user = User::withTrashed()->where('email', $spec['email'])->first();
+            if (! $user && ! empty($spec['old_email'])) {
+                $user = User::withTrashed()->where('email', $spec['old_email'])->first();
+                if ($user) {
+                    $user->update(['email' => $spec['email']]);
+                }
+            }
+
             if (! $user) {
                 $user = User::create([
                     'name' => $spec['name'],
@@ -179,6 +300,15 @@ class DemoSeedCommand extends Command
 
             $profile = EmployeeProfile::withTrashed()->where('user_id', $user->id)->first();
             if (! $profile) {
+                // Ensure unique code & identity_number if inserting new vendor rows
+                while (EmployeeProfile::withTrashed()->where('code', $code)->exists()) {
+                    $seq += 100;
+                    $code = sprintf('TC-DEMO-%03d', $seq);
+                    $nik = sprintf('990101010190%04d', $seq);
+                    $npwp = $nik;
+                    $phone = sprintf('08120000%04d', $seq);
+                    $accNo = sprintf('000%07d', 100000 + $seq);
+                }
                 $profile = EmployeeProfile::create([
                     'user_id' => $user->id,
                     'code' => $code,
@@ -198,12 +328,13 @@ class DemoSeedCommand extends Command
                 ]);
             }
 
-            if (! JobInformation::where('employee_id', $profile->id)->exists()) {
+            $existingJob = JobInformation::where('employee_id', $profile->id)->first();
+            if (! $existingJob) {
                 JobInformation::create([
                     'employee_id' => $profile->id,
                     'store_id' => $store->id,
                     'job_title' => $spec['title'],
-                    'years_experience' => $seq % 5 + 1,
+                    'years_experience' => ($seq % 5) + 1,
                     'status' => $status,
                     'employment_type' => $spec['type'],
                     'vendor_name' => $spec['vendor'] ?? null,
@@ -212,6 +343,12 @@ class DemoSeedCommand extends Command
                     'end_date' => $spec['end'] ?? null,
                     'monthly_salary' => $spec['salary'],
                     'skill_level' => 'mid',
+                ]);
+            } elseif ($spec['type'] === EmploymentType::VENDOR->value) {
+                // Keep vendor_name & Sales Counter job title aligned with real vendor names
+                $existingJob->update([
+                    'job_title' => $spec['title'],
+                    'vendor_name' => $spec['vendor'],
                 ]);
             }
 
@@ -247,25 +384,23 @@ class DemoSeedCommand extends Command
 
             $profilesByEmail[$spec['email']] = $profile->load('jobInformation.store', 'user');
             $accountsByRole[$spec['role']][] = $spec['email'].($isActiveUser ? '' : ' (resigned)');
+            $dummyCountByStore[$store->name] = ($dummyCountByStore[$store->name] ?? 0) + 1;
+            if (! empty($spec['vendor'])) {
+                $vendorCountByName[$spec['vendor']] = ($vendorCountByName[$spec['vendor']] ?? 0) + 1;
+            }
         }
 
-        // 3. Leave Requests (approved, pending incl. manager waiting HR, rejected)
-        $hrProfile = $profilesByEmail['hr.demo@tchris.test'];
-        $ktSentosa = $profilesByEmail['kt.sentosa@tchris.test'];
+        // 4. Leave Requests
+        $hrProfile = $profilesByEmail['rina.kartika@hip.co.id'];
+        $ktSmb = $profilesByEmail['hendra.wijaya@hip.co.id'];
 
         $leaveSpecs = [
-            // Approved annual leave (reduces balance)
-            ['email' => 'kk.sentosa@tchris.test', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-10-20', 'end' => '2026-10-21', 'days' => 2, 'status' => 'approved', 'approver' => $ktSentosa->id, 'reason' => 'Acara keluarga di luar kota'],
-            // Approved sick leave
-            ['email' => 'kasir1.sentosa@tchris.test', 'type' => LeaveType::SICK_LEAVE->value, 'start' => '2026-11-05', 'end' => '2026-11-06', 'days' => 2, 'status' => 'approved', 'approver' => $ktSentosa->id, 'reason' => 'Demam dan istirahat dokter'],
-            // Approved personal leave
-            ['email' => 'gudang.harapan@tchris.test', 'type' => LeaveType::PERSONAL_LEAVE->value, 'start' => '2026-11-12', 'end' => '2026-11-12', 'days' => 1, 'status' => 'approved', 'approver' => $hrProfile->id, 'reason' => 'Pengurusan dokumen kependudukan'],
-            // Pending manager leave waiting HR
-            ['email' => 'kt.sentosa@tchris.test', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-12-22', 'end' => '2026-12-24', 'days' => 3, 'status' => 'pending', 'approver' => null, 'reason' => 'Cuti tahunan akhir tahun'],
-            // Pending staff leave
-            ['email' => 'kasir1.harapan@tchris.test', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-12-28', 'end' => '2026-12-29', 'days' => 2, 'status' => 'pending', 'approver' => null, 'reason' => 'Keperluan keluarga'],
-            // Rejected leave
-            ['email' => 'kasir1.nusantara@tchris.test', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-12-19', 'end' => '2026-12-20', 'days' => 2, 'status' => 'rejected', 'approver' => $hrProfile->id, 'reason' => 'Jadwal peak season toko padat'],
+            ['email' => 'nadia.permata@hip.co.id', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-10-20', 'end' => '2026-10-21', 'days' => 2, 'status' => 'approved', 'approver' => $ktSmb->id, 'reason' => 'Acara keluarga di luar kota'],
+            ['email' => 'bagus.pratama@hip.co.id', 'type' => LeaveType::SICK_LEAVE->value, 'start' => '2026-11-05', 'end' => '2026-11-06', 'days' => 2, 'status' => 'approved', 'approver' => $ktSmb->id, 'reason' => 'Demam dan istirahat dokter'],
+            ['email' => 'eko.prasetyo@hip.co.id', 'type' => LeaveType::PERSONAL_LEAVE->value, 'start' => '2026-11-12', 'end' => '2026-11-12', 'days' => 1, 'status' => 'approved', 'approver' => $hrProfile->id, 'reason' => 'Pengurusan dokumen kependudukan'],
+            ['email' => 'hendra.wijaya@hip.co.id', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-12-22', 'end' => '2026-12-24', 'days' => 3, 'status' => 'pending', 'approver' => null, 'reason' => 'Cuti tahunan akhir tahun'],
+            ['email' => 'dimas.saputra@hip.co.id', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-12-28', 'end' => '2026-12-29', 'days' => 2, 'status' => 'pending', 'approver' => null, 'reason' => 'Keperluan keluarga'],
+            ['email' => 'arif.budiman@hip.co.id', 'type' => LeaveType::ANNUAL_LEAVE->value, 'start' => '2026-12-19', 'end' => '2026-12-20', 'days' => 2, 'status' => 'rejected', 'approver' => $hrProfile->id, 'reason' => 'Jadwal peak season toko padat'],
         ];
 
         $approvedLeaveDates = [];
@@ -294,15 +429,15 @@ class DemoSeedCommand extends Command
             }
         }
 
-        // 4. Attendances: 2026-10-16 .. 2026-12-15
+        // 5. Attendances: 2026-10-16 .. 2026-12-15
         $period = CarbonPeriod::create('2026-10-16', '2026-12-15');
         $empIndex = 0;
-        foreach ($profilesByEmail as $email => $emp) {
+        foreach ($profilesByEmail as $emp) {
             $empIndex++;
             $job = $emp->jobInformation;
             $isHo = $job->store?->type === Store::TYPE_HEAD_OFFICE;
             $endDate = $job->end_date ? Carbon::parse($job->end_date) : null;
-            $restDayOfWeek = $empIndex % 7; // Rotating weekly day off for store staff (6 workdays/week)
+            $restDayOfWeek = $empIndex % 7;
 
             $existingDates = Attendance::where('employee_id', $emp->id)
                 ->whereBetween('date', ['2026-10-16', '2026-12-15'])
@@ -327,13 +462,12 @@ class DemoSeedCommand extends Command
                     continue;
                 }
 
-                // Deterministic variation: ~3% alfa (skip record), ~3% forgot check-out
                 $hash = ($empIndex * 31 + $day->dayOfYear) % 37;
                 if ($hash === 0) {
-                    continue; // Alfa (no attendance record)
+                    continue; // Alfa
                 }
 
-                $checkInHour = 8 + ($hash % 3); // 08:xx - 10:xx (shift system, always 'present')
+                $checkInHour = 8 + ($hash % 3);
                 $checkInMin = ($hash * 7) % 55;
                 $checkIn = $day->copy()->setTime($checkInHour, $checkInMin, 0);
                 $forgotCheckout = ($hash === 1 && $day->lt(Carbon::parse('2026-12-15')));
@@ -355,10 +489,10 @@ class DemoSeedCommand extends Command
             }
         }
 
-        // 5. Profile Change Requests (3 pending, 1 approved, 1 rejected)
+        // 6. Profile Change Requests
         $pcrSpecs = [
             [
-                'email' => 'kasir1.sentosa@tchris.test',
+                'email' => 'bagus.pratama@hip.co.id',
                 'section' => ProfileChangeRequest::SECTION_PERSONAL_IDENTITY,
                 'status' => ProfileChangeRequest::STATUS_PENDING,
                 'note' => 'Pembaruan status pernikahan sesuai KK terbaru',
@@ -366,7 +500,7 @@ class DemoSeedCommand extends Command
                 'payload' => ['marital_status' => 'married'],
             ],
             [
-                'email' => 'kk.harapan@tchris.test',
+                'email' => 'ayu.safitri@hip.co.id',
                 'section' => ProfileChangeRequest::SECTION_BANK_INFORMATION,
                 'status' => ProfileChangeRequest::STATUS_PENDING,
                 'note' => 'Penggantian nomor rekening BCA baru',
@@ -374,7 +508,7 @@ class DemoSeedCommand extends Command
                 'payload' => ['bank_name' => 'bca', 'account_number' => '0009999014', 'account_holder_name' => 'Ayu Safitri'],
             ],
             [
-                'email' => 'gudang.nusantara@tchris.test',
+                'email' => 'wahyu.santoso@hip.co.id',
                 'section' => ProfileChangeRequest::SECTION_TAX_BPJS,
                 'status' => ProfileChangeRequest::STATUS_PENDING,
                 'note' => 'Penambahan nomor BPJS Kesehatan',
@@ -382,7 +516,7 @@ class DemoSeedCommand extends Command
                 'payload' => ['bpjs_health_number' => '0009999990026'],
             ],
             [
-                'email' => 'spv.sentosa@tchris.test',
+                'email' => 'lestari.wulandari@hip.co.id',
                 'section' => ProfileChangeRequest::SECTION_PERSONAL_IDENTITY,
                 'status' => ProfileChangeRequest::STATUS_APPROVED,
                 'note' => 'Pembaruan jumlah tanggungan',
@@ -391,7 +525,7 @@ class DemoSeedCommand extends Command
                 'payload' => ['number_of_dependents' => 1],
             ],
             [
-                'email' => 'kasir2.harapan@tchris.test',
+                'email' => 'melati.kusuma@hip.co.id',
                 'section' => ProfileChangeRequest::SECTION_BANK_INFORMATION,
                 'status' => ProfileChangeRequest::STATUS_REJECTED,
                 'note' => 'Perubahan nama pemilik rekening',
@@ -401,7 +535,7 @@ class DemoSeedCommand extends Command
             ],
         ];
 
-        $hrUserId = $profilesByEmail['hr.demo@tchris.test']->user_id;
+        $hrUserId = $hrProfile->user_id;
         foreach ($pcrSpecs as $ps) {
             $emp = $profilesByEmail[$ps['email']];
             $exists = ProfileChangeRequest::where('employee_profile_id', $emp->id)
@@ -424,7 +558,7 @@ class DemoSeedCommand extends Command
             }
         }
 
-        // 6. Payrolls: Oct 16–Nov 15 (paid) & Nov 16–Dec 15 (draft), internal employees only (no vendors)
+        // 7. Payrolls (internal employees only, no vendors; preserve existing snapshots)
         $payrollSpecs = [
             ['salary_month' => '2026-11-01', 'start' => '2026-10-16', 'end' => '2026-11-15', 'status' => 'paid', 'pay_date' => '2026-11-25'],
             ['salary_month' => '2026-12-01', 'start' => '2026-11-16', 'end' => '2026-12-15', 'status' => 'draft', 'pay_date' => null],
@@ -448,7 +582,7 @@ class DemoSeedCommand extends Command
             foreach ($profilesByEmail as $emp) {
                 $job = $emp->jobInformation;
                 if ($job->employment_type === EmploymentType::VENDOR->value) {
-                    continue; // Vendors are excluded from payroll
+                    continue;
                 }
                 if ($pSpec['status'] === 'draft' && $job->status !== JobStatus::ACTIVE->value) {
                     continue;
@@ -488,54 +622,66 @@ class DemoSeedCommand extends Command
             }
         }
 
-        // 7. Projects: 3 store projects (incl. Pameran Mainan Akhir Tahun) + 1 Head Office cross-location project
+        // 8. Projects (3 store projects incl. Pameran Mainan Akhir Tahun + 1 Head Office cross-location project)
         $projectSpecs = [
             [
-                'store' => $stores['TC-SNT'],
+                'store' => $stores['SMB'],
+                'legacy_names' => ['Pameran Mainan Akhir Tahun'],
                 'name' => 'Pameran Mainan Akhir Tahun',
                 'type' => 'event_exhibition',
-                'venue' => 'Atrium Utama Mall Sentosa',
+                'venue' => 'Atrium Utama Summarecon Mall Bekasi',
                 'start' => '2026-12-18',
                 'end' => '2026-12-31',
-                'pic' => 'kt.sentosa@tchris.test',
-                'members' => ['spv.sentosa@tchris.test', 'kasir1.sentosa@tchris.test', 'vendor1.sentosa@tchris.test'],
+                'pic' => 'hendra.wijaya@hip.co.id',
+                'members' => ['lestari.wulandari@hip.co.id', 'bagus.pratama@hip.co.id', 'siti.aminah@hip.co.id'],
             ],
             [
-                'store' => $stores['TC-HRP'],
-                'name' => 'Renovasi Area Display Plaza Harapan',
+                'store' => $stores['BSD'],
+                'legacy_names' => ['Renovasi Area Display Plaza Harapan', 'Renovasi Area Display AEON Mall BSD'],
+                'name' => 'Renovasi Area Display AEON Mall BSD',
                 'type' => 'store_renovation',
-                'venue' => 'Plaza Harapan Lt. 1',
+                'venue' => 'AEON Mall BSD Lt. 2',
                 'start' => '2026-12-10',
                 'end' => '2026-12-20',
-                'pic' => 'kt.harapan@tchris.test',
-                'members' => ['spv.harapan@tchris.test', 'gudang.harapan@tchris.test'],
+                'pic' => 'bambang.suryanto@hip.co.id',
+                'members' => ['dewi.anggraini@hip.co.id', 'eko.prasetyo@hip.co.id'],
             ],
             [
-                'store' => $stores['TC-GLN'],
-                'name' => 'Promo Liburan Sekolah Galeri Nusantara',
+                'store' => $stores['BOT'],
+                'legacy_names' => ['Promo Liburan Sekolah Galeri Nusantara', 'Promo Liburan Sekolah Botani Square Bogor'],
+                'name' => 'Promo Liburan Sekolah Botani Square Bogor',
                 'type' => 'promo_campaign',
-                'venue' => 'Toys City Galeri Nusantara',
+                'venue' => 'Toys City Botani Square Bogor',
                 'start' => '2026-12-14',
                 'end' => '2026-12-28',
-                'pic' => 'kt.nusantara@tchris.test',
-                'members' => ['kk.nusantara@tchris.test', 'kasir1.nusantara@tchris.test', 'vendor1.nusantara@tchris.test'],
+                'pic' => 'agus.setiawan@hip.co.id',
+                'members' => ['intan.puspita@hip.co.id', 'arif.budiman@hip.co.id', 'novi.andriani@hip.co.id'],
             ],
             [
                 'store' => $headOffice,
+                'legacy_names' => ['Kickoff Program Retail Nasional 2027'],
                 'name' => 'Kickoff Program Retail Nasional 2027',
                 'type' => 'event_exhibition',
                 'venue' => 'Head Office Bekasi',
                 'start' => '2026-12-21',
                 'end' => '2026-12-23',
-                'pic' => 'hr.demo@tchris.test',
-                'members' => ['finance.demo@tchris.test', 'kt.sentosa@tchris.test', 'kt.harapan@tchris.test', 'kt.nusantara@tchris.test', 'vendor1.sentosa@tchris.test'],
+                'pic' => 'rina.kartika@hip.co.id',
+                'members' => ['darmawan.putra@hip.co.id', 'hendra.wijaya@hip.co.id', 'bambang.suryanto@hip.co.id', 'agus.setiawan@hip.co.id', 'siti.aminah@hip.co.id'],
             ],
         ];
 
         foreach ($projectSpecs as $pr) {
             $pic = $profilesByEmail[$pr['pic']];
-            $project = Project::where('name', $pr['name'])->where('store_id', $pr['store']->id)->first();
-            if (! $project) {
+            $project = Project::where('store_id', $pr['store']->id)
+                ->whereIn('name', $pr['legacy_names'])
+                ->first();
+
+            if ($project) {
+                $project->update([
+                    'name' => $pr['name'],
+                    'venue' => $pr['venue'],
+                ]);
+            } else {
                 $project = Project::create([
                     'store_id' => $pr['store']->id,
                     'name' => $pr['name'],
@@ -565,7 +711,7 @@ class DemoSeedCommand extends Command
             }
         }
 
-        // Summary table
+        // Summary output
         $this->info('Demo data seeding completed (idempotent).');
         $this->table(
             ['Table', 'Total Rows'],
@@ -584,7 +730,19 @@ class DemoSeedCommand extends Command
         );
 
         $this->line('');
-        $this->info('Daftar akun dummy (@tchris.test) per role:');
+        $this->info('Jumlah karyawan dummy per lokasi:');
+        foreach ($dummyCountByStore as $locName => $cnt) {
+            $this->line("  - {$locName}: {$cnt}");
+        }
+
+        $this->line('');
+        $this->info('Jumlah karyawan vendor dummy per nama vendor:');
+        foreach ($vendorCountByName as $vName => $cnt) {
+            $this->line("  - {$vName}: {$cnt}");
+        }
+
+        $this->line('');
+        $this->info('Daftar akun dummy (@hip.co.id) per role:');
         foreach ($accountsByRole as $role => $emails) {
             $this->line("  [{$role}] (" . count($emails) . '): ' . implode(', ', $emails));
         }
