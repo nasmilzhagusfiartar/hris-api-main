@@ -14,4 +14,5 @@ if (config('features.brand_protection', false)) {
 }
 
 Schedule::command('audit-logs:prune')->dailyAt('03:00');
+Schedule::command('breach-checks:prune')->dailyAt('03:15');
 Schedule::command('profile-change-requests:prune-attachments')->dailyAt('03:30');

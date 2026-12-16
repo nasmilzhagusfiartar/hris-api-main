@@ -548,32 +548,11 @@ class AuditLogController extends Controller implements HasMiddleware
 
         switch ($activityType) {
             case 'auth':
-                $query->where(function (Builder $q) use ($uriExpr) {
-                    $q->where('category', 'auth')
-                        ->orWhere(function (Builder $legacy) use ($uriExpr) {
-                            $legacy->whereNull('category')
-                                ->where(function (Builder $sub) use ($uriExpr) {
-                                    $sub->whereRaw("({$uriExpr} LIKE '%/login%' OR {$uriExpr} LIKE '%/logout%' OR {$uriExpr} LIKE '%/mfa%' OR {$uriExpr} LIKE '%/change-password%' OR {$uriExpr} LIKE '%/account-security/%')")
-                                        ->orWhereIn('event', [
-                                            'login', 'logout', 'failed_login', 'account_temporarily_locked',
-                                            'login_blocked_locked_account', 'password_changed', 'account_locked',
-                                            'account_unlocked', 'account_deactivated', 'account_reactivated',
-                                            'mfa_enabled', 'mfa_disabled', 'mfa_success', 'mfa_failed',
-                                            'mfa_recovery_used', 'mfa_locked', 'mfa_reset', 'mfa_reset_by_admin',
-                                        ]);
-                                });
-                        });
-                });
-                break;
-
             case 'export':
-                $query->where(function (Builder $q) use ($uriExpr) {
-                    $q->where('category', 'export')
-                        ->orWhere(function (Builder $legacy) use ($uriExpr) {
-                            $legacy->whereNull('category')
-                                ->whereRaw("({$uriExpr} LIKE '%/export%' OR {$uriExpr} LIKE '%/sensitive-data%')");
-                        });
-                });
+            case 'delete':
+            case 'update':
+            case 'create':
+                $query->where('category', $activityType);
                 break;
 
             case 'failed_login':
@@ -586,40 +565,6 @@ class AuditLogController extends Controller implements HasMiddleware
 
             case 'logout':
                 $query->whereRaw("({$uriExpr} LIKE '%/logout%' AND {$methodExpr} = 'POST')");
-                break;
-
-            case 'delete':
-                $query->where(function (Builder $q) use ($methodExpr, $uriExpr) {
-                    $q->where('category', 'delete')
-                        ->orWhere(function (Builder $legacy) use ($methodExpr, $uriExpr) {
-                            $legacy->whereNull('category')
-                                ->whereRaw("({$methodExpr} = 'DELETE' OR {$uriExpr} LIKE '%/remove-member%')");
-                        });
-                });
-                break;
-
-            case 'update':
-                $query->where(function (Builder $q) use ($methodExpr, $uriExpr) {
-                    $q->where('category', 'update')
-                        ->orWhere(function (Builder $legacy) use ($methodExpr, $uriExpr) {
-                            $legacy->whereNull('category')
-                                ->whereRaw(
-                                    "({$methodExpr} IN ('PUT', 'PATCH') OR ({$methodExpr} = 'POST' AND ({$uriExpr} LIKE '%/approve/%' OR {$uriExpr} LIKE '%/reject/%' OR {$uriExpr} LIKE '%/mark-as-paid%' OR {$uriExpr} LIKE '%/assign-permissions%' OR {$uriExpr} LIKE '%/check-out%')))"
-                                );
-                        });
-                });
-                break;
-
-            case 'create':
-                $query->where(function (Builder $q) use ($methodExpr, $uriExpr) {
-                    $q->where('category', 'create')
-                        ->orWhere(function (Builder $legacy) use ($methodExpr, $uriExpr) {
-                            $legacy->whereNull('category')
-                                ->whereRaw(
-                                    "({$methodExpr} = 'POST' AND {$uriExpr} NOT LIKE '%/login%' AND {$uriExpr} NOT LIKE '%/logout%' AND {$uriExpr} NOT LIKE '%/remove-member%' AND {$uriExpr} NOT LIKE '%/approve/%' AND {$uriExpr} NOT LIKE '%/reject/%' AND {$uriExpr} NOT LIKE '%/mark-as-paid%' AND {$uriExpr} NOT LIKE '%/assign-permissions%' AND {$uriExpr} NOT LIKE '%/check-out%')"
-                                );
-                        });
-                });
                 break;
 
             case 'access':

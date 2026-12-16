@@ -123,10 +123,13 @@ class BreachCheckController extends Controller implements HasMiddleware
                 $onlyEmail
             );
 
+            $paginated = PaginateResource::make($breachChecks, BreachCheckResource::class)->toArray($request);
+            $paginated['retention_days'] = (int) config('audit.breach_check_retention_days', 90);
+
             return ResponseHelper::jsonResponse(
                 true,
                 'Breach checks retrieved successfully',
-                PaginateResource::make($breachChecks, BreachCheckResource::class),
+                $paginated,
                 200
             );
         } catch (\Throwable $e) {

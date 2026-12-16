@@ -99,6 +99,23 @@ class AuditCategoryHelper
             return self::EXPORT;
         }
 
+        if (str_contains($u, '/remove-member')) {
+            return self::DELETE;
+        }
+
+        if (
+            str_contains($u, '/approve')
+            || str_contains($u, '/reject')
+            || str_contains($u, '/mark-as-paid')
+            || str_contains($u, '/assign-permissions')
+            || str_contains($u, '/finish')
+            || str_contains($u, '/cancel')
+            || str_contains($u, '/toggle-active')
+            || str_contains($u, '/check-out')
+        ) {
+            return self::UPDATE;
+        }
+
         return match ($m) {
             'DELETE' => self::DELETE,
             'PUT', 'PATCH' => self::UPDATE,
