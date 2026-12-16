@@ -203,6 +203,8 @@ Route::prefix('v1')
             Route::post('cti/breach-checks', [BreachCheckController::class, 'check']);
             Route::post('cti/breach-checks/check-all', [BreachCheckController::class, 'checkAll']);
             Route::get('cti/breach-checks/all/paginated', [BreachCheckController::class, 'getAllPaginated']);
+            Route::get('cti/breach-checks/export/excel', [BreachCheckController::class, 'exportExcel'])
+                ->middleware('throttle:10,1');
 
             Route::middleware('feature:brand_protection')->group(function () {
                 Route::get('cti/monitored-domains/options', [MonitoredDomainController::class, 'options']);
