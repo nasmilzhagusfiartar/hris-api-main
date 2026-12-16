@@ -94,10 +94,9 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
         ?string $vendorName = null
     ): void {
         $authUser = auth()->user();
-        if ($authUser && $authUser->isStoreHead()) {
-            $managedStoreIds = $authUser->managedStoreIds();
-            $query->whereHas('jobInformation', function ($q) use ($managedStoreIds) {
-                $q->whereIn('store_id', $managedStoreIds);
+        if ($authUser && ($scopedStoreIds = $authUser->scopedStoreIds()) !== null) {
+            $query->whereHas('jobInformation', function ($q) use ($scopedStoreIds) {
+                $q->whereIn('store_id', $scopedStoreIds);
             });
         }
 
@@ -210,10 +209,9 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
             ->findOrFail($id);
 
         $authUser = auth()->user();
-        if ($authUser && $authUser->isStoreHead()) {
-            $managedStoreIds = $authUser->managedStoreIds();
+        if ($authUser && ($scopedStoreIds = $authUser->scopedStoreIds()) !== null) {
             $empStoreId = $employee->jobInformation?->store_id;
-            if ($empStoreId === null || ! in_array((int) $empStoreId, $managedStoreIds, true)) {
+            if ($empStoreId === null || ! in_array((int) $empStoreId, $scopedStoreIds, true)) {
                 throw new HttpException(403, 'You do not have permission to view employees outside your store.');
             }
         }
@@ -876,7 +874,7 @@ class EmployeeProfileRepository implements EmployeeProfileRepositoryInterface
     public function getStatistics(?int $storeId = null): array
     {
         $authUser = auth()->user();
-        $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
+        $managedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
 
         $currentMonth = now()->month;
         $currentYear = now()->year;

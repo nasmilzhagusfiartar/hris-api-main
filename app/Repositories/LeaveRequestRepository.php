@@ -28,7 +28,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         ?int $departmentId = null
     ) {
         $authUser = Auth::user();
-        $managedStoreIds = ($authUser && $authUser->isStoreHead()) ? $authUser->managedStoreIds() : null;
+        $managedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
 
         $query = LeaveRequest::with(['employee.user', 'employee.jobInformation', 'approver.user'])
             ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
@@ -106,9 +106,9 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         if ($authUser) {
             $isOrgWide = $authUser->hasAnyRole(['super-admin', 'admin', 'hr']);
             if (! $isOrgWide) {
-                if ($authUser->isStoreHead()) {
+                if (($scopedStoreIds = $authUser->scopedStoreIds()) !== null) {
                     $empStoreId = $leaveRequest->employee?->jobInformation?->store_id;
-                    if ($empStoreId === null || ! in_array((int) $empStoreId, $authUser->managedStoreIds(), true)) {
+                    if ($empStoreId === null || ! in_array((int) $empStoreId, $scopedStoreIds, true)) {
                         throw new \Symfony\Component\HttpKernel\Exception\HttpException(403, 'You do not have permission to view this leave request.');
                     }
                 } else {
@@ -261,11 +261,10 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             );
         }
 
-        if (! $authUser->isStoreHead()) {
+        $managedStoreIds = $authUser->scopedStoreIds();
+        if ($managedStoreIds === null) {
             return;
         }
-
-        $managedStoreIds = $authUser->managedStoreIds();
         $employeeStoreId = $leaveRequest->employee?->jobInformation?->store_id;
 
         if ($employeeStoreId === null || ! in_array((int) $employeeStoreId, $managedStoreIds, true)) {

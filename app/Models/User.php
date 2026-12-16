@@ -158,6 +158,7 @@ class User extends Authenticatable
             if ($assignedStoreId) {
                 $assignedStore = Store::query()
                     ->where('id', (int) $assignedStoreId)
+                    ->where('type', Store::TYPE_STORE)
                     ->where('is_active', true)
                     ->first(['id', 'type']);
                 if ($assignedStore) {
@@ -188,7 +189,7 @@ class User extends Authenticatable
 
     /**
      * Store IDs accessible by this user when scoped to a store location.
-     * Returns null for org-wide roles or Head Office users without store restriction.
+     * Returns null for org-wide roles; returns [] for managers without an assigned store location.
      *
      * @return array<int>|null
      */
@@ -196,6 +197,10 @@ class User extends Authenticatable
     {
         if ($this->hasAnyRole(['super-admin', 'admin', 'hr', 'finance'])) {
             return null;
+        }
+
+        if ($this->hasRole('manager')) {
+            return $this->managedStoreIds();
         }
 
         $managed = $this->managedStoreIds();
