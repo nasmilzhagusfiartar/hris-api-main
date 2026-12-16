@@ -280,7 +280,7 @@ class LeaveBalanceTest extends TestCase
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['leave_type']);
 
-        $this->assertStringContainsString('4 day(s)', (string) $secondRes->json('errors.leave_type.0'));
+        $this->assertStringContainsString('4 more days', (string) $secondRes->json('errors.leave_type.0'));
 
         // Simulate concurrent/legacy state where 10 days are already approved earlier this year and a pending 4-day request exists
         $approvedStart = Carbon::create($range1Start->year, 2, 1)->next(Carbon::MONDAY);

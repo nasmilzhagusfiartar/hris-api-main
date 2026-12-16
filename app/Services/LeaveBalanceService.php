@@ -134,25 +134,29 @@ class LeaveBalanceService
         $workingDays = $this->countWorkingDays($employee, $startDate, $endDate);
         if ($workingDays <= 0) {
             throw ValidationException::withMessages([
-                'start_date' => ['Selected date range contains no working days for your work location.'],
+                'start_date' => ['The selected date range does not include any working days for your location.'],
             ]);
         }
 
         $summary = $this->getAnnualLeaveSummary($employee, $startDate->year, $startDate);
 
         if (! $summary['eligible']) {
-            $label = $summary['eligible_from_label'] ?? 'Minimum 12 months tenure required';
+            $label = $summary['eligible_from_label'] ?? 'minimum 12 months tenure required';
 
             throw ValidationException::withMessages([
-                'leave_type' => ["You are not eligible for annual leave yet. {$label}."],
+                'leave_type' => ["You are not eligible for annual leave yet ({$label})."],
             ]);
         }
 
         if ($workingDays > $summary['available']) {
+            $availWord = $summary['available'] === 1 ? 'day' : 'days';
+            $reqWord = $workingDays === 1 ? 'day' : 'days';
+            $message = $summary['pending'] > 0
+                ? "You can request up to {$summary['available']} more {$availWord} of annual leave ({$summary['pending']} already pending approval). This request needs {$workingDays} working {$reqWord}."
+                : "Your remaining annual leave is {$summary['remaining']} {$availWord}. This request needs {$workingDays} working {$reqWord}.";
+
             throw ValidationException::withMessages([
-                'leave_type' => [
-                    "Insufficient annual leave balance. Requested {$workingDays} working day(s), available to request: {$summary['available']} day(s) (Remaining: {$summary['remaining']}, Pending: {$summary['pending']}).",
-                ],
+                'leave_type' => [$message],
             ]);
         }
 
@@ -187,17 +191,20 @@ class LeaveBalanceService
         $summary = $this->getAnnualLeaveSummary($employee, $startDate->year, $startDate);
 
         if (! $summary['eligible']) {
-            $label = $summary['eligible_from_label'] ?? 'Minimum 12 months tenure required';
+            $label = $summary['eligible_from_label'] ?? 'minimum 12 months tenure required';
 
             throw ValidationException::withMessages([
-                'leave_request' => ["Cannot approve annual leave: employee is not eligible yet ({$label})."],
+                'leave_request' => ["Cannot approve this request because the employee is not eligible for annual leave yet ({$label})."],
             ]);
         }
 
         if ($daysNeeded > $summary['remaining']) {
+            $remWord = $summary['remaining'] === 1 ? 'day' : 'days';
+            $reqWord = $daysNeeded === 1 ? 'day' : 'days';
+
             throw ValidationException::withMessages([
                 'leave_request' => [
-                    "Cannot approve annual leave: remaining balance is {$summary['remaining']} day(s), but this request requires {$daysNeeded} working day(s).",
+                    "Cannot approve this request. The employee's remaining annual leave is {$summary['remaining']} {$remWord}, while this request needs {$daysNeeded} working {$reqWord}.",
                 ],
             ]);
         }
