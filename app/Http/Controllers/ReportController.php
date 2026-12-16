@@ -210,8 +210,33 @@ class ReportController extends Controller implements HasMiddleware
             $format = $validated['format'] ?? 'pdf';
             $startYmd = Carbon::parse($validated['start_date'])->format('Ymd');
             $endYmd = Carbon::parse($validated['end_date'])->format('Ymd');
-            $filename = "rekap-absensi_{$startYmd}-{$endYmd}.{$format}";
+            $empType = strtolower(trim((string) ($validated['employment_type'] ?? '')));
+            $vendorName = trim((string) ($validated['vendor_name'] ?? ''));
+
+            if ($vendorName !== '') {
+                $reportTitle = 'REKAP ABSENSI KARYAWAN VENDOR '.mb_strtoupper($vendorName);
+                $vendorSlug = \Illuminate\Support\Str::slug($vendorName);
+                $filename = "rekap-absensi_vendor-{$vendorSlug}_{$startYmd}-{$endYmd}.{$format}";
+            } elseif ($empType === 'vendor') {
+                $reportTitle = 'REKAP ABSENSI KARYAWAN VENDOR';
+                $filename = "rekap-absensi_vendor_{$startYmd}-{$endYmd}.{$format}";
+            } elseif ($empType === 'internal') {
+                $reportTitle = 'REKAP ABSENSI KARYAWAN INTERNAL';
+                $filename = "rekap-absensi_internal_{$startYmd}-{$endYmd}.{$format}";
+            } else {
+                $reportTitle = 'REKAP ABSENSI KARYAWAN';
+                $filename = "rekap-absensi_{$startYmd}-{$endYmd}.{$format}";
+            }
+
             $meta = $this->buildExportMetaAndLog($request, 'attendance', $format, $validated, $filename);
+            $meta['report_title'] = $reportTitle;
+            if ($vendorName !== '') {
+                $meta['filter_summary'] = ($meta['filter_summary'] ?? 'Lokasi: Semua Lokasi')." | Vendor: {$vendorName}";
+            } elseif ($empType === 'vendor') {
+                $meta['filter_summary'] = ($meta['filter_summary'] ?? 'Lokasi: Semua Lokasi').' | Karyawan: Vendor';
+            } elseif ($empType === 'internal') {
+                $meta['filter_summary'] = ($meta['filter_summary'] ?? 'Lokasi: Semua Lokasi').' | Karyawan: Internal';
+            }
 
             $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
 
@@ -250,7 +275,7 @@ class ReportController extends Controller implements HasMiddleware
                 ->all();
 
             $pdf = Pdf::loadView('pdf.report-generic', [
-                'title' => 'REKAP ABSENSI KARYAWAN',
+                'title' => $reportTitle,
                 'meta' => $meta,
                 'infoRows' => [
                     ['label' => 'Periode', 'value' => $meta['period_label']],

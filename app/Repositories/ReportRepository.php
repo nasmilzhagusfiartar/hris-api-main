@@ -183,7 +183,11 @@ class ReportRepository implements ReportRepositoryInterface
 
         if (! empty($filters['employment_type'])) {
             $type = strtolower(trim((string) $filters['employment_type']));
-            $query->whereHas('jobInformation', fn (Builder $jq) => $jq->whereRaw('LOWER(employment_type) = ?', [$type]));
+            if ($type === 'internal') {
+                $query->whereHas('jobInformation', fn (Builder $jq) => $jq->whereRaw("LOWER(COALESCE(employment_type, '')) != 'vendor'"));
+            } else {
+                $query->whereHas('jobInformation', fn (Builder $jq) => $jq->whereRaw('LOWER(employment_type) = ?', [$type]));
+            }
         }
 
         if (! empty($filters['vendor_name'])) {

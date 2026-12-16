@@ -223,4 +223,42 @@ class OptionController extends Controller
             return ResponseHelper::serverError($e);
         }
     }
+
+    /**
+     * Distinct vendor names for report filters (scoped to managed stores for Manager).
+     */
+    public function getVendors(\Illuminate\Http\Request $request)
+    {
+        try {
+            $user = $request->user();
+            $query = \App\Models\JobInformation::query()
+                ->whereRaw("LOWER(employment_type) = 'vendor'")
+                ->whereNotNull('vendor_name')
+                ->where('vendor_name', '!=', '');
+
+            if ($user && $user->isStoreHead() && ! $user->hasAnyRole(['super-admin', 'admin', 'hr', 'finance'])) {
+                $managedIds = $user->managedStoreIds();
+                $query->whereIn('store_id', empty($managedIds) ? [-1] : $managedIds);
+            }
+
+            $vendors = $query
+                ->distinct()
+                ->orderBy('vendor_name')
+                ->pluck('vendor_name')
+                ->map(fn ($v) => trim((string) $v))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            return ResponseHelper::jsonResponse(
+                true,
+                'Vendor options retrieved successfully',
+                $vendors,
+                200
+            );
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
 }

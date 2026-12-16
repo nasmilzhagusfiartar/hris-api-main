@@ -174,6 +174,7 @@ Route::prefix('v1')
 
             // Options routes (options/departments disabled -> 404)
             Route::get('options/stores', [OptionController::class, 'getStores']);
+            Route::get('options/vendors', [OptionController::class, 'getVendors']);
             Route::get('options/employment-types', [OptionController::class, 'getEmploymentTypes']);
             Route::get('options/job-statuses', [OptionController::class, 'getJobStatuses']);
             Route::get('options/task-priorities', [OptionController::class, 'getTaskPriorities']);

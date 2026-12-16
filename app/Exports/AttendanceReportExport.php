@@ -90,7 +90,7 @@ class AttendanceReportExport extends DefaultValueBinder implements FromArray, Sh
 
                 $this->applyStandardTitleBlock(
                     $sheet,
-                    'REKAP ABSENSI KARYAWAN',
+                    (string) ($this->meta['report_title'] ?? 'REKAP ABSENSI KARYAWAN'),
                     'M',
                     $this->meta
                 );
