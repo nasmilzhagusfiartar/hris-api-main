@@ -57,6 +57,28 @@ class EmployeeImportController extends Controller implements HasMiddleware
         }
     }
 
+    public function validateRows(Request $request)
+    {
+        $validated = $request->validate([
+            'import_token' => ['nullable', 'string', 'uuid'],
+            'rows' => ['required', 'array', 'min:1', 'max:'.EmployeeImportService::MAX_ROWS],
+        ]);
+
+        try {
+            $result = $this->importService->validateRows(
+                $validated['rows'],
+                $request->user(),
+                $validated['import_token'] ?? null
+            );
+
+            return ResponseHelper::jsonResponse(true, 'Rows re-validated successfully.', $result, 200);
+        } catch (\InvalidArgumentException $e) {
+            return ResponseHelper::jsonResponse(false, $e->getMessage(), null, 422);
+        } catch (\Throwable $e) {
+            return ResponseHelper::serverError($e);
+        }
+    }
+
     public function commit(Request $request)
     {
         $validated = $request->validate([
@@ -95,14 +117,27 @@ class EmployeeImportController extends Controller implements HasMiddleware
 
     public function downloadErrors(Request $request, string $token)
     {
-        $csv = $this->importService->getErrorsCsv($token, $request->user());
-        if ($csv === null) {
+        $format = strtolower((string) $request->query('format', 'xlsx'));
+        if ($format === 'csv') {
+            $csv = $this->importService->getErrorsCsv($token, $request->user());
+            if ($csv === null) {
+                return ResponseHelper::jsonResponse(false, 'Error report not found or expired.', null, 404);
+            }
+
+            return response($csv, 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="laporan-error-import-karyawan.csv"',
+            ]);
+        }
+
+        $xlsx = $this->importService->getErrorsXlsx($token, $request->user());
+        if ($xlsx === null) {
             return ResponseHelper::jsonResponse(false, 'Error report not found or expired.', null, 404);
         }
 
-        return response($csv, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="employee-import-errors.csv"',
+        return response($xlsx, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="laporan-error-import-karyawan.xlsx"',
         ]);
     }
 }

@@ -121,12 +121,20 @@ class EmployeeImportTest extends TestCase
 
         $importToken = $previewRes->json('data.import_token');
 
-        // Error CSV downloadable with friendly Indonesian messages (no technical column names)
-        $errorCsv = $this->get("/api/v1/employees/import/{$importToken}/errors")
-            ->assertOk()
-            ->assertSee('Email duplikat di dalam file')
-            ->assertSee("Lokasi 'UNKNOWN' tidak ditemukan", false);
-        $this->assertStringNotContainsString('store_code', (string) $errorCsv->getContent());
+        // Error XLSX downloadable with friendly Indonesian messages (no technical column names)
+        $errorXlsx = $this->get("/api/v1/employees/import/{$importToken}/errors")
+            ->assertOk();
+        $errTmp = tempnam(sys_get_temp_dir(), 'err_');
+        file_put_contents($errTmp, $errorXlsx->getContent());
+        try {
+            $errSheet = IOFactory::load($errTmp)->getActiveSheet();
+            $errText = json_encode($errSheet->toArray());
+            $this->assertStringContainsString('Email duplikat di dalam file', (string) $errText);
+            $this->assertStringContainsString("Lokasi 'UNKNOWN' tidak ditemukan", (string) $errText);
+            $this->assertStringNotContainsString('store_code', (string) $errText);
+        } finally {
+            @unlink($errTmp);
+        }
 
         // Commit valid rows
         $commitRes = $this->postJson('/api/v1/employees/import/commit', [
@@ -281,6 +289,53 @@ class EmployeeImportTest extends TestCase
         $this->assertSame('vendor', $enumVal($sari->employeeProfile->jobInformation->employment_type));
         $this->assertSame('MAP', $sari->employeeProfile->jobInformation->vendor_name);
         $this->assertNull($sari->employeeProfile->bankInformation);
+    }
+
+    public function test_inline_revalidate_fixes_error_row_and_commits_updated_token(): void
+    {
+        $hr = User::factory()->create(['email' => 'hr-reval@hip.co.id']);
+        $hr->syncRoles(['hr']);
+        Sanctum::actingAs($hr);
+
+        $header = implode(',', [
+            'Nama Lengkap*', 'Email*', 'NIK*', 'No. HP*', 'Lokasi*', 'Jabatan*',
+            'Tanggal Masuk*', 'Jenis Karyawan*', 'Nama Vendor', 'Gaji Bulanan', 'No. Rekening BCA',
+        ]);
+        // Row 2 has invalid phone & wrong location
+        $rowErr = 'Rina Fix,rina.fix@hip.co.id,3171015506970001,12345,LOKASI_SALAH,Cashier,10/03/2026,Internal,,5200000,1122334455';
+        $file = UploadedFile::fake()->createWithContent('fix.csv', $header."\n".$rowErr);
+
+        $preview = $this->postJson('/api/v1/employees/import/preview', ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('data.summary.valid_count', 0)
+            ->assertJsonPath('data.summary.invalid_count', 1);
+
+        $token = $preview->json('data.import_token');
+        $rows = $preview->json('data.rows');
+        $rows[0]['phone'] = '081299887766';
+        $rows[0]['location'] = 'Head Office';
+
+        // Re-validate inline edits using same import_token
+        $reval = $this->postJson('/api/v1/employees/import/validate-rows', [
+            'import_token' => $token,
+            'rows' => $rows,
+        ])->assertOk()
+            ->assertJsonPath('data.import_token', $token)
+            ->assertJsonPath('data.summary.valid_count', 1)
+            ->assertJsonPath('data.summary.invalid_count', 0)
+            ->assertJsonPath('data.rows.0.status', 'valid')
+            ->assertJsonPath('data.rows.0.auto_filled.date_of_birth', '1997-06-15')
+            ->assertJsonPath('data.rows.0.auto_filled.gender', 'female');
+
+        // Commit updated token
+        $this->postJson('/api/v1/employees/import/commit', ['import_token' => $reval->json('data.import_token')])
+            ->assertOk()
+            ->assertJsonPath('data.imported_count', 1)
+            ->assertJsonPath('data.failed_count', 0);
+
+        $rina = User::where('email', 'rina.fix@hip.co.id')->first();
+        $this->assertNotNull($rina);
+        $this->assertTrue((bool) $rina->must_change_password);
     }
 
     public function test_unauthorized_roles_receive_403_on_employee_import(): void

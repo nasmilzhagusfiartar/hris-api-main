@@ -413,7 +413,10 @@ class EmployeeImportService
             }
             $entry = ['row_number' => isset($row['row_number']) ? (int) $row['row_number'] : ($idx + 2)];
             foreach ($row as $k => $v) {
-                if ($k === 'row_number' || $k === 'password') {
+                if (in_array($k, ['row_number', 'password', 'status', 'auto_filled', 'field_errors', 'reasons', 'warnings'], true)) {
+                    continue;
+                }
+                if ($v !== null && ! is_scalar($v)) {
                     continue;
                 }
                 $cleanKey = self::HEADER_MAP[strtolower(trim((string) $k))] ?? strtolower(trim((string) $k));
