@@ -25,12 +25,14 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         ?string $status = null,
         ?string $leaveType = null,
         ?int $storeId = null,
-        ?int $departmentId = null
+        ?int $departmentId = null,
+        ?string $startDate = null,
+        ?string $endDate = null
     ) {
         $authUser = Auth::user();
         $managedStoreIds = $authUser ? $authUser->scopedStoreIds() : null;
 
-        $query = LeaveRequest::with(['employee.user', 'employee.jobInformation', 'approver.user'])
+        $query = LeaveRequest::with(['employee.user.roles', 'employee.jobInformation.store', 'approver.user'])
             ->when($managedStoreIds !== null, function ($q) use ($managedStoreIds) {
                 $q->whereHas('employee.jobInformation', function ($jq) use ($managedStoreIds) {
                     $jq->whereIn('store_id', $managedStoreIds);
@@ -57,6 +59,12 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             ->when($leaveType !== null && $leaveType !== '', function ($q) use ($leaveType) {
                 $q->where('leave_type', $leaveType);
             })
+            ->when($startDate !== null && $startDate !== '', function ($q) use ($startDate) {
+                $q->whereDate('end_date', '>=', $startDate);
+            })
+            ->when($endDate !== null && $endDate !== '', function ($q) use ($endDate) {
+                $q->whereDate('start_date', '<=', $endDate);
+            })
             ->where(function ($query) use ($search) {
                 if ($search) {
                     $query->search($search);
@@ -81,7 +89,9 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         ?string $status = null,
         ?string $leaveType = null,
         ?int $storeId = null,
-        ?int $departmentId = null
+        ?int $departmentId = null,
+        ?string $startDate = null,
+        ?string $endDate = null
     ) {
         $query = $this->getAll(
             $search,
@@ -90,7 +100,9 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
             $status,
             $leaveType,
             $storeId,
-            $departmentId
+            $departmentId,
+            $startDate,
+            $endDate
         );
 
         return $query->paginate($rowPerPage);

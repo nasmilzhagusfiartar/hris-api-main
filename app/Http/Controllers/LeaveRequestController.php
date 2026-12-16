@@ -25,7 +25,7 @@ class LeaveRequestController extends Controller implements HasMiddleware
     public static function middleware()
     {
         return [
-            new Middleware(PermissionMiddleware::using(['leave-request-list']), only: ['index', 'getAllPaginated', 'show']),
+            new Middleware(PermissionMiddleware::using(['leave-request-list|leave-request-approve']), only: ['index', 'getAllPaginated', 'show']),
             new Middleware(PermissionMiddleware::using(['leave-request-create']), only: ['store']),
             new Middleware(PermissionMiddleware::using(['leave-request-approve']), only: ['approve', 'reject']),
             new Middleware(PermissionMiddleware::using(['leave-request-my-requests']), only: ['getMyLeaveRequests']),
@@ -43,6 +43,8 @@ class LeaveRequestController extends Controller implements HasMiddleware
             'leave_type' => 'nullable|string|in:'.implode(',', array_column(\App\Enums\LeaveType::cases(), 'value')),
             'store_id' => 'nullable|integer|min:1',
             'department_id' => 'nullable|integer|min:1',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
             'limit' => 'nullable|integer|min:1|max:500',
         ]);
 
@@ -55,7 +57,9 @@ class LeaveRequestController extends Controller implements HasMiddleware
                 $validated['status'] ?? null,
                 $validated['leave_type'] ?? null,
                 isset($validated['store_id']) ? (int) $validated['store_id'] : null,
-                isset($validated['department_id']) ? (int) $validated['department_id'] : null
+                isset($validated['department_id']) ? (int) $validated['department_id'] : null,
+                $validated['start_date'] ?? null,
+                $validated['end_date'] ?? null
             );
 
             return ResponseHelper::jsonResponse(true, 'Leave Requests Retrieved Successfully', LeaveRequestResource::collection($leaveRequests), 200);
@@ -72,6 +76,8 @@ class LeaveRequestController extends Controller implements HasMiddleware
             'leave_type' => 'nullable|string|in:'.implode(',', array_column(\App\Enums\LeaveType::cases(), 'value')),
             'store_id' => 'nullable|integer|min:1',
             'department_id' => 'nullable|integer|min:1',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
             'row_per_page' => 'required|integer|min:1|max:100',
         ]);
 
@@ -82,7 +88,9 @@ class LeaveRequestController extends Controller implements HasMiddleware
                 $validated['status'] ?? null,
                 $validated['leave_type'] ?? null,
                 isset($validated['store_id']) ? (int) $validated['store_id'] : null,
-                isset($validated['department_id']) ? (int) $validated['department_id'] : null
+                isset($validated['department_id']) ? (int) $validated['department_id'] : null,
+                $validated['start_date'] ?? null,
+                $validated['end_date'] ?? null
             );
 
             return ResponseHelper::jsonResponse(true, 'Leave Requests Retrieved Successfully', PaginateResource::make($leaveRequests, LeaveRequestResource::class), 200);

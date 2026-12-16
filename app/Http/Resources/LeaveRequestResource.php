@@ -14,6 +14,25 @@ class LeaveRequestResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $authUser = $request->user();
+        $canDecide = false;
+        if ($authUser && $this->status === 'pending' && $authUser->can('leave-request-approve')) {
+            $isGlobalApprover = $authUser->hasAnyRole(['super-admin', 'admin', 'hr']);
+            $requesterUser = $this->relationLoaded('employee') ? $this->employee?->user : null;
+
+            if ($isGlobalApprover) {
+                $canDecide = true;
+            } else {
+                $isOwn = $requesterUser && (int) $requesterUser->id === (int) $authUser->id;
+                $isManagerRequester = $requesterUser && $requesterUser->hasRole('manager');
+                $managedStoreIds = method_exists($authUser, 'scopedStoreIds') ? $authUser->scopedStoreIds() : null;
+                $empStoreId = $this->relationLoaded('employee') ? $this->employee?->jobInformation?->store_id : null;
+                $inScope = $managedStoreIds === null || ($empStoreId !== null && in_array((int) $empStoreId, $managedStoreIds, true));
+
+                $canDecide = ! $isOwn && ! $isManagerRequester && $inScope;
+            }
+        }
+
         return [
             'id' => $this->id,
             'employee_id' => $this->employee_id,
@@ -26,6 +45,7 @@ class LeaveRequestResource extends JsonResource
             'reason' => $this->reason,
             'emergency_contact' => $this->emergency_contact,
             'status' => $this->status,
+            'can_decide' => $canDecide,
             'approved_by' => $this->approved_by,
             'employee' => new EmployeeProfileResource($this->whenLoaded('employee')),
             'employee_leave_balance' => $this->whenLoaded('employee', function () {
