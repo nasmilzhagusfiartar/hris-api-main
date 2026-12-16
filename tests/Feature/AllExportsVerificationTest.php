@@ -125,7 +125,7 @@ class AllExportsVerificationTest extends TestCase
         $this->get('/api/v1/reports/payroll/export?format=pdf')->assertStatus(200);
         $this->get('/api/v1/reports/employees/export?format=xlsx')->assertStatus(403);
 
-        // 2. HR can export Attendance & Payroll Recap in PDF & XLSX; Employee Data is XLSX-only
+        // 2. HR can export Attendance (PDF & XLSX) and Employee Data (XLSX-only); HR is blocked from Payroll Recap (403)
         Sanctum::actingAs($hr);
 
         // Attendance export requires start_date & end_date and rejects range > 31 days (422)
@@ -136,28 +136,24 @@ class AllExportsVerificationTest extends TestCase
         // Employee Data PDF export is no longer supported (422)
         $this->getJson('/api/v1/reports/employees/export?format=pdf')->assertStatus(422);
 
-        $pdfAndXlsxEndpoints = [
-            "/api/v1/reports/attendance/export?start_date={$exportStart}&end_date={$exportEnd}&",
-            '/api/v1/reports/payroll/export?',
-        ];
+        // HR cannot access Payroll Recap export (403)
+        $this->getJson('/api/v1/reports/payroll/export?format=pdf')->assertStatus(403);
+        $this->getJson('/api/v1/reports/payroll/export?format=xlsx')->assertStatus(403);
 
-        foreach ($pdfAndXlsxEndpoints as $endpoint) {
-            $pdfRes = $this->get($endpoint.'format=pdf&period=last_6_months');
-            $pdfRes->assertStatus(200);
-            $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('content-type'));
-            $this->assertStringContainsString('filename=', (string) $pdfRes->headers->get('content-disposition'));
-            $this->assertStringStartsWith('%PDF-', (string) $pdfRes->getContent());
+        // HR Attendance PDF & XLSX succeed
+        $attPdf = $this->get("/api/v1/reports/attendance/export?start_date={$exportStart}&end_date={$exportEnd}&format=pdf");
+        $attPdf->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', (string) $attPdf->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $attPdf->getContent());
 
-            $xlsxRes = $this->get($endpoint.'format=xlsx&period=last_6_months');
-            $xlsxRes->assertStatus(200);
-            $this->assertStringContainsString(
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                (string) $xlsxRes->headers->get('content-type')
-            );
-            $this->assertStringContainsString('filename=', (string) $xlsxRes->headers->get('content-disposition'));
-        }
+        $attXlsx = $this->get("/api/v1/reports/attendance/export?start_date={$exportStart}&end_date={$exportEnd}&format=xlsx");
+        $attXlsx->assertStatus(200);
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $attXlsx->headers->get('content-type')
+        );
 
-        // Employee Data XLSX succeeds
+        // Employee Data XLSX succeeds for HR
         $empXlsxRes = $this->get('/api/v1/reports/employees/export?status=active&format=xlsx');
         $empXlsxRes->assertStatus(200);
         $this->assertStringContainsString(
@@ -165,6 +161,20 @@ class AllExportsVerificationTest extends TestCase
             (string) $empXlsxRes->headers->get('content-type')
         );
         $this->assertStringContainsString('filename=', (string) $empXlsxRes->headers->get('content-disposition'));
+
+        // Finance can export Payroll Recap in PDF & XLSX
+        Sanctum::actingAs($finance);
+        $payPdf = $this->get('/api/v1/reports/payroll/export?format=pdf&period=last_6_months');
+        $payPdf->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', (string) $payPdf->headers->get('content-type'));
+        $this->assertStringStartsWith('%PDF-', (string) $payPdf->getContent());
+
+        $payXlsx = $this->get('/api/v1/reports/payroll/export?format=xlsx&period=last_6_months');
+        $payXlsx->assertStatus(200);
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $payXlsx->headers->get('content-type')
+        );
 
         // Verify report_exported logged in Audit Log
         $this->assertTrue(

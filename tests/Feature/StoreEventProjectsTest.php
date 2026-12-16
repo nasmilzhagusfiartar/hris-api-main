@@ -398,13 +398,17 @@ class StoreEventProjectsTest extends TestCase
             ],
         ])->assertStatus(201)->json('data.id');
 
-        // HR: GET 200 (can view budget as project owner / HR), CAN create/edit/delete projects & tasks across ALL locations (including Head Office)
+        // HR: read-only on projects (GET 200, POST/PUT/DELETE 403)
         Sanctum::actingAs($this->hr);
         $hrShow = $this->getJson("/api/v1/projects/{$projectId}")->assertStatus(200);
         $this->assertArrayNotHasKey('budget', $hrShow->json('data'));
+        $this->postJson('/api/v1/projects', ['store_id' => $this->headOffice->id, 'name' => 'HR Blocked'])->assertStatus(403);
+        $this->putJson("/api/v1/projects/{$projectId}", ['name' => 'HR Blocked Edit'])->assertStatus(403);
+        $this->deleteJson("/api/v1/projects/{$projectId}")->assertStatus(403);
 
-        // HR creates a Head Office gathering project
-        $hrProjectId = $this->postJson('/api/v1/projects', [
+        // Admin: CAN create/edit/delete projects across ALL locations (including Head Office)
+        Sanctum::actingAs($this->admin);
+        $adminProjectId = $this->postJson('/api/v1/projects', [
             'store_id' => $this->headOffice->id,
             'name' => 'Annual Company Gathering HO',
             'type' => 'event_exhibition',
@@ -416,16 +420,8 @@ class StoreEventProjectsTest extends TestCase
             'member_ids' => [$this->empHO->id],
         ])->assertStatus(201)->json('data.id');
 
-        // HR edits project & adds task on any store project
-        $this->putJson("/api/v1/projects/{$hrProjectId}", ['name' => 'Annual Gathering HO Updated'])->assertStatus(200);
-        $this->postJson('/api/v1/project-tasks', [
-            'project_id' => $projectId,
-            'name' => 'HR Onboarding Task',
-            'priority' => 'low',
-            'status' => 'todo',
-            'assignee_id' => $this->empStoreA1->id,
-        ])->assertStatus(201);
-        $this->deleteJson("/api/v1/projects/{$hrProjectId}")->assertStatus(200);
+        $this->putJson("/api/v1/projects/{$adminProjectId}", ['name' => 'Annual Gathering HO Updated'])->assertStatus(200);
+        $this->deleteJson("/api/v1/projects/{$adminProjectId}")->assertStatus(200);
 
         // Finance: GET 200 (budget hidden), POST/PUT/DELETE 403
         Sanctum::actingAs($this->finance);

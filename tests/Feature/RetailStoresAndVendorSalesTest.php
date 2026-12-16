@@ -74,6 +74,7 @@ class RetailStoresAndVendorSalesTest extends TestCase
 
     public function test_stores_crud_permissions_validation_and_active_employee_delete_protection(): void
     {
+        $admin = $this->createUserWithProfile('admin');
         $hr = $this->createUserWithProfile('hr');
         $employee = $this->createUserWithProfile('employee');
 
@@ -86,8 +87,17 @@ class RetailStoresAndVendorSalesTest extends TestCase
             'city' => 'Jakarta',
         ])->assertStatus(403);
 
-        // HR can create store with valid brand (Toys City / Intex Indonesia)
+        // HR is read-only on stores (GET 200, POST 403)
         Sanctum::actingAs($hr);
+        $this->getJson('/api/v1/stores')->assertStatus(200);
+        $this->postJson('/api/v1/stores', [
+            'name' => 'Toys City Grand Indonesia',
+            'brand' => 'Toys City',
+            'city' => 'Jakarta',
+        ])->assertStatus(403);
+
+        // Admin can create store with valid brand (Toys City)
+        Sanctum::actingAs($admin);
         $this->postJson('/api/v1/stores', [
             'name' => 'Invalid Brand Store',
             'brand' => 'Unknown Brand',
