@@ -91,7 +91,7 @@ class DepartmentComboboxTest extends TestCase
             'monthly_salary' => 5000000,
             'skill_level' => 'intermediate',
             'bank_name' => 'bca',
-            'account_number' => '987654321001',
+            'account_number' => '9876543210',
             'account_holder_name' => 'Budi Santoso',
             'account_type' => 'savings',
         ]);

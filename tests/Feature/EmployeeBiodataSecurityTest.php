@@ -76,7 +76,7 @@ class EmployeeBiodataSecurityTest extends TestCase
             'start_date' => '2024-01-01',
             'monthly_salary' => 6500000,
             'bank_name' => 'bca',
-            'account_number' => '123456789012',
+            'account_number' => '1234567890',
             'account_holder_name' => 'Dewi Lestari',
             'educations' => [
                 [
@@ -152,13 +152,24 @@ class EmployeeBiodataSecurityTest extends TestCase
         $manager = User::factory()->create(['name' => 'Regular Manager', 'is_active' => true]);
         $manager->assignRole($this->managerRole);
 
+        $store = \App\Models\Store::create([
+            'code' => 'TC-BIO-01',
+            'type' => \App\Models\Store::TYPE_STORE,
+            'name' => 'Toys City Biodata Store',
+            'brand' => 'Toys City',
+            'city' => 'Surabaya',
+            'is_active' => true,
+            'head_user_id' => $manager->id,
+        ]);
+
         Sanctum::actingAs($hr);
         $created = $this->postJson('/api/v1/employees', $this->basePayload([
+            'store_id' => $store->id,
             'identity_number' => '3174012345670001',
             'npwp' => '1234567890123456',
             'bpjs_health_number' => '0001234567890',
             'bpjs_employment_number' => '19001234567',
-            'account_number' => '123456789012',
+            'account_number' => '1234567890',
         ]))->assertStatus(201);
 
         $empId = $created->json('data.id');
@@ -199,7 +210,7 @@ class EmployeeBiodataSecurityTest extends TestCase
             ->assertJsonPath('data.npwp', '1234567890123456')
             ->assertJsonPath('data.bpjs_health_number', '0001234567890')
             ->assertJsonPath('data.bpjs_employment_number', '19001234567')
-            ->assertJsonPath('data.account_number', '123456789012');
+            ->assertJsonPath('data.account_number', '1234567890');
 
         $auditRow = DB::table('audit_logs')
             ->where('type', 'request')
