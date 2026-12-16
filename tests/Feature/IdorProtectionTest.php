@@ -120,7 +120,7 @@ class IdorProtectionTest extends TestCase
         ]);
         $projectB = Project::create([
             'name' => 'Project B',
-            'type' => 'store_renovation',
+            'type' => 'renovation',
             'store_id' => $storeB->id,
             'start_date' => now()->addDays(2)->toDateString(),
             'end_date' => now()->addDays(10)->toDateString(),
