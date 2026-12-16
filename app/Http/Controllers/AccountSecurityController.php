@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
 class AccountSecurityController extends Controller implements HasMiddleware
@@ -85,30 +86,15 @@ class AccountSecurityController extends Controller implements HasMiddleware
         }
 
         $paginated = $query->paginate($perPage);
-        $userIds = collect($paginated->items())->pluck('id')->all();
 
-        // Fetch last login/activity timestamp per user from personal_access_tokens
-        $lastLoginMap = [];
-        if (! empty($userIds)) {
-            $tokenRows = DB::table('personal_access_tokens')
-                ->selectRaw('tokenable_id, MAX(COALESCE(last_used_at, created_at)) as last_seen')
-                ->where('tokenable_type', User::class)
-                ->whereIn('tokenable_id', $userIds)
-                ->groupBy('tokenable_id')
-                ->get();
-
-            foreach ($tokenRows as $row) {
-                $lastLoginMap[(int) $row->tokenable_id] = $row->last_seen;
-            }
-        }
-
-        $items = collect($paginated->items())->map(function (User $u) use ($actor, $lastLoginMap) {
+        $items = collect($paginated->items())->map(function (User $u) use ($actor) {
             $roles = $u->roles->pluck('name')->values()->all();
             $locationName = $u->employeeProfile?->jobInformation?->store?->name
                 ?? $u->headedStores->first()?->name
                 ?? 'Head Office';
 
             $canManage = $this->canManageTarget($actor, $u);
+            $isHiddenRole = $u->hasAnyRole(['super-admin', 'security']);
 
             return [
                 'id' => $u->id,
@@ -125,10 +111,12 @@ class AccountSecurityController extends Controller implements HasMiddleware
                 'must_change_password' => (bool) $u->must_change_password,
                 'mfa_enabled' => $u->hasMfaEnabled(),
                 'mfa_required_by_role' => $u->requiresMfa(),
-                'last_login_at' => $lastLoginMap[$u->id] ?? null,
+                'last_login_at' => $u->last_login_at?->toIso8601String(),
+                'last_login_ip' => $u->last_login_ip,
                 'can_lock' => $actor->id !== $u->id && $canManage && ! $u->isLocked(),
                 'can_unlock' => $actor->id !== $u->id && $canManage && $u->isLocked(),
                 'can_reset_mfa' => $actor->id !== $u->id && $canManage,
+                'can_reset_password' => $actor->id !== $u->id && $canManage && ! $isHiddenRole,
             ];
         })->values();
 
@@ -327,6 +315,81 @@ class AccountSecurityController extends Controller implements HasMiddleware
             'id' => $user->id,
             'mfa_enabled' => false,
         ], 200);
+    }
+
+    /**
+     * POST /api/v1/account-security/users/{user}/reset-password
+     * Generate a one-time strong temporary password for a user, force password change, and revoke tokens.
+     */
+    public function resetPassword(Request $request, User $user): JsonResponse
+    {
+        $actor = $request->user();
+
+        if ($actor->id === $user->id) {
+            return ResponseHelper::jsonResponse(false, 'You cannot reset your own password here. Please use Settings.', null, 422);
+        }
+
+        if ($user->hasAnyRole(['super-admin', 'security']) || ! $this->canManageTarget($actor, $user)) {
+            return ResponseHelper::jsonResponse(
+                false,
+                'You do not have permission to reset the password for this account.',
+                null,
+                403
+            );
+        }
+
+        $tempPassword = self::generateStrongTemporaryPassword();
+
+        DB::transaction(function () use ($user, $tempPassword): void {
+            $user->forceFill([
+                'password' => Hash::make($tempPassword),
+                'must_change_password' => true,
+            ])->save();
+
+            // Revoke all active tokens immediately
+            $user->tokens()->delete();
+        });
+
+        // Audit log WITHOUT storing the password
+        $this->auditLogger->log('password_reset_by_admin', $actor, $request, [
+            'target_user_id' => $user->id,
+            'target_email' => $user->email,
+            'target_roles' => $user->getRoleNames()->values()->all(),
+        ], 200);
+
+        return ResponseHelper::jsonResponse(true, "Temporary password generated for {$user->name}.", [
+            'id' => $user->id,
+            'temporary_password' => $tempPassword,
+            'must_change_password' => true,
+        ], 200);
+    }
+
+    private static function generateStrongTemporaryPassword(int $length = 12): string
+    {
+        $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $lower = 'abcdefghijkmnopqrstuvwxyz';
+        $digits = '23456789';
+        $symbols = '!@#$%&*';
+        $all = $upper.$lower.$digits.$symbols;
+
+        $chars = [
+            $upper[random_int(0, strlen($upper) - 1)],
+            $lower[random_int(0, strlen($lower) - 1)],
+            $digits[random_int(0, strlen($digits) - 1)],
+            $symbols[random_int(0, strlen($symbols) - 1)],
+        ];
+
+        for ($i = count($chars); $i < $length; $i++) {
+            $chars[] = $all[random_int(0, strlen($all) - 1)];
+        }
+
+        // Fisher-Yates shuffle with CSPRNG
+        for ($i = count($chars) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$chars[$i], $chars[$j]] = [$chars[$j], $chars[$i]];
+        }
+
+        return implode('', $chars);
     }
 
     private function canManageTarget(User $actor, User $target): bool

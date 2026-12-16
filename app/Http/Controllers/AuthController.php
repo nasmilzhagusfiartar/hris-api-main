@@ -52,7 +52,8 @@ class AuthController extends Controller
 
             $lockedUntil = Cache::get($lockedKey);
             if (is_numeric($lockedUntil) && (int) $lockedUntil > now()->timestamp) {
-                $remainingMinutes = max(1, (int) ceil(((int) $lockedUntil - now()->timestamp) / 60));
+                $retryAfter = max(1, (int) $lockedUntil - now()->timestamp);
+                $remainingMinutes = max(1, (int) ceil($retryAfter / 60));
 
                 return ResponseHelper::jsonResponse(
                     false,
@@ -60,9 +61,10 @@ class AuthController extends Controller
                     [
                         'locked' => true,
                         'lockout_minutes' => $remainingMinutes,
+                        'retry_after' => $retryAfter,
                     ],
                     429
-                );
+                )->header('Retry-After', (string) $retryAfter);
             }
 
             $user = User::with(['roles', 'permissions'])
@@ -79,6 +81,7 @@ class AuthController extends Controller
 
                 if (count($timestamps) >= $maxAttempts) {
                     $lockExpiresAt = now()->addMinutes($lockoutMinutes);
+                    $retryAfter = max(1, $lockExpiresAt->timestamp - now()->timestamp);
                     Cache::put($lockedKey, $lockExpiresAt->timestamp, $lockExpiresAt);
                     Cache::forget($attemptsKey);
 
@@ -94,9 +97,10 @@ class AuthController extends Controller
                         [
                             'locked' => true,
                             'lockout_minutes' => $lockoutMinutes,
+                            'retry_after' => $retryAfter,
                         ],
                         429
-                    );
+                    )->header('Retry-After', (string) $retryAfter);
                 }
 
                 Cache::put($attemptsKey, $timestamps, now()->addMinutes($decayMinutes));
@@ -152,6 +156,11 @@ class AuthController extends Controller
                 }
             }
 
+            $user->forceFill([
+                'last_login_at' => now(),
+                'last_login_ip' => $request->ip(),
+            ])->save();
+
             $user->load(['roles', 'permissions', 'employeeProfile.jobInformation.store']);
             $user->token = $user->createToken('auth_token')->plainTextToken;
 
@@ -204,6 +213,11 @@ class AuthController extends Controller
 
                 return ResponseHelper::jsonResponse(false, EnsureUserIsActive::LOCKED_MESSAGE, null, 403);
             }
+            $user->forceFill([
+                'last_login_at' => now(),
+                'last_login_ip' => $request->ip(),
+            ])->save();
+
             $user->load(['roles', 'permissions', 'employeeProfile.jobInformation.store']);
             $user->token = $user->createToken('auth_token')->plainTextToken;
 

@@ -71,6 +71,7 @@ Route::prefix('v1')
                 Route::post('account-security/users/{user}/lock', [AccountSecurityController::class, 'lock']);
                 Route::post('account-security/users/{user}/unlock', [AccountSecurityController::class, 'unlock']);
                 Route::post('account-security/users/{user}/reset-mfa', [AccountSecurityController::class, 'resetMfa']);
+                Route::post('account-security/users/{user}/reset-password', [AccountSecurityController::class, 'resetPassword']);
 
             // Teams routes (hidden when FEATURE_TEAMS=false -> 404)
             Route::middleware('feature:teams')->group(function () {

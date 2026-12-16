@@ -11,7 +11,7 @@ class EnsureUserIsActive
 {
     public const DEACTIVATED_MESSAGE = 'Your account has been deactivated. Please contact HR.';
 
-    public const LOCKED_MESSAGE = 'Your account has been locked. Please contact IT Security.';
+    public const LOCKED_MESSAGE = 'Your account has been locked. Please contact your Admin.';
 
     public function handle(Request $request, Closure $next): Response
     {

@@ -33,6 +33,7 @@ class AuditCategoryHelper
                     'account_temporarily_locked',
                     'login_blocked_locked_account',
                     'password_changed',
+                    'password_reset_by_admin',
                     'account_locked',
                     'account_unlocked',
                     'account_deactivated',

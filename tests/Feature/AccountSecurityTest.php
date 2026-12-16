@@ -171,7 +171,7 @@ class AccountSecurityTest extends TestCase
             'email' => $target->email,
             'password' => 'InitPass123',
         ])->assertStatus(403)
-            ->assertJsonPath('message', 'Your account has been locked. Please contact IT Security.');
+            ->assertJsonPath('message', 'Your account has been locked. Please contact your Admin.');
 
         $this->assertTrue(DB::table('audit_logs')->where('event', 'login_blocked_locked_account')->exists());
     }

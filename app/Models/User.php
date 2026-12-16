@@ -47,6 +47,8 @@ class User extends Authenticatable
         'locked_by',
         'lock_reason',
         'must_change_password',
+        'last_login_at',
+        'last_login_ip',
     ];
 
     /**
@@ -75,6 +77,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'locked_at' => 'datetime',
             'must_change_password' => 'boolean',
+            'last_login_at' => 'datetime',
             'mfa_secret' => 'encrypted',
             'mfa_enabled_at' => 'datetime',
             'mfa_recovery_codes' => 'encrypted:array',

@@ -32,8 +32,8 @@ class AccountUnlockedNotification extends Notification
                 ? 'Account Unlocked — Password Change Required'
                 : 'Account Unlocked',
             'message' => $this->requirePasswordChange
-                ? 'Your account has been unlocked by IT Security. Please change your password immediately.'
-                : 'Your account has been unlocked by IT Security.',
+                ? 'Your account has been unlocked by Admin. For your security, please set a new password.'
+                : 'Your account has been unlocked by Admin.',
             'link' => '/settings?tab=security',
             'require_password_change' => $this->requirePasswordChange,
         ];
