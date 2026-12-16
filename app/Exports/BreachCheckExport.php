@@ -58,10 +58,12 @@ class BreachCheckExport extends DefaultValueBinder implements FromArray, ShouldA
                 ? (int) $row['breach_count']
                 : 0;
 
+            $email = trim((string) ($row['email'] ?? ''));
+
             $data[] = [
                 $no,
                 $row['checked_at_wib'] ?? '—',
-                self::maskEmail((string) ($row['email'] ?? '')),
+                $email !== '' ? $email : '—',
                 $row['employee_name'] ?? '—',
                 $breachCount,
                 $row['breach_names'] ?? '—',
@@ -70,26 +72,6 @@ class BreachCheckExport extends DefaultValueBinder implements FromArray, ShouldA
         }
 
         return $data;
-    }
-
-    public static function maskEmail(string $email): string
-    {
-        $trimmed = trim($email);
-        if ($trimmed === '' || ! str_contains($trimmed, '@')) {
-            return $trimmed !== '' ? $trimmed : '—';
-        }
-
-        [$local, $domain] = explode('@', $trimmed, 2);
-        $len = mb_strlen($local);
-        if ($len <= 1) {
-            $visible = $local;
-        } elseif ($len === 2) {
-            $visible = mb_substr($local, 0, 1);
-        } else {
-            $visible = mb_substr($local, 0, 2);
-        }
-
-        return $visible.'***@'.$domain;
     }
 
     public function registerEvents(): array

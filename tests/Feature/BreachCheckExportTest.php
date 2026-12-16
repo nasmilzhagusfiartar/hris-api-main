@@ -64,6 +64,7 @@ class BreachCheckExportTest extends TestCase
         $spreadsheet = IOFactory::load($filePath);
         $sheet = $spreadsheet->getActiveSheet();
 
+        $this->assertSame('RAHASIA', $sheet->getCell('G1')->getValue());
         $this->assertSame('RIWAYAT PENGECEKAN KEBOCORAN EMAIL', $sheet->getCell('A3')->getValue());
         $this->assertSame('No', $sheet->getCell('A8')->getValue());
         $this->assertSame('Tanggal Cek', $sheet->getCell('B8')->getValue());
@@ -73,9 +74,9 @@ class BreachCheckExportTest extends TestCase
         $this->assertSame('Nama Breach', $sheet->getCell('F8')->getValue());
         $this->assertSame('Diperiksa Oleh', $sheet->getCell('G8')->getValue());
 
-        // Row 9 should be Nadia only (filtered by search=nadia)
+        // Row 9 should be Nadia only (filtered by search=nadia) with full email
         $this->assertSame(1, $sheet->getCell('A9')->getValue());
-        $this->assertSame('na***@hip.co.id', $sheet->getCell('C9')->getValue());
+        $this->assertSame('nadia.putri@hip.co.id', $sheet->getCell('C9')->getValue());
         $this->assertSame('Nadia Putri', $sheet->getCell('D9')->getValue());
         $this->assertSame(2, $sheet->getCell('E9')->getValue());
         $this->assertSame('Adobe, LinkedIn', $sheet->getCell('F9')->getValue());
