@@ -178,28 +178,38 @@ class ProjectAccessService
     }
 
     /**
-     * Query active employees eligible to join a project at $storeId (employees at $storeId + Head Office).
-     * When projectType is event_exhibition or bazaar, employees with work_location='event' are prioritized first.
+     * Query active employees eligible to join a project at $storeId.
+     * - Head Office project: ALL active employees from all locations (including vendors).
+     * - Store project: active employees at $storeId + Head Office.
+     * When projectType is event_exhibition, employees with work_location='event' are prioritized first.
      */
     public function eligibleEmployeesQuery(int $storeId, ?string $projectType = null): Builder
     {
-        $headOfficeIds = Store::query()
-            ->where('type', Store::TYPE_HEAD_OFFICE)
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        $targetStore = Store::find($storeId);
+        $isHeadOfficeProject = $targetStore && $targetStore->type === Store::TYPE_HEAD_OFFICE;
 
-        $allowedStoreIds = array_values(array_unique(array_merge([$storeId], $headOfficeIds)));
+        $allowedStoreIds = [];
+        if (! $isHeadOfficeProject) {
+            $headOfficeIds = Store::query()
+                ->where('type', Store::TYPE_HEAD_OFFICE)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $allowedStoreIds = array_values(array_unique(array_merge([$storeId], $headOfficeIds)));
+        }
 
         $query = EmployeeProfile::query()
             ->with(['user:id,name,email,profile_photo,is_active', 'jobInformation.store:id,code,name,type'])
             ->whereHas('user', fn (Builder $u) => $u->where('is_active', true))
-            ->whereHas('jobInformation', function (Builder $j) use ($allowedStoreIds) {
-                $j->where('status', 'active')
-                    ->where(function (Builder $sq) use ($allowedStoreIds) {
+            ->whereHas('jobInformation', function (Builder $j) use ($isHeadOfficeProject, $allowedStoreIds) {
+                $j->where('status', 'active');
+                if (! $isHeadOfficeProject) {
+                    $j->where(function (Builder $sq) use ($allowedStoreIds) {
                         $sq->whereIn('store_id', $allowedStoreIds)
                             ->orWhereNull('store_id');
                     });
+                }
             });
 
         if (in_array($projectType, ['event_exhibition', 'bazaar'], true)) {
