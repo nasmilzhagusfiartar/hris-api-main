@@ -211,8 +211,9 @@ class AuditLogController extends Controller implements HasMiddleware
             if ($activityType && $activityType !== 'all') {
                 $filterParts[] = 'Action: '.$activityType;
             }
-            if (! empty($validated['search'])) {
-                $filterParts[] = 'Search: '.trim((string) $validated['search']);
+            $queryText = trim((string) ($validated['q'] ?? ($validated['search'] ?? '')));
+            if ($queryText !== '') {
+                $filterParts[] = 'Query: '.$queryText;
             }
             if (! empty($validated['user_id'])) {
                 $filterParts[] = 'User ID: '.$validated['user_id'];
@@ -240,7 +241,7 @@ class AuditLogController extends Controller implements HasMiddleware
                     'start_date' => $startDate,
                     'end_date' => $endDate,
                     'activity_type' => $activityType,
-                    'search' => $validated['search'] ?? null,
+                    'q' => $queryText !== '' ? $queryText : null,
                     'user_id' => $validated['user_id'] ?? null,
                     'user' => $validated['user'] ?? null,
                     'module' => $moduleFilter !== '' ? $moduleFilter : null,
@@ -289,11 +290,11 @@ class AuditLogController extends Controller implements HasMiddleware
         $query = $this->buildBaseQuery();
 
         if ($startDate) {
-            $startUtc = Carbon::parse($startDate, 'Asia/Jakarta')->startOfDay()->setTimezone('UTC');
+            $startUtc = $this->parseDateBoundary((string) $startDate, false)->setTimezone('UTC');
             $query->where('created_at', '>=', $startUtc->format('Y-m-d H:i:s'));
         }
         if ($endDate) {
-            $endUtc = Carbon::parse($endDate, 'Asia/Jakarta')->endOfDay()->setTimezone('UTC');
+            $endUtc = $this->parseDateBoundary((string) $endDate, true)->setTimezone('UTC');
             $query->where('created_at', '<=', $endUtc->format('Y-m-d H:i:s'));
         }
 
@@ -496,18 +497,44 @@ class AuditLogController extends Controller implements HasMiddleware
             });
     }
 
+    /**
+     * Parse date-only (YYYY-MM-DD) or datetime string into Asia/Jakarta Carbon boundary.
+     */
+    private function parseDateBoundary(string $value, bool $isEnd): Carbon
+    {
+        $trimmed = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            $dt = Carbon::parse($trimmed, 'Asia/Jakarta');
+
+            return $isEnd ? $dt->endOfDay() : $dt->startOfDay();
+        }
+
+        // If string contains timezone offset or Z, respect it; otherwise interpret as Asia/Jakarta
+        $hasTz = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $trimmed);
+        $dt = $hasTz ? Carbon::parse($trimmed) : Carbon::parse($trimmed, 'Asia/Jakarta');
+
+        if ($isEnd && preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/', $trimmed)) {
+            $dt = $dt->endOfMinute();
+        }
+
+        return $dt;
+    }
+
     private function validateDateRange(array $validated): ?string
     {
         $start = $validated['start_date'] ?? null;
         $end = $validated['end_date'] ?? null;
 
         if ($start && $end) {
-            $diffDays = Carbon::parse($start)->diffInDays(Carbon::parse($end), false);
+            $startDt = $this->parseDateBoundary((string) $start, false);
+            $endDt = $this->parseDateBoundary((string) $end, true);
+            $diffDays = $startDt->copy()->startOfDay()->diffInDays($endDt->copy()->startOfDay(), false);
             if ($diffDays > self::MAX_RANGE_DAYS) {
                 return 'Date range cannot exceed '.self::MAX_RANGE_DAYS.' days.';
             }
         } elseif ($start && ! $end) {
-            $diffDays = Carbon::parse($start)->diffInDays(Carbon::now('Asia/Jakarta'), false);
+            $startDt = $this->parseDateBoundary((string) $start, false);
+            $diffDays = $startDt->copy()->startOfDay()->diffInDays(Carbon::now('Asia/Jakarta')->startOfDay(), false);
             if ($diffDays > self::MAX_RANGE_DAYS) {
                 return 'Date range cannot exceed '.self::MAX_RANGE_DAYS.' days.';
             }
