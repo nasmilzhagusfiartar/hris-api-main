@@ -126,13 +126,57 @@ class StoreRepository implements StoreRepositoryInterface
         return $store;
     }
 
+    private function generateUniqueCode(string $type): string
+    {
+        $existingCodes = Store::withTrashed()
+            ->whereNotNull('code')
+            ->pluck('code')
+            ->map(fn ($c) => trim((string) $c))
+            ->all();
+
+        if ($type === Store::TYPE_HEAD_OFFICE) {
+            $max = 0;
+            foreach ($existingCodes as $c) {
+                if (preg_match('/^HO-(\d+)$/i', $c, $m)) {
+                    $max = max($max, (int) $m[1]);
+                }
+            }
+            $next = $max + 1;
+            $candidate = sprintf('HO-%02d', $next);
+            while (Store::withTrashed()->where('code', $candidate)->exists()) {
+                $next++;
+                $candidate = sprintf('HO-%02d', $next);
+            }
+
+            return $candidate;
+        }
+
+        $max = 0;
+        foreach ($existingCodes as $c) {
+            if (preg_match('/^\d+$/', $c)) {
+                $max = max($max, (int) $c);
+            }
+        }
+        $next = $max + 1;
+        $candidate = sprintf('%02d', $next);
+        while (Store::withTrashed()->where('code', $candidate)->exists()) {
+            $next++;
+            $candidate = sprintf('%02d', $next);
+        }
+
+        return $candidate;
+    }
+
     public function create(array $data): Store
     {
         return DB::transaction(function () use ($data) {
             $type = $data['type'] ?? Store::TYPE_STORE;
+            $code = isset($data['code']) && trim((string) $data['code']) !== ''
+                ? trim((string) $data['code'])
+                : $this->generateUniqueCode($type);
 
             $store = Store::create([
-                'code' => $data['code'] ?? null,
+                'code' => $code,
                 'type' => $type,
                 'name' => $data['name'],
                 'brand' => ! empty($data['brand']) ? $data['brand'] : ($type === Store::TYPE_HEAD_OFFICE ? 'PT Toys City' : 'Toys City'),
@@ -174,6 +218,9 @@ class StoreRepository implements StoreRepositoryInterface
     {
         return DB::transaction(function () use ($id, $data) {
             $store = Store::findOrFail($id);
+            if (! array_key_exists('code', $data) || $data['code'] === null || trim((string) $data['code']) === '') {
+                unset($data['code']);
+            }
             $store->update($data);
 
             $teamsEnabled = (bool) config('features.teams', false);
