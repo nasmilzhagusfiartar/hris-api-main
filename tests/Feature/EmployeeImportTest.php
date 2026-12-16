@@ -57,12 +57,27 @@ class EmployeeImportTest extends TestCase
             $this->assertNotNull($spreadsheet->getSheetByName('Referensi'));
             $this->assertNotNull($spreadsheet->getSheetByName('Petunjuk'));
 
-            $headers = $spreadsheet->getSheetByName('Data Karyawan')->toArray()[0];
-            $this->assertContains('Nama Lengkap', $headers);
-            $this->assertContains('Email', $headers);
-            $this->assertContains('Lokasi', $headers);
+            $sheet = $spreadsheet->getSheetByName('Data Karyawan');
+            $headers = $sheet->toArray()[0];
+            $this->assertContains('Nama Lengkap*', $headers);
+            $this->assertContains('Email*', $headers);
+            $this->assertContains('NIK*', $headers);
+            $this->assertContains('Lokasi*', $headers);
+            $this->assertNotContains('Peran', $headers);
+            $this->assertNotContains('Tanggal Lahir', $headers);
+            $this->assertNotContains('Jenis Kelamin', $headers);
+            $this->assertNotContains('Lokasi Kerja', $headers);
+            $this->assertNotContains('Level Keahlian', $headers);
             $this->assertNotContains('store_code', $headers);
             $this->assertNotContains('password', $headers);
+
+            // Text format '@' applied on NIK (C), No. HP (D), No. Rekening BCA (K), Kode Pos (O)
+            foreach (['C2', 'D2', 'K2', 'O2', 'C1001'] as $cellRef) {
+                $this->assertSame('@', $sheet->getStyle($cellRef)->getNumberFormat()->getFormatCode());
+            }
+
+            // Row 2 is CONTOH example row
+            $this->assertStringStartsWith('CONTOH', (string) $sheet->getCell('A2')->getValue());
         } finally {
             @unlink($tmpPath);
         }
@@ -83,11 +98,11 @@ class EmployeeImportTest extends TestCase
         ]);
 
         // Row 2: Valid employee with formula-injection attempt in name (=Alice) -> stripped to Alice
-        $rowValid = '=Alice Import,alice.import@example.com,employee,3171000011110001,081234567801,1995-05-10,female,Jakarta,Jl. Melati 1,Jakarta,10110,HO-IMP,Staff,full_time,office,2025-01-15,6500000,intermediate,bca,9900112233,Alice Import,savings,,';
+        $rowValid = '=Alice Import,alice.import@example.com,employee,3171015005950001,081234567801,1995-05-10,female,Jakarta,Jl. Melati 1,Jakarta,10110,HO-IMP,Staff,full_time,office,2025-01-15,6500000,intermediate,bca,9900112233,Alice Import,savings,,';
         // Row 3: Duplicate email inside file -> rejected
-        $rowDupEmail = 'Bob Dup,alice.import@example.com,employee,3171000011110002,081234567802,1994-03-10,male,Jakarta,Jl. Melati 2,Jakarta,10110,HO-IMP,Staff,full_time,office,2025-01-15,6500000,intermediate,bca,9900112234,Bob Dup,savings,,';
+        $rowDupEmail = 'Bob Dup,alice.import@example.com,employee,3171011003940002,081234567802,1994-03-10,male,Jakarta,Jl. Melati 2,Jakarta,10110,HO-IMP,Staff,full_time,office,2025-01-15,6500000,intermediate,bca,9900112234,Bob Dup,savings,,';
         // Row 4: Invalid phone & unknown store -> rejected
-        $rowInvalid = 'Charlie Bad,charlie.bad@example.com,employee,3171000011110003,12345,1994-03-10,male,Jakarta,Jl. Melati 3,Jakarta,10110,UNKNOWN,Staff,full_time,office,2025-01-15,6500000,intermediate,bca,9900112235,Charlie Bad,savings,,';
+        $rowInvalid = 'Charlie Bad,charlie.bad@example.com,employee,3171011003940003,12345,1994-03-10,male,Jakarta,Jl. Melati 3,Jakarta,10110,UNKNOWN,Staff,full_time,office,2025-01-15,6500000,intermediate,bca,9900112235,Charlie Bad,savings,,';
 
         $csvContent = implode("\n", [$header, $rowValid, $rowDupEmail, $rowInvalid]);
         $file = UploadedFile::fake()->createWithContent('employees.csv', $csvContent);
@@ -167,6 +182,105 @@ class EmployeeImportTest extends TestCase
             ->assertJsonPath('data.preview_rows.0.employment_type', 'full_time');
 
         $this->assertNotEmpty($res->json('data.import_token'));
+    }
+
+    public function test_minimal_template_derives_dob_gender_from_nik_skips_contoh_forces_employee_role_and_handles_vendor_and_sci_notation(): void
+    {
+        $store = Store::create([
+            'code' => 'TC-PIM',
+            'name' => 'Toys City Pondok Indah Mall',
+            'brand' => 'Toys City',
+            'city' => 'Jakarta',
+            'type' => Store::TYPE_STORE,
+            'is_active' => true,
+        ]);
+
+        $hr = User::factory()->create(['email' => 'hr-min@hip.co.id']);
+        $hr->syncRoles(['hr']);
+        Sanctum::actingAs($hr);
+
+        $header = implode(',', [
+            'Nama Lengkap*', 'Email*', 'NIK*', 'No. HP*', 'Lokasi*', 'Jabatan*',
+            'Tanggal Masuk*', 'Jenis Karyawan*', 'Nama Vendor', 'Gaji Bulanan', 'No. Rekening BCA',
+            'Tempat Lahir', 'Alamat', 'Kota', 'Kode Pos', 'Status Kerja', 'Peran',
+        ]);
+
+        // Row 2: CONTOH row -> must be auto-skipped
+        $rowContoh = 'CONTOH - Budi,contoh@hip.co.id,3171011708950001,081234567890,Head Office,Staff,15/01/2026,Internal,,5500000,0001234567,,,,,,';
+        // Row 3: Male Internal at Head Office (NIK DDMMYY = 170895 -> 1995-08-17, male) + Peran=admin (ignored with warning)
+        $rowMale = 'Budi Santoso,budi.min@hip.co.id,3171011708950001,0812-3456-7891,Head Office,HR Staff,15/01/2026,Internal,,6000000,0001112223,,,,,,admin';
+        // Row 4: Female Vendor at Store (NIK DDMMYY = 520496 -> 12+40=52 -> 1996-04-12, female; blank salary & account allowed)
+        $rowFemaleVendor = 'Sari Dewi,sari.vendor@hip.co.id,3171015204960002,081234567892,Toys City Pondok Indah Mall,SPG,20/02/2026,Vendor,MAP,,,,,,,,';
+        // Row 5: Invalid NIK (31 Feb) + scientific notation phone
+        $rowBadNik = 'Salah NIK,salah.nik@hip.co.id,3171013102950003,3.17E+15,Head Office,Staff,15/01/2026,Internal,,5000000,0001112224,,,,,,';
+        // Row 6: Scientific notation NIK
+        $rowSciNik = 'Sci NIK,sci.nik@hip.co.id,3.17E+15,081234567894,Head Office,Staff,15/01/2026,Internal,,5000000,0001112225,,,,,,';
+
+        $csv = implode("\n", [$header, $rowContoh, $rowMale, $rowFemaleVendor, $rowBadNik, $rowSciNik]);
+        $file = UploadedFile::fake()->createWithContent('minimal.csv', $csv);
+
+        $res = $this->postJson('/api/v1/employees/import/preview', ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('data.summary.skipped_example_count', 1)
+            ->assertJsonPath('data.summary.total_rows', 4)
+            ->assertJsonPath('data.summary.valid_count', 2)
+            ->assertJsonPath('data.summary.invalid_count', 2);
+
+        // Verify warning for ignored role=admin
+        $this->assertGreaterThanOrEqual(1, $res->json('data.summary.warnings_count'));
+
+        // Verify Male Internal auto-filled fields
+        $maleRow = $res->json('data.rows.0');
+        $this->assertSame('valid', $maleRow['status']);
+        $this->assertSame('1995-08-17', $maleRow['auto_filled']['date_of_birth']);
+        $this->assertSame('male', $maleRow['auto_filled']['gender']);
+        $this->assertSame('Employee', $maleRow['auto_filled']['role']);
+        $this->assertSame('Kantor', $maleRow['auto_filled']['work_location']);
+
+        // Verify Female Vendor auto-filled fields
+        $femaleRow = $res->json('data.rows.1');
+        $this->assertSame('valid', $femaleRow['status']);
+        $this->assertSame('1996-04-12', $femaleRow['auto_filled']['date_of_birth']);
+        $this->assertSame('female', $femaleRow['auto_filled']['gender']);
+        $this->assertSame('Toko', $femaleRow['auto_filled']['work_location']);
+
+        // Verify invalid NIK & scientific notation errors
+        $badNikRow = $res->json('data.rows.2');
+        $this->assertSame('error', $badNikRow['status']);
+        $this->assertArrayHasKey('identity_number', $badNikRow['field_errors']);
+        $this->assertArrayHasKey('phone', $badNikRow['field_errors']);
+
+        $sciNikRow = $res->json('data.rows.3');
+        $this->assertSame('error', $sciNikRow['status']);
+        $this->assertStringContainsString('notasi ilmiah', $sciNikRow['field_errors']['identity_number']);
+
+        // Commit valid rows only
+        $token = $res->json('data.import_token');
+        $this->postJson('/api/v1/employees/import/commit', ['import_token' => $token])
+            ->assertOk()
+            ->assertJsonPath('data.imported_count', 2)
+            ->assertJsonPath('data.failed_count', 2);
+
+        $enumVal = static fn ($v) => $v instanceof \BackedEnum ? $v->value : (string) $v;
+
+        $budi = User::where('email', 'budi.min@hip.co.id')->first();
+        $this->assertNotNull($budi);
+        $this->assertTrue($budi->hasRole('employee'));
+        $this->assertFalse($budi->hasRole('admin'));
+        $this->assertSame('1995-08-17', $budi->employeeProfile->date_of_birth->toDateString());
+        $this->assertSame('male', $enumVal($budi->employeeProfile->gender));
+        $this->assertSame('office', $enumVal($budi->employeeProfile->jobInformation->work_location));
+        $this->assertSame('Budi Santoso', $budi->employeeProfile->bankInformation->account_holder_name);
+        $this->assertSame('savings', $enumVal($budi->employeeProfile->bankInformation->account_type));
+
+        $sari = User::where('email', 'sari.vendor@hip.co.id')->first();
+        $this->assertNotNull($sari);
+        $this->assertSame('1996-04-12', $sari->employeeProfile->date_of_birth->toDateString());
+        $this->assertSame('female', $enumVal($sari->employeeProfile->gender));
+        $this->assertSame('store', $enumVal($sari->employeeProfile->jobInformation->work_location));
+        $this->assertSame('vendor', $enumVal($sari->employeeProfile->jobInformation->employment_type));
+        $this->assertSame('MAP', $sari->employeeProfile->jobInformation->vendor_name);
+        $this->assertNull($sari->employeeProfile->bankInformation);
     }
 
     public function test_unauthorized_roles_receive_403_on_employee_import(): void
