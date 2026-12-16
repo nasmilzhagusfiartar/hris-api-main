@@ -372,6 +372,14 @@ class PayrollController extends Controller implements HasMiddleware
 
         $employeeId = $request->user()?->employeeProfile?->id;
         if (! $employeeId) {
+            if (PayrollDetail::whereKey($id)->exists()) {
+                \App\Services\AuditLogger::accessDenied($request, $request->user(), 404, [
+                    'detail' => 'resource belongs to another user',
+                    'resource_type' => 'payslip',
+                    'resource_id' => $id,
+                ]);
+            }
+
             return ResponseHelper::jsonResponse(false, 'Payslip Not Found', null, 404);
         }
 
@@ -380,6 +388,14 @@ class PayrollController extends Controller implements HasMiddleware
             ->find($id);
 
         if (! $detail) {
+            if (PayrollDetail::whereKey($id)->exists()) {
+                \App\Services\AuditLogger::accessDenied($request, $request->user(), 404, [
+                    'detail' => 'resource belongs to another user',
+                    'resource_type' => 'payslip',
+                    'resource_id' => $id,
+                ]);
+            }
+
             return ResponseHelper::jsonResponse(false, 'Payslip Not Found', null, 404);
         }
 
@@ -397,6 +413,14 @@ class PayrollController extends Controller implements HasMiddleware
 
         $employeeId = $request->user()?->employeeProfile?->id;
         if (! $employeeId) {
+            if (PayrollDetail::whereKey($id)->exists()) {
+                \App\Services\AuditLogger::accessDenied($request, $request->user(), 404, [
+                    'detail' => 'resource belongs to another user',
+                    'resource_type' => 'payslip',
+                    'resource_id' => $id,
+                ]);
+            }
+
             return ResponseHelper::jsonResponse(false, 'Payslip Not Found', null, 404);
         }
 
@@ -411,6 +435,14 @@ class PayrollController extends Controller implements HasMiddleware
             ->find($id);
 
         if (! $detail) {
+            if (PayrollDetail::whereKey($id)->exists()) {
+                \App\Services\AuditLogger::accessDenied($request, $request->user(), 404, [
+                    'detail' => 'resource belongs to another user',
+                    'resource_type' => 'payslip',
+                    'resource_id' => $id,
+                ]);
+            }
+
             return ResponseHelper::jsonResponse(false, 'Payslip Not Found', null, 404);
         }
 

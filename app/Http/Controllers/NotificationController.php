@@ -54,7 +54,7 @@ class NotificationController extends Controller
         }
     }
 
-    public function markAsRead(string $id)
+    public function markAsRead(Request $request, string $id)
     {
         try {
             $notification = $this->notificationRepository->markAsRead(Auth::user(), $id);
@@ -66,6 +66,14 @@ class NotificationController extends Controller
                 200
             );
         } catch (ModelNotFoundException $e) {
+            if (\Illuminate\Support\Facades\DB::table('notifications')->where('id', $id)->exists()) {
+                \App\Services\AuditLogger::accessDenied($request, Auth::user(), 404, [
+                    'detail' => 'resource belongs to another user',
+                    'resource_type' => 'notification',
+                    'resource_id' => $id,
+                ]);
+            }
+
             return ResponseHelper::jsonResponse(false, 'Notification not found.', null, 404);
         } catch (\Throwable $e) {
             return ResponseHelper::jsonResponse(false, 'Failed to update notification status.', null, 500);

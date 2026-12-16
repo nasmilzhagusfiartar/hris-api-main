@@ -253,7 +253,9 @@ class AuditLogResource extends JsonResource
                 'access_denied' => [
                     'type' => 'access_denied',
                     'label' => 'Access denied',
-                    'description' => sprintf('Denied %s %s (HTTP %d)', $method, $cleanPath, $statusCode),
+                    'description' => ! empty($meta['detail'])
+                        ? sprintf('Denied %s %s (HTTP %d) — %s', $method, $cleanPath, $statusCode, (string) $meta['detail'])
+                        : sprintf('Denied %s %s (HTTP %d)', $method, $cleanPath, $statusCode),
                     'module' => $module,
                 ],
                 'breach_check_exported' => [

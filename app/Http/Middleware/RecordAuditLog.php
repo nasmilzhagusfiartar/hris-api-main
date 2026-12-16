@@ -2,13 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\AuditLogger;
 use App\Services\EmployeeProfilePdfService;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -49,24 +49,6 @@ class RecordAuditLog
         'account_number',
     ];
 
-    private const DENIED_GET_DEDUP_SECONDS = 300; // 5 minutes
-
-    private const SENSITIVE_QUERY_FRAGMENTS = [
-        'token',
-        'password',
-        'passwd',
-        'signature',
-        'sig',
-        'secret',
-        'api_key',
-        'apikey',
-        'otp',
-        'auth',
-        'cookie',
-        'key',
-        'code',
-    ];
-
     public function handle(Request $request, Closure $next): Response
     {
         $method = strtoupper($request->method());
@@ -77,7 +59,7 @@ class RecordAuditLog
             if ($method === 'GET') {
                 $exceptionStatus = $this->resolveDeniedExceptionStatus($e);
                 if ($exceptionStatus !== null) {
-                    $this->recordDeniedGet($request, $exceptionStatus);
+                    AuditLogger::accessDenied($request, $request->user(), $exceptionStatus);
                 }
             }
 
@@ -89,7 +71,7 @@ class RecordAuditLog
         // Record denied GET attempts (401/403 only; never 404 or successful GET/HEAD/OPTIONS)
         if ($method === 'GET') {
             if (in_array($status, [401, 403], true)) {
-                $this->recordDeniedGet($request, $status);
+                AuditLogger::accessDenied($request, $request->user(), $status);
             }
 
             return $response;
@@ -100,7 +82,7 @@ class RecordAuditLog
             return $response;
         }
 
-        $uri = $this->buildSanitizedUri($request);
+        $uri = AuditLogger::sanitizeUri($request);
         $uriLower = strtolower('/'.ltrim($request->path(), '/'));
 
         // Skip health checks, audit-log self-requests, and high-volume/low-value self-service noise
@@ -185,72 +167,6 @@ class RecordAuditLog
         return $response;
     }
 
-    /**
-     * Record denied GET access attempts (401/403) with 5-minute deduplication per (user|ip + path + status).
-     */
-    private function recordDeniedGet(Request $request, int $status): void
-    {
-        $path = '/'.ltrim($request->path(), '/');
-        $pathLower = strtolower($path);
-
-        foreach (['/api/v1/health', '/sanctum/csrf-cookie', '/refresh-token'] as $ignored) {
-            if (str_contains($pathLower, $ignored)) {
-                return;
-            }
-        }
-
-        if (! Schema::hasTable('audit_logs')) {
-            return;
-        }
-
-        try {
-            $actor = $request->user();
-            $ipAddress = $request->ip() ?: '127.0.0.1';
-
-            // Anti-flood: max 1 entry per 5 minutes for same (user_id or ip) + path + status
-            $subjectKey = $actor ? 'u:'.$actor->id : 'ip:'.$ipAddress;
-            $dedupKey = 'audit:denied_get:'.sha1("{$subjectKey}|{$pathLower}|{$status}");
-            if (! Cache::add($dedupKey, 1, self::DENIED_GET_DEDUP_SECONDS)) {
-                return;
-            }
-
-            $sanitizedUri = $this->buildSanitizedUri($request);
-
-            $content = [
-                'ip_address' => $ipAddress,
-                'uri' => $sanitizedUri,
-                'method' => 'GET',
-                'controller_action' => (string) ($request->route()?->getActionName() ?: ''),
-                'headers' => [
-                    'user-agent' => (string) ($request->userAgent() ?: ''),
-                ],
-                'payload' => [],
-                'response_status' => $status,
-                'mfa_event' => 'access_denied',
-                'user' => $actor ? [
-                    'id' => $actor->id,
-                    'name' => $actor->name,
-                    'email' => $actor->email,
-                ] : null,
-            ];
-
-            DB::table('audit_logs')->insert([
-                'uuid' => (string) Str::uuid(),
-                'type' => 'request',
-                'event' => 'access_denied',
-                'category' => \App\Helpers\AuditCategoryHelper::AUTH,
-                'user_id' => $actor?->id,
-                'method' => 'GET',
-                'uri' => Str::limit($sanitizedUri, 500, ''),
-                'response_status' => $status,
-                'content' => json_encode($content),
-                'created_at' => now('UTC')->format('Y-m-d H:i:s'),
-            ]);
-        } catch (\Throwable) {
-            // Never disrupt API responses if audit logging fails
-        }
-    }
-
     private function resolveDeniedExceptionStatus(\Throwable $e): ?int
     {
         if ($e instanceof AuthenticationException) {
@@ -264,39 +180,6 @@ class RecordAuditLog
         }
 
         return null;
-    }
-
-    /**
-     * Build URI with sensitive query parameters (token, password, signature, etc.) stripped.
-     */
-    private function buildSanitizedUri(Request $request): string
-    {
-        $path = '/'.ltrim($request->path(), '/');
-        $query = $request->query();
-        if (empty($query)) {
-            return $path;
-        }
-
-        $safeParams = [];
-        foreach ($query as $key => $val) {
-            $keyLower = strtolower((string) $key);
-            $isSensitive = false;
-            foreach (self::SENSITIVE_QUERY_FRAGMENTS as $fragment) {
-                if (str_contains($keyLower, $fragment)) {
-                    $isSensitive = true;
-                    break;
-                }
-            }
-            if (! $isSensitive) {
-                $safeParams[$key] = $val;
-            }
-        }
-
-        if (empty($safeParams)) {
-            return $path;
-        }
-
-        return Str::limit($path.'?'.http_build_query($safeParams), 500, '');
     }
 
     /**

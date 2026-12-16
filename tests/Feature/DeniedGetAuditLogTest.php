@@ -209,4 +209,93 @@ class DeniedGetAuditLogTest extends TestCase
         $this->assertStringContainsString('page=2', $log->uri);
         $this->assertStringNotContainsString('supersecret123', (string) $log->content);
     }
+
+    public function test_scoped_404_idor_on_other_payslip_show_is_logged_without_changing_404_response(): void
+    {
+        Sanctum::actingAs($this->empA);
+
+        $this->getJson("/api/v1/my-payslips/{$this->payslipB->id}")
+            ->assertStatus(404);
+
+        $log = DB::table('audit_logs')
+            ->where('event', 'access_denied')
+            ->where('response_status', 404)
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('auth', $log->category);
+        $this->assertSame('GET', $log->method);
+        $this->assertSame($this->empA->id, (int) $log->user_id);
+        $this->assertStringContainsString("/api/v1/my-payslips/{$this->payslipB->id}", $log->uri);
+
+        $content = json_decode((string) $log->content, true);
+        $this->assertSame('resource belongs to another user', $content['mfa_meta']['detail'] ?? null);
+        // Must not leak victim email or salary in audit metadata
+        $this->assertStringNotContainsString('emp-b@hip.co.id', (string) $log->content);
+        $this->assertStringNotContainsString('5500000', (string) $log->content);
+    }
+
+    public function test_nonexistent_payslip_id_returns_404_and_is_not_logged(): void
+    {
+        Sanctum::actingAs($this->empA);
+
+        $this->getJson('/api/v1/my-payslips/999999')->assertStatus(404);
+        $this->get("/api/v1/my-payslips/999999/download")->assertStatus(404);
+
+        $this->assertSame(0, DB::table('audit_logs')->where('event', 'access_denied')->count());
+    }
+
+    public function test_scoped_404_idor_on_other_payslip_download_is_logged_and_deduplicated(): void
+    {
+        Sanctum::actingAs($this->empA);
+
+        $this->get("/api/v1/my-payslips/{$this->payslipB->id}/download")->assertStatus(404);
+        $this->get("/api/v1/my-payslips/{$this->payslipB->id}/download")->assertStatus(404);
+
+        $logs = DB::table('audit_logs')
+            ->where('event', 'access_denied')
+            ->where('response_status', 404)
+            ->where('uri', 'like', "%/my-payslips/{$this->payslipB->id}/download%")
+            ->get();
+
+        $this->assertCount(1, $logs);
+        $content = json_decode((string) $logs[0]->content, true);
+        $this->assertSame('resource belongs to another user', $content['mfa_meta']['detail'] ?? null);
+    }
+
+    public function test_scoped_404_idor_on_other_notification_is_logged_while_missing_id_is_not(): void
+    {
+        $notifId = (string) \Illuminate\Support\Str::uuid();
+        DB::table('notifications')->insert([
+            'id' => $notifId,
+            'type' => 'App\\Notifications\\TestNotification',
+            'notifiable_type' => User::class,
+            'notifiable_id' => $this->empB->id,
+            'data' => json_encode(['message' => 'Private B']),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->empA);
+
+        // Non-existent notification -> 404, not logged
+        $missingId = (string) \Illuminate\Support\Str::uuid();
+        $this->patchJson("/api/v1/notifications/{$missingId}/read")->assertStatus(404);
+        $this->assertSame(0, DB::table('audit_logs')->where('event', 'access_denied')->count());
+
+        // Another user's notification -> 404, logged once (dedup on repeat)
+        $this->patchJson("/api/v1/notifications/{$notifId}/read")->assertStatus(404);
+        $this->patchJson("/api/v1/notifications/{$notifId}/read")->assertStatus(404);
+
+        $logs = DB::table('audit_logs')
+            ->where('event', 'access_denied')
+            ->where('response_status', 404)
+            ->get();
+
+        $this->assertCount(1, $logs);
+        $this->assertSame('auth', $logs[0]->category);
+        $this->assertSame($this->empA->id, (int) $logs[0]->user_id);
+        $content = json_decode((string) $logs[0]->content, true);
+        $this->assertSame('resource belongs to another user', $content['mfa_meta']['detail'] ?? null);
+    }
 }
