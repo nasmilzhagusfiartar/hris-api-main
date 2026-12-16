@@ -34,10 +34,94 @@ class EmployeeImportService
     public const MAX_ROWS = 1000;
 
     /**
-     * Ordered template columns (deliberately NO password column).
+     * Ordered friendly Indonesian template headers (deliberately NO password column).
      *
      * @var array<int, string>
      */
+    public const TEMPLATE_HEADERS = [
+        'Nama Lengkap',
+        'Email',
+        'Peran',
+        'NIK',
+        'No. HP',
+        'Tanggal Lahir',
+        'Jenis Kelamin',
+        'Tempat Lahir',
+        'Alamat',
+        'Kota',
+        'Kode Pos',
+        'Lokasi',
+        'Jabatan',
+        'Jenis Karyawan',
+        'Lokasi Kerja',
+        'Tanggal Masuk',
+        'Gaji Bulanan',
+        'Level Keahlian',
+        'No. Rekening BCA',
+        'Nama Pemilik Rekening',
+        'Tipe Rekening',
+        'Nama Vendor',
+    ];
+
+    /**
+     * Map both friendly Indonesian headers and legacy technical headers to canonical keys.
+     *
+     * @var array<string, string>
+     */
+    private const HEADER_MAP = [
+        'nama lengkap' => 'name',
+        'nama' => 'name',
+        'name' => 'name',
+        'email' => 'email',
+        'peran' => 'role',
+        'role' => 'role',
+        'nik' => 'identity_number',
+        'identity_number' => 'identity_number',
+        'no. hp' => 'phone',
+        'no hp' => 'phone',
+        'phone' => 'phone',
+        'tanggal lahir' => 'date_of_birth',
+        'date_of_birth' => 'date_of_birth',
+        'jenis kelamin' => 'gender',
+        'gender' => 'gender',
+        'tempat lahir' => 'place_of_birth',
+        'place_of_birth' => 'place_of_birth',
+        'alamat' => 'address',
+        'address' => 'address',
+        'kota' => 'city',
+        'city' => 'city',
+        'kode pos' => 'postal_code',
+        'postal_code' => 'postal_code',
+        'lokasi' => 'location',
+        'nama lokasi' => 'location',
+        'store_code' => 'location',
+        'location' => 'location',
+        'jabatan' => 'job_title',
+        'job_title' => 'job_title',
+        'jenis karyawan' => 'employment_type',
+        'employment_type' => 'employment_type',
+        'lokasi kerja' => 'work_location',
+        'work_location' => 'work_location',
+        'tanggal masuk' => 'start_date',
+        'start_date' => 'start_date',
+        'gaji bulanan' => 'monthly_salary',
+        'monthly_salary' => 'monthly_salary',
+        'level keahlian' => 'skill_level',
+        'skill_level' => 'skill_level',
+        'bank_name' => 'bank_name',
+        'no. rekening bca' => 'account_number',
+        'no rekening bca' => 'account_number',
+        'no. rekening' => 'account_number',
+        'account_number' => 'account_number',
+        'nama pemilik rekening' => 'account_holder_name',
+        'account_holder_name' => 'account_holder_name',
+        'tipe rekening' => 'account_type',
+        'account_type' => 'account_type',
+        'team_name' => 'team_name',
+        'nama vendor' => 'vendor_name',
+        'vendor_name' => 'vendor_name',
+    ];
+
     public const COLUMNS = [
         'name',
         'email',
@@ -68,21 +152,21 @@ class EmployeeImportService
     ) {}
 
     /**
-     * Build the .xlsx import template binary with Employees + Reference sheets and dropdown validations.
+     * Build the .xlsx import template binary with Data Karyawan + Referensi + Petunjuk sheets and dropdown validations.
      */
     public function generateTemplateBinary(): string
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Employees');
+        $sheet->setTitle('Data Karyawan');
 
         // Header row (NO password column) styled with Toys City red header + freeze pane
-        foreach (self::COLUMNS as $idx => $colName) {
+        foreach (self::TEMPLATE_HEADERS as $idx => $colLabel) {
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
-            $sheet->setCellValue("{$colLetter}1", $colName);
+            $sheet->setCellValue("{$colLetter}1", $colLabel);
             $sheet->getColumnDimension($colLetter)->setAutoSize(true);
         }
-        $lastColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count(self::COLUMNS));
+        $lastColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count(self::TEMPLATE_HEADERS));
         $sheet->getStyle("A1:{$lastColLetter}1")->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => [
@@ -90,68 +174,81 @@ class EmployeeImportService
                 'startColor' => ['rgb' => 'B91C1C'],
             ],
         ]);
-        $sheet->getRowDimension(1)->setRowHeight(22);
+        $sheet->getRowDimension(1)->setRowHeight(24);
         $sheet->freezePane('A2');
 
-        // Reference Sheet
+        // Referensi Sheet (friendly labels for dropdowns)
         $refSheet = $spreadsheet->createSheet();
-        $refSheet->setTitle('Reference');
+        $refSheet->setTitle('Referensi');
 
-        $stores = Store::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name', 'type']);
-        $teams = Team::query()->with('store:id,code')->orderBy('name')->get(['id', 'name', 'store_id']);
+        $stores = Store::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'type']);
+        $vendors = JobInformation::query()
+            ->whereRaw("LOWER(employment_type) = 'vendor'")
+            ->whereNotNull('vendor_name')
+            ->where('vendor_name', '!=', '')
+            ->distinct()
+            ->orderBy('vendor_name')
+            ->pluck('vendor_name')
+            ->map(fn ($v) => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
 
-        $refSheet->setCellValue('A1', 'store_code');
-        $refSheet->setCellValue('B1', 'store_name');
-        $refSheet->setCellValue('C1', 'store_type');
-        $refSheet->setCellValue('E1', 'team_store_code');
-        $refSheet->setCellValue('F1', 'team_name');
-        $refSheet->setCellValue('H1', 'roles');
-        $refSheet->setCellValue('I1', 'gender');
-        $refSheet->setCellValue('J1', 'employment_type');
-        $refSheet->setCellValue('K1', 'work_location');
-        $refSheet->setCellValue('L1', 'skill_level');
-        $refSheet->setCellValue('M1', 'account_type');
+        $refSheet->setCellValue('A1', 'Lokasi Aktif');
+        $refSheet->setCellValue('B1', 'Tipe Lokasi');
+        $refSheet->setCellValue('D1', 'Peran');
+        $refSheet->setCellValue('E1', 'Jenis Kelamin');
+        $refSheet->setCellValue('F1', 'Jenis Karyawan');
+        $refSheet->setCellValue('G1', 'Lokasi Kerja');
+        $refSheet->setCellValue('H1', 'Level Keahlian');
+        $refSheet->setCellValue('I1', 'Tipe Rekening');
+        $refSheet->setCellValue('J1', 'Nama Vendor');
 
         foreach ($stores as $i => $s) {
             $r = $i + 2;
-            $refSheet->setCellValue("A{$r}", $s->code);
-            $refSheet->setCellValue("B{$r}", $s->name);
-            $refSheet->setCellValue("C{$r}", $s->type);
+            $refSheet->setCellValue("A{$r}", $s->name);
+            $refSheet->setCellValue("B{$r}", $s->type === Store::TYPE_HEAD_OFFICE ? 'Head Office' : 'Toko');
         }
 
-        foreach ($teams as $i => $t) {
-            $r = $i + 2;
-            $refSheet->setCellValue("E{$r}", $t->store?->code ?? '');
-            $refSheet->setCellValue("F{$r}", $t->name);
-        }
-
-        $enumLists = [
-            'H' => ['employee', 'manager', 'hr', 'finance'],
-            'I' => array_column(Gender::cases(), 'value'),
-            'J' => array_column(EmploymentType::cases(), 'value'),
-            'K' => array_column(WorkLocation::cases(), 'value'),
-            'L' => array_column(SkillLevel::cases(), 'value'),
-            'M' => array_column(AccountType::cases(), 'value'),
+        $friendlyLists = [
+            'D' => ['Employee', 'Manager', 'HR', 'Finance'],
+            'E' => ['Laki-laki', 'Perempuan'],
+            'F' => ['Full Time', 'Part Time', 'Kontrak', 'Magang', 'Vendor'],
+            'G' => ['Kantor', 'Toko', 'Remote', 'Hybrid'],
+            'H' => ['Pemula', 'Menengah', 'Mahir', 'Ahli'],
+            'I' => ['Tabungan', 'Giro'],
         ];
 
-        foreach ($enumLists as $col => $values) {
+        foreach ($friendlyLists as $col => $values) {
             foreach ($values as $i => $val) {
                 $refSheet->setCellValue($col.($i + 2), $val);
             }
         }
 
-        // Apply Excel list validations on rows 2..200 of Employees sheet
+        foreach ($vendors as $i => $vendorName) {
+            $refSheet->setCellValue('J'.($i + 2), $vendorName);
+        }
+
+        foreach (['A', 'B', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] as $col) {
+            $refSheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        // Apply Excel list validations on rows 2..200 of Data Karyawan sheet
         $validations = [
-            'C' => 'Reference!$H$2:$H$5', // role
-            'G' => 'Reference!$I$2:$I$'.(count($enumLists['I']) + 1), // gender
-            'N' => 'Reference!$J$2:$J$'.(count($enumLists['J']) + 1), // employment_type
-            'O' => 'Reference!$K$2:$K$'.(count($enumLists['K']) + 1), // work_location
-            'R' => 'Reference!$L$2:$L$'.(count($enumLists['L']) + 1), // skill_level
-            'U' => 'Reference!$M$2:$M$'.(count($enumLists['M']) + 1), // account_type
+            'C' => 'Referensi!$D$2:$D$'.(count($friendlyLists['D']) + 1), // Peran
+            'G' => 'Referensi!$E$2:$E$'.(count($friendlyLists['E']) + 1), // Jenis Kelamin
+            'N' => 'Referensi!$F$2:$F$'.(count($friendlyLists['F']) + 1), // Jenis Karyawan
+            'O' => 'Referensi!$G$2:$G$'.(count($friendlyLists['G']) + 1), // Lokasi Kerja
+            'R' => 'Referensi!$H$2:$H$'.(count($friendlyLists['H']) + 1), // Level Keahlian
+            'U' => 'Referensi!$I$2:$I$'.(count($friendlyLists['I']) + 1), // Tipe Rekening
         ];
 
         if ($stores->count() > 0) {
-            $validations['L'] = 'Reference!$A$2:$A$'.($stores->count() + 1); // store_code
+            $validations['L'] = 'Referensi!$A$2:$A$'.($stores->count() + 1); // Lokasi (Nama Lokasi)
+        }
+        if (count($vendors) > 0) {
+            $validations['V'] = 'Referensi!$J$2:$J$'.(count($vendors) + 1); // Nama Vendor
         }
 
         foreach ($validations as $col => $formula) {
@@ -165,30 +262,30 @@ class EmployeeImportService
             }
         }
 
-        // Example row on row 2 (using 10-digit BCA account number)
-        $exampleStoreCode = $stores->first()?->code ?? '01';
+        // Example row on row 2 (using readable store name & Indonesian labels)
+        $exampleStoreName = $stores->first()?->name ?? 'Head Office';
         $exampleRow = [
             'Contoh Karyawan',
             'contoh.karyawan@hip.co.id',
-            'employee',
+            'Employee',
             '9901010101900099',
             '081200009999',
             '1995-08-17',
-            'male',
+            'Laki-laki',
             'Bekasi',
             'Jl. Contoh No. 1, Bekasi',
             'Bekasi',
             '17411',
-            $exampleStoreCode,
+            $exampleStoreName,
             'Kasir',
-            'full_time',
-            'store',
+            'Full Time',
+            'Toko',
             '2026-01-15',
             5500000,
-            'intermediate',
+            'Menengah',
             '0001234567',
             'Contoh Karyawan',
-            'savings',
+            'Tabungan',
             '',
         ];
         foreach ($exampleRow as $idx => $val) {
@@ -205,20 +302,21 @@ class EmployeeImportService
         $guideSheet->setTitle('Petunjuk');
         $guideRows = [
             [config('company.name', 'PT Toys City').' — PANDUAN IMPORT DATA KARYAWAN'],
-            ['1. Isi data karyawan mulai baris ke-2 pada sheet "Employees" (hapus/ganti baris contoh terlebih dahulu). Jangan mengubah nama kolom di baris 1.'],
-            ['2. Template ini SENGAJA tidak menyertakan kolom password. Sistem akan membuat password sementara secara otomatis setelah import berhasil.'],
-            ['3. Gunakan nilai referensi yang valid dari sheet "Reference" (role, store_code, gender, employment_type, work_location, skill_level, account_type).'],
-            ['4. Format tanggal wajib YYYY-MM-DD (contoh: 1995-08-17 atau 2026-01-15).'],
-            ['5. Kolom monthly_salary diisi angka saja tanpa titik/koma atau simbol "Rp" (contoh: 5500000).'],
-            ['6. Bank karyawan otomatis menggunakan BCA. Kolom account_number wajib 10 digit angka (contoh: 0001234567).'],
-            ['7. Karyawan bertipe "vendor" tetap dapat diimport; vendor dikecualikan dari payroll tetapi tetap memiliki hak cuti yang sama.'],
+            ['1. Isi data karyawan mulai baris ke-2 pada sheet "Data Karyawan" (hapus atau timpa baris contoh terlebih dahulu). Jangan mengubah judul kolom di baris 1.'],
+            ['2. Template ini tidak menyertakan kolom password. Sistem akan membuat password sementara otomatis setelah import berhasil.'],
+            ['3. Pilih nilai dari dropdown yang tersedia pada kolom Peran, Jenis Kelamin, Lokasi, Jenis Karyawan, Lokasi Kerja, Level Keahlian, Tipe Rekening, dan Nama Vendor.'],
+            ['4. Kolom Lokasi diisi NAMA lokasi aktif sesuai daftar di sheet "Referensi" (contoh: "Toys City Pondok Indah Mall" atau "Head Office").'],
+            ['5. Format Tanggal Lahir dan Tanggal Masuk wajib YYYY-MM-DD (contoh: 1995-08-17 atau 2026-01-15).'],
+            ['6. Kolom Gaji Bulanan diisi angka saja tanpa titik, koma, atau simbol "Rp" (contoh: 5500000). Untuk karyawan Vendor boleh dikosongkan.'],
+            ['7. Bank karyawan otomatis menggunakan BCA. No. Rekening BCA wajib tepat 10 digit angka (contoh: 0001234567).'],
+            ['8. Untuk karyawan Vendor, pilih Jenis Karyawan = "Vendor" dan isi kolom Nama Vendor (contoh: MAP, Emway).'],
         ];
         foreach ($guideRows as $i => $row) {
             $r = $i + 1;
             $guideSheet->setCellValue("A{$r}", $row[0]);
         }
         $guideSheet->getStyle('A1')->getFont()->setBold(true)->setSize(12);
-        $guideSheet->getColumnDimension('A')->setWidth(110);
+        $guideSheet->getColumnDimension('A')->setWidth(115);
 
         $spreadsheet->setActiveSheetIndex(0);
 
@@ -291,11 +389,11 @@ class EmployeeImportService
             throw new \InvalidArgumentException('Maximum '.self::MAX_ROWS.' rows per import exceeded.');
         }
 
-        // Lookup maps for validation
-        $storesByCode = Store::query()
-            ->where('is_active', true)
-            ->get()
-            ->keyBy(fn (Store $s) => strtoupper(trim($s->code)));
+        // Lookup maps for validation (match active stores by name case-insensitively, plus legacy code fallback)
+        $activeStores = Store::query()->where('is_active', true)->orderBy('name')->get();
+        $storesByName = $activeStores->keyBy(fn (Store $s) => mb_strtolower(trim($s->name)));
+        $storesByCode = $activeStores->keyBy(fn (Store $s) => strtoupper(trim($s->code)));
+        $sampleStoreName = $activeStores->first()?->name ?? 'Toys City Pondok Indah Mall';
 
         $existingEmails = User::withTrashed()->pluck('email')->map(fn ($e) => strtolower(trim((string) $e)))->flip()->all();
         $existingNiks = EmployeeProfile::withTrashed()->pluck('identity_number')->map(fn ($v) => trim((string) $v))->flip()->all();
@@ -306,8 +404,35 @@ class EmployeeImportService
         $allowedEmpTypes = array_column(EmploymentType::cases(), 'value');
         $allowedWorkLocs = array_column(WorkLocation::cases(), 'value');
         $allowedSkillLevels = array_column(SkillLevel::cases(), 'value');
-        $allowedBanks = array_column(BankName::cases(), 'value');
         $allowedAccTypes = array_column(AccountType::cases(), 'value');
+
+        $genderMap = [
+            'laki-laki' => 'male', 'laki laki' => 'male', 'pria' => 'male', 'male' => 'male', 'l' => 'male',
+            'perempuan' => 'female', 'wanita' => 'female', 'female' => 'female', 'p' => 'female',
+        ];
+        $empTypeMap = [
+            'full time' => 'full_time', 'full-time' => 'full_time', 'full_time' => 'full_time', 'tetap' => 'full_time',
+            'part time' => 'part_time', 'part-time' => 'part_time', 'part_time' => 'part_time', 'paruh waktu' => 'part_time',
+            'kontrak' => 'contract', 'contract' => 'contract',
+            'magang' => 'intern', 'intern' => 'intern',
+            'vendor' => 'vendor',
+        ];
+        $workLocMap = [
+            'kantor' => 'office', 'office' => 'office', 'head office' => 'office',
+            'toko' => 'store', 'store' => 'store',
+            'remote' => 'remote',
+            'hybrid' => 'hybrid',
+        ];
+        $skillMap = [
+            'pemula' => 'beginner', 'beginner' => 'beginner',
+            'menengah' => 'intermediate', 'intermediate' => 'intermediate',
+            'mahir' => 'advanced', 'advanced' => 'advanced',
+            'ahli' => 'expert', 'expert' => 'expert',
+        ];
+        $accTypeMap = [
+            'tabungan' => 'savings', 'savings' => 'savings', 'saving' => 'savings',
+            'giro' => 'checking', 'checking' => 'checking', 'current' => 'checking',
+        ];
 
         $maxBirthDate = now()->subYears(15)->toDateString();
 
@@ -321,132 +446,147 @@ class EmployeeImportService
         foreach ($nonEmptyRows as $entry) {
             $rowNumber = $entry['row_number'];
             $assoc = [];
-            foreach ($headers as $colIdx => $colName) {
-                if ($colName === '' || $colName === 'password') {
+            foreach ($headers as $colIdx => $rawColName) {
+                $normalizedHeader = preg_replace('/\s+/', ' ', strtolower(trim((string) $rawColName)));
+                if ($normalizedHeader === '' || $normalizedHeader === 'password') {
                     continue;
                 }
+                $canonicalKey = self::HEADER_MAP[$normalizedHeader] ?? $normalizedHeader;
                 $rawVal = $entry['values'][$colIdx] ?? null;
-                $assoc[$colName] = $this->sanitizeCellValue($colName, $rawVal);
+                $assoc[$canonicalKey] = $this->sanitizeCellValue($canonicalKey, $rawVal);
             }
 
             $reasons = [];
 
             $name = $assoc['name'] ?? '';
             $email = strtolower($assoc['email'] ?? '');
-            $role = strtolower($assoc['role'] ?? 'employee');
+            $rowLabel = $email !== '' ? "Baris {$rowNumber} ({$email})" : "Baris {$rowNumber}";
+
+            $roleRaw = strtolower(trim($assoc['role'] ?? 'employee'));
+            $role = $roleRaw === '' ? 'employee' : $roleRaw;
             $nik = $assoc['identity_number'] ?? '';
             $phone = PhoneNumberHelper::normalize($assoc['phone'] ?? '');
             $dob = $this->normalizeDate($assoc['date_of_birth'] ?? '');
-            $gender = strtolower($assoc['gender'] ?? '');
+            $genderRaw = strtolower(trim($assoc['gender'] ?? ''));
+            $gender = $genderMap[$genderRaw] ?? $genderRaw;
             $pob = $assoc['place_of_birth'] ?? '';
             $address = $assoc['address'] ?? '';
             $city = $assoc['city'] ?? '';
             $postalCode = $assoc['postal_code'] ?? '';
-            $storeCode = strtoupper($assoc['store_code'] ?? '');
+            $locationInput = trim((string) ($assoc['location'] ?? ($assoc['store_code'] ?? '')));
             $jobTitle = $assoc['job_title'] ?? '';
-            $empType = strtolower($assoc['employment_type'] ?? 'full_time');
-            $workLoc = strtolower($assoc['work_location'] ?? 'office');
+            $empTypeRaw = strtolower(trim($assoc['employment_type'] ?? 'full_time'));
+            $empType = $empTypeMap[$empTypeRaw] ?? $empTypeRaw;
+            $workLocRaw = strtolower(trim($assoc['work_location'] ?? 'office'));
+            $workLoc = $workLocMap[$workLocRaw] ?? $workLocRaw;
             $startDate = $this->normalizeDate($assoc['start_date'] ?? '');
             $salaryRaw = $assoc['monthly_salary'] ?? '';
             $salary = $salaryRaw === '' ? 0 : (is_numeric($salaryRaw) ? (float) $salaryRaw : -1);
-            $skillLevel = strtolower($assoc['skill_level'] ?? 'intermediate');
-            $bankName = strtolower($assoc['bank_name'] ?? '');
+            $skillRaw = strtolower(trim($assoc['skill_level'] ?? 'intermediate'));
+            $skillLevel = $skillMap[$skillRaw] ?? $skillRaw;
+            $bankName = strtolower(trim($assoc['bank_name'] ?? ''));
             $accountNumber = $assoc['account_number'] ?? '';
             $accountHolder = $assoc['account_holder_name'] ?? $name;
-            $accountType = strtolower($assoc['account_type'] ?? 'savings');
+            $accTypeRaw = strtolower(trim($assoc['account_type'] ?? 'savings'));
+            $accountType = $accTypeMap[$accTypeRaw] ?? $accTypeRaw;
             $teamName = $assoc['team_name'] ?? '';
             $vendorName = $assoc['vendor_name'] ?? '';
 
             if ($name === '') {
-                $reasons[] = 'Name is required.';
+                $reasons[] = "{$rowLabel}: Nama Lengkap wajib diisi.";
             }
             if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $reasons[] = 'Valid email is required.';
+                $reasons[] = "{$rowLabel}: Alamat Email tidak valid.";
             } elseif (isset($existingEmails[$email])) {
-                $reasons[] = 'Email already exists in system.';
+                $reasons[] = "{$rowLabel}: Email sudah terdaftar di sistem.";
             } elseif (isset($seenEmails[$email])) {
-                $reasons[] = 'Duplicate email in uploaded file.';
+                $reasons[] = "{$rowLabel}: Email duplikat di dalam file yang diunggah.";
             }
 
             if ($role === 'admin' || $role === 'super-admin' || ! in_array($role, $allowedRoles, true)) {
-                $reasons[] = "Role '{$role}' is not allowed for import.";
+                $reasons[] = "{$rowLabel}: Peran '{$role}' tidak diizinkan untuk import. Pilih Employee, Manager, HR, atau Finance.";
             }
 
             if ($nik === '' || strlen($nik) > 20) {
-                $reasons[] = 'Identity number (NIK) is required (max 20 chars).';
+                $reasons[] = "{$rowLabel}: NIK wajib diisi (maksimal 20 karakter).";
             } elseif (isset($existingNiks[$nik])) {
-                $reasons[] = 'Identity number (NIK) already exists in system.';
+                $reasons[] = "{$rowLabel}: NIK sudah terdaftar di sistem.";
             } elseif (isset($seenNiks[$nik])) {
-                $reasons[] = 'Duplicate identity number (NIK) in uploaded file.';
+                $reasons[] = "{$rowLabel}: NIK duplikat di dalam file yang diunggah.";
             }
 
             if ($phone === '' || preg_match(PhoneNumberHelper::INDONESIAN_MOBILE_REGEX, $phone) !== 1) {
-                $reasons[] = 'Phone must be a valid Indonesian mobile number (08xxxxxxxxxx).';
+                $reasons[] = "{$rowLabel}: No. HP harus berupa nomor seluler Indonesia yang valid (contoh: 081234567890).";
             }
 
             if ($dob === null) {
-                $reasons[] = 'Valid date_of_birth (YYYY-MM-DD) is required.';
+                $reasons[] = "{$rowLabel}: Tanggal Lahir wajib diisi dengan format YYYY-MM-DD (contoh: 1995-08-17).";
             } elseif ($dob > $maxBirthDate) {
-                $reasons[] = 'Employee must be at least 15 years old.';
+                $reasons[] = "{$rowLabel}: Usia karyawan minimal 15 tahun.";
             }
 
             if (! in_array($gender, $allowedGenders, true)) {
-                $reasons[] = 'Gender must be one of: '.implode(', ', $allowedGenders).'.';
+                $reasons[] = "{$rowLabel}: Jenis Kelamin tidak valid. Pilih Laki-laki atau Perempuan.";
             }
 
             if ($pob === '') {
-                $reasons[] = 'place_of_birth is required.';
+                $reasons[] = "{$rowLabel}: Tempat Lahir wajib diisi.";
             }
             if ($address === '') {
-                $reasons[] = 'address is required.';
+                $reasons[] = "{$rowLabel}: Alamat wajib diisi.";
             }
             if ($city === '') {
-                $reasons[] = 'city is required.';
+                $reasons[] = "{$rowLabel}: Kota wajib diisi.";
             }
             if ($postalCode === '') {
-                $reasons[] = 'postal_code is required.';
+                $reasons[] = "{$rowLabel}: Kode Pos wajib diisi.";
             }
 
             /** @var Store|null $store */
-            $store = $storeCode !== '' ? ($storesByCode[$storeCode] ?? null) : null;
+            $store = null;
+            if ($locationInput !== '') {
+                $store = $storesByName[mb_strtolower($locationInput)]
+                    ?? $storesByCode[strtoupper($locationInput)]
+                    ?? null;
+            }
             if (! $store) {
-                $reasons[] = "Active location store_code '{$storeCode}' not found.";
+                $reasons[] = "{$rowLabel}: Lokasi '{$locationInput}' tidak ditemukan. Pilih lokasi dari daftar, misalnya '{$sampleStoreName}'.";
             } elseif (in_array($role, ['hr', 'finance'], true) && $store->type !== Store::TYPE_HEAD_OFFICE) {
-                $reasons[] = 'HR and Finance roles can only be assigned to Head Office locations.';
+                $reasons[] = "{$rowLabel}: Peran HR dan Finance hanya dapat ditempatkan di lokasi Head Office.";
             }
 
             if ($jobTitle === '') {
-                $reasons[] = 'job_title is required.';
+                $reasons[] = "{$rowLabel}: Jabatan wajib diisi.";
             }
             if (! in_array($empType, $allowedEmpTypes, true)) {
-                $reasons[] = 'employment_type must be one of: '.implode(', ', $allowedEmpTypes).'.';
+                $reasons[] = "{$rowLabel}: Jenis Karyawan tidak valid. Pilih Full Time, Part Time, Kontrak, Magang, atau Vendor.";
             }
             if (! in_array($workLoc, $allowedWorkLocs, true)) {
-                $reasons[] = 'work_location must be one of: '.implode(', ', $allowedWorkLocs).'.';
+                $reasons[] = "{$rowLabel}: Lokasi Kerja tidak valid. Pilih Kantor, Toko, Remote, atau Hybrid.";
             }
             if ($startDate === null) {
-                $reasons[] = 'Valid start_date (YYYY-MM-DD) is required.';
+                $reasons[] = "{$rowLabel}: Tanggal Masuk wajib diisi dengan format YYYY-MM-DD (contoh: 2026-01-15).";
             }
             if ($salary < 0) {
-                $reasons[] = 'monthly_salary must be a non-negative number.';
+                $reasons[] = "{$rowLabel}: Gaji Bulanan harus berupa angka positif tanpa simbol mata uang.";
             }
             if ($skillLevel !== '' && ! in_array($skillLevel, $allowedSkillLevels, true)) {
-                $reasons[] = 'skill_level must be one of: '.implode(', ', $allowedSkillLevels).'.';
+                $reasons[] = "{$rowLabel}: Level Keahlian tidak valid. Pilih Pemula, Menengah, Mahir, atau Ahli.";
             }
             if ($bankName !== '' && $bankName !== BankName::BCA->value) {
-                $reasons[] = 'Only BCA bank accounts are supported.';
+                $reasons[] = "{$rowLabel}: Hanya rekening bank BCA yang didukung.";
             }
             if ($accountNumber !== '') {
                 if (! preg_match('/^\d{10}$/', $accountNumber)) {
-                    $reasons[] = 'BCA account_number must be exactly 10 numeric digits.';
+                    $reasons[] = "{$rowLabel}: No. Rekening BCA harus tepat 10 digit angka.";
                 } elseif (isset($existingAccounts[$accountNumber])) {
-                    $reasons[] = 'Bank account_number already exists in system.';
+                    $reasons[] = "{$rowLabel}: No. Rekening BCA sudah terdaftar di sistem.";
                 } elseif (isset($seenAccounts[$accountNumber])) {
-                    $reasons[] = 'Duplicate bank account_number in uploaded file.';
+                    $reasons[] = "{$rowLabel}: No. Rekening BCA duplikat di dalam file yang diunggah.";
                 }
             }
             if ($accountType !== '' && ! in_array($accountType, $allowedAccTypes, true)) {
-                $reasons[] = 'account_type must be one of: '.implode(', ', $allowedAccTypes).'.';
+                $reasons[] = "{$rowLabel}: Tipe Rekening tidak valid. Pilih Tabungan atau Giro.";
             }
 
             if (! empty($reasons)) {

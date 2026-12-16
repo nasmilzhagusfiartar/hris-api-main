@@ -53,12 +53,15 @@ class EmployeeImportTest extends TestCase
 
         try {
             $spreadsheet = IOFactory::load($tmpPath);
-            $this->assertNotNull($spreadsheet->getSheetByName('Employees'));
-            $this->assertNotNull($spreadsheet->getSheetByName('Reference'));
+            $this->assertNotNull($spreadsheet->getSheetByName('Data Karyawan'));
+            $this->assertNotNull($spreadsheet->getSheetByName('Referensi'));
+            $this->assertNotNull($spreadsheet->getSheetByName('Petunjuk'));
 
-            $headers = $spreadsheet->getSheetByName('Employees')->toArray()[0];
-            $this->assertContains('name', $headers);
-            $this->assertContains('email', $headers);
+            $headers = $spreadsheet->getSheetByName('Data Karyawan')->toArray()[0];
+            $this->assertContains('Nama Lengkap', $headers);
+            $this->assertContains('Email', $headers);
+            $this->assertContains('Lokasi', $headers);
+            $this->assertNotContains('store_code', $headers);
             $this->assertNotContains('password', $headers);
         } finally {
             @unlink($tmpPath);
@@ -103,10 +106,12 @@ class EmployeeImportTest extends TestCase
 
         $importToken = $previewRes->json('data.import_token');
 
-        // Error CSV downloadable
-        $this->get("/api/v1/employees/import/{$importToken}/errors")
+        // Error CSV downloadable with friendly Indonesian messages (no technical column names)
+        $errorCsv = $this->get("/api/v1/employees/import/{$importToken}/errors")
             ->assertOk()
-            ->assertSee('Duplicate email in uploaded file');
+            ->assertSee('Email duplikat di dalam file')
+            ->assertSee("Lokasi 'UNKNOWN' tidak ditemukan", false);
+        $this->assertStringNotContainsString('store_code', (string) $errorCsv->getContent());
 
         // Commit valid rows
         $commitRes = $this->postJson('/api/v1/employees/import/commit', [
@@ -136,6 +141,32 @@ class EmployeeImportTest extends TestCase
 
         $this->get("/api/v1/employees/import/{$credToken}/credentials")
             ->assertStatus(404);
+    }
+
+    public function test_preview_accepts_friendly_indonesian_headers_location_name_and_readable_labels(): void
+    {
+        $hr = User::factory()->create(['email' => 'hr-id@example.com']);
+        $hr->syncRoles(['hr']);
+        Sanctum::actingAs($hr);
+
+        $header = implode(',', [
+            'Nama Lengkap', 'Email', 'Peran', 'NIK', 'No. HP', 'Tanggal Lahir', 'Jenis Kelamin',
+            'Tempat Lahir', 'Alamat', 'Kota', 'Kode Pos', 'Lokasi', 'Jabatan',
+            'Jenis Karyawan', 'Lokasi Kerja', 'Tanggal Masuk', 'Gaji Bulanan', 'Level Keahlian',
+            'No. Rekening BCA', 'Nama Pemilik Rekening', 'Tipe Rekening', 'Nama Vendor',
+        ]);
+        $row = 'Siti Rahma,siti.rahma@hip.co.id,Employee,3171000011119999,081234569999,1996-04-12,Perempuan,Jakarta,Jl. Sudirman 10,Jakarta,10220,head office,HR Staff,Full Time,Kantor,2026-01-10,6000000,Menengah,1234567890,Siti Rahma,Tabungan,';
+
+        $file = UploadedFile::fake()->createWithContent('karyawan.csv', $header."\n".$row);
+
+        $res = $this->postJson('/api/v1/employees/import/preview', ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('data.summary.valid_count', 1)
+            ->assertJsonPath('data.summary.invalid_count', 0)
+            ->assertJsonPath('data.preview_rows.0.store_name', 'Head Office')
+            ->assertJsonPath('data.preview_rows.0.employment_type', 'full_time');
+
+        $this->assertNotEmpty($res->json('data.import_token'));
     }
 
     public function test_unauthorized_roles_receive_403_on_employee_import(): void
