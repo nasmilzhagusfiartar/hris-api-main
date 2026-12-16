@@ -8,6 +8,7 @@ use App\Helpers\UserAgentParser;
 use App\Http\Resources\AuditLogResource;
 use App\Http\Resources\PaginateResource;
 use App\Models\User;
+use App\Services\AuditQueryParser;
 use App\Services\MfaAuditLogger;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
@@ -59,7 +60,8 @@ class AuditLogController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $validated = $request->validate([
-            'search' => 'nullable|string|max:150',
+            'search' => 'nullable|string|max:300',
+            'q' => 'nullable|string|max:300',
             'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'user_id' => 'nullable|integer|min:1',
@@ -129,7 +131,8 @@ class AuditLogController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'format' => 'nullable|string|in:xlsx',
-            'search' => 'nullable|string|max:150',
+            'search' => 'nullable|string|max:300',
+            'q' => 'nullable|string|max:300',
             'activity_type' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'action' => 'nullable|string|in:'.self::ALLOWED_ACTIVITIES,
             'user_id' => 'nullable|integer|min:1',
@@ -269,7 +272,9 @@ class AuditLogController extends Controller implements HasMiddleware
      */
     private function buildFilteredQuery(array $validated): Builder
     {
-        $search = isset($validated['search']) ? trim((string) $validated['search']) : '';
+        $search = isset($validated['q']) && trim((string) $validated['q']) !== ''
+            ? trim((string) $validated['q'])
+            : (isset($validated['search']) ? trim((string) $validated['search']) : '');
         $activityType = $validated['activity_type'] ?? ($validated['action'] ?? 'all');
         $startDate = $validated['start_date'] ?? null;
         $endDate = $validated['end_date'] ?? null;
@@ -321,33 +326,7 @@ class AuditLogController extends Controller implements HasMiddleware
         }
 
         if ($search !== '') {
-            $like = '%'.$search.'%';
-
-            $matchingUserIds = User::withTrashed()
-                ->where('name', 'like', $like)
-                ->orWhere('email', 'like', $like)
-                ->pluck('id')
-                ->all();
-
-            $nameExpr = $this->jsonVal('$.user.name');
-            $emailExpr = $this->jsonVal('$.user.email');
-            $payloadEmailExpr = $this->jsonVal('$.payload.email');
-            $ipExpr = $this->jsonVal('$.ip_address');
-            $uriExpr = $this->jsonVal('$.uri');
-            $userIdExpr = $this->jsonInt('$.user.id');
-
-            $query->where(function (Builder $q) use ($like, $matchingUserIds, $nameExpr, $emailExpr, $payloadEmailExpr, $ipExpr, $uriExpr, $userIdExpr) {
-                $q->whereRaw("LOWER({$nameExpr}) LIKE LOWER(?)", [$like])
-                    ->orWhereRaw("LOWER({$emailExpr}) LIKE LOWER(?)", [$like])
-                    ->orWhereRaw("LOWER({$payloadEmailExpr}) LIKE LOWER(?)", [$like])
-                    ->orWhereRaw("LOWER({$ipExpr}) LIKE LOWER(?)", [$like])
-                    ->orWhereRaw("LOWER({$uriExpr}) LIKE LOWER(?)", [$like]);
-
-                if (! empty($matchingUserIds)) {
-                    $placeholders = implode(',', array_fill(0, count($matchingUserIds), '?'));
-                    $q->orWhereRaw("{$userIdExpr} IN ({$placeholders})", $matchingUserIds);
-                }
-            });
+            AuditQueryParser::apply($query, $search);
         }
 
         if ($activityType && $activityType !== 'all') {
