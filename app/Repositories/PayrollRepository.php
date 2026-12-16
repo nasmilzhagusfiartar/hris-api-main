@@ -361,52 +361,77 @@ class PayrollRepository implements PayrollRepositoryInterface
 
     public function getStatistics()
     {
-        $currentMonth = now()->startOfMonth();
-        $lastMonth = now()->subMonth()->startOfMonth();
+        $currentYear = now('Asia/Jakarta')->year;
 
-        // Current month payroll
-        $currentPayroll = Payroll::where('salary_month', $currentMonth->format('Y-m-d'))->first();
-        $lastPayroll = Payroll::where('salary_month', $lastMonth->format('Y-m-d'))->first();
+        // Latest non-deleted payroll period (by period_end / salary_month descending)
+        $latestPayroll = Payroll::query()
+            ->orderByDesc('period_end')
+            ->orderByDesc('salary_month')
+            ->orderByDesc('id')
+            ->first();
 
-        $totalEmployeesCurrentMonth = $currentPayroll
-            ? $currentPayroll->payrollDetails()->count()
-            : 0;
+        $latestPayload = null;
+        if ($latestPayroll) {
+            $latestStats = $latestPayroll->payrollDetails()
+                ->selectRaw('COUNT(*) as employee_count, COALESCE(SUM(final_salary), 0) as total_amount')
+                ->first();
 
-        $totalSalaryCurrentMonth = $currentPayroll
-            ? $currentPayroll->payrollDetails()->sum('final_salary')
-            : 0;
+            $periodLabel = null;
+            if ($latestPayroll->period_start && $latestPayroll->period_end) {
+                $pStart = Carbon::parse($latestPayroll->period_start);
+                $pEnd = Carbon::parse($latestPayroll->period_end);
+                $periodLabel = $pStart->year === $pEnd->year
+                    ? $pStart->format('d M').' – '.$pEnd->format('d M Y')
+                    : $pStart->format('d M Y').' – '.$pEnd->format('d M Y');
+            } elseif ($latestPayroll->salary_month) {
+                $periodLabel = Carbon::parse($latestPayroll->salary_month)->format('F Y');
+            }
 
-        $totalSalaryLastMonth = $lastPayroll
-            ? $lastPayroll->payrollDetails()->sum('final_salary')
-            : 0;
+            $latestPayload = [
+                'id' => $latestPayroll->id,
+                'period_start' => $latestPayroll->period_start?->format('Y-m-d'),
+                'period_end' => $latestPayroll->period_end?->format('Y-m-d'),
+                'period_label' => $periodLabel,
+                'status' => $latestPayroll->status,
+                'total_amount' => round((float) ($latestStats->total_amount ?? 0), 2),
+                'employee_count' => (int) ($latestStats->employee_count ?? 0),
+            ];
+        }
 
-        $paidPayrolls = Payroll::where('status', 'paid')
-            ->whereYear('salary_month', now()->year)
+        // Draft payrolls (need processing)
+        $draftPayrolls = Payroll::query()
+            ->where('status', Payroll::STATUS_DRAFT)
             ->count();
 
-        $pendingPayrolls = Payroll::where('status', 'pending')
-            ->count();
+        // Paid payrolls in current year + total net amount paid
+        $paidYearIds = Payroll::query()
+            ->where('status', Payroll::STATUS_PAID)
+            ->where(function ($q) use ($currentYear) {
+                $q->whereYear('period_end', $currentYear)
+                    ->orWhere(function ($sub) use ($currentYear) {
+                        $sub->whereNull('period_end')->whereYear('salary_month', $currentYear);
+                    });
+            })
+            ->pluck('id')
+            ->all();
 
-        // Calculate total deductions (difference between original and final salary)
-        $totalDeductions = $currentPayroll
-            ? $currentPayroll->payrollDetails()->selectRaw('SUM(original_salary - final_salary) as total_deductions')->value('total_deductions')
-            : 0;
+        $paidThisYearCount = count($paidYearIds);
+        $paidThisYearTotal = empty($paidYearIds)
+            ? 0.0
+            : (float) PayrollDetail::whereIn('payroll_id', $paidYearIds)->sum('final_salary');
 
         return [
-            'total_payroll' => $totalEmployeesCurrentMonth,
-            'pending_review' => $pendingPayrolls,
-            'finalized' => $paidPayrolls,
-            'total_amount' => round($totalSalaryCurrentMonth, 2),
-            'deductions' => round($totalDeductions ?? 0, 2),
-            // Backward compatibility
-            'total_employees' => $totalEmployeesCurrentMonth,
-            'total_salary_current_month' => round($totalSalaryCurrentMonth, 2),
-            'total_salary_last_month' => round($totalSalaryLastMonth, 2),
-            'salary_change' => $totalSalaryLastMonth > 0
-                ? round((($totalSalaryCurrentMonth - $totalSalaryLastMonth) / $totalSalaryLastMonth) * 100, 1)
-                : 0,
-            'paid_payrolls' => $paidPayrolls,
-            'pending_payrolls' => $pendingPayrolls,
+            'latest_payroll' => $latestPayload,
+            'draft_payrolls' => $draftPayrolls,
+            'paid_this_year' => [
+                'year' => $currentYear,
+                'count' => $paidThisYearCount,
+                'total_amount' => round($paidThisYearTotal, 2),
+            ],
+            // Compatibility keys for FinanceStatistics card
+            'total_amount' => $latestPayload['total_amount'] ?? 0,
+            'paid_payrolls' => $paidThisYearCount,
+            'pending_payrolls' => $draftPayrolls,
         ];
     }
 
