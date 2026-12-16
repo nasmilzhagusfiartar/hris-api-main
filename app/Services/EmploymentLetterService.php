@@ -112,6 +112,14 @@ class EmploymentLetterService
             return '—';
         }
 
+        $isAllLower = mb_strtolower($trimmed, 'UTF-8') === $trimmed;
+        $isAllUpper = mb_strtoupper($trimmed, 'UTF-8') === $trimmed;
+
+        // Preserve mixed-case names and acronyms (e.g. "HRD PT Toys City", "McDonald")
+        if (! $isAllLower && ! $isAllUpper) {
+            return $trimmed;
+        }
+
         return mb_convert_case($trimmed, MB_CASE_TITLE, 'UTF-8');
     }
 

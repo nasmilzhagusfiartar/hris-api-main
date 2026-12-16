@@ -214,9 +214,13 @@ class EmploymentLetterTest extends TestCase
                 ->exists()
         );
 
-        // Title Case helper formats display names without changing DB
+        // Title Case helper formats all-lower / all-upper names without changing DB,
+        // while preserving mixed-case names and acronyms.
         $this->assertSame('Nurhayati', \App\Services\EmploymentLetterService::formatTitleCase($emp->user->fresh()->name));
+        $this->assertSame('Budi Santoso', \App\Services\EmploymentLetterService::formatTitleCase('BUDI SANTOSO'));
         $this->assertSame('Budi Hartono', \App\Services\EmploymentLetterService::formatTitleCase('budi hartono'));
+        $this->assertSame('HRD PT Toys City', \App\Services\EmploymentLetterService::formatTitleCase('HRD PT Toys City'));
+        $this->assertSame('McDonald', \App\Services\EmploymentLetterService::formatTitleCase('McDonald'));
         $this->assertSame('nurhayati', $emp->user->fresh()->name);
     }
 }
