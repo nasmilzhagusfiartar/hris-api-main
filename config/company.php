@@ -6,7 +6,7 @@ return [
     'phone' => env('COMPANY_PHONE', ''),
     'email' => env('COMPANY_EMAIL', ''),
     'city' => env('COMPANY_CITY', 'Bekasi'),
-    'hr_signer_name' => env('COMPANY_HR_SIGNER_NAME', 'HR Manager'),
+    'hr_signer_name' => env('COMPANY_HR_SIGNER_NAME', 'HRD PT Toys City'),
     'hr_signer_title' => env('COMPANY_HR_SIGNER_TITLE', 'HR Manager'),
     'logo_path' => public_path('images/toys-city-logo.png'),
 ];

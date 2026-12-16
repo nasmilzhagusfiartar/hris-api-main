@@ -117,6 +117,7 @@ Route::prefix('v1')
             Route::get('employees/{id}/sensitive-data', [EmployeeProfileController::class, 'getSensitiveData'])->middleware('throttle:20,1');
             Route::get('employees/{id}/employment-letter', [\App\Http\Controllers\EmploymentLetterController::class, 'show']);
             Route::post('employees/{id}/employment-letter', [\App\Http\Controllers\EmploymentLetterController::class, 'store'])->middleware('throttle:20,1');
+            Route::put('employees/{id}/employment-letter/signer', [\App\Http\Controllers\EmploymentLetterController::class, 'updateSigner'])->middleware('throttle:20,1');
             Route::get('employees/{id}/employment-letter/download', [\App\Http\Controllers\EmploymentLetterController::class, 'download'])->middleware('throttle:20,1');
             Route::get('employees/all/paginated', [EmployeeProfileController::class, 'getAllPaginated']);
             Route::get('employees/import/template', [EmployeeImportController::class, 'downloadTemplate']);

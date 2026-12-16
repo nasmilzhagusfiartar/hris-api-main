@@ -42,8 +42,8 @@ class EmploymentLetterController extends Controller
         }
 
         $validated = $request->validate([
-            'signer_name' => ['nullable', 'string', 'max:150'],
-            'signer_title' => ['nullable', 'string', 'max:150'],
+            'signer_name' => ['nullable', 'string', 'max:100'],
+            'signer_title' => ['nullable', 'string', 'max:100'],
         ]);
 
         $employee = $this->letterService->findEmployeeWithTrashed($id);
@@ -56,6 +56,36 @@ class EmploymentLetterController extends Controller
         );
 
         return ResponseHelper::jsonResponse(true, 'Employment certificate generated successfully.', [
+            'id' => $letter->id,
+            'employee_profile_id' => $letter->employee_profile_id,
+            'letter_number' => $letter->letter_number,
+            'issued_at' => $letter->issued_at?->toDateString(),
+            'signer_name' => $letter->signer_name,
+            'signer_title' => $letter->signer_title,
+        ], 200);
+    }
+
+    public function updateSigner(Request $request, string $id)
+    {
+        if (! $request->user()?->can('employee-letter-generate')) {
+            return ResponseHelper::jsonResponse(false, 'You do not have permission to update employment certificate signer.', null, 403);
+        }
+
+        $validated = $request->validate([
+            'signer_name' => ['required', 'string', 'max:100'],
+            'signer_title' => ['required', 'string', 'max:100'],
+        ]);
+
+        $employee = $this->letterService->findEmployeeWithTrashed($id);
+        $letter = $this->letterService->updateSigner(
+            $employee,
+            $request->user(),
+            $validated['signer_name'],
+            $validated['signer_title'],
+            $request
+        );
+
+        return ResponseHelper::jsonResponse(true, 'Employment certificate signer updated successfully.', [
             'id' => $letter->id,
             'employee_profile_id' => $letter->employee_profile_id,
             'letter_number' => $letter->letter_number,

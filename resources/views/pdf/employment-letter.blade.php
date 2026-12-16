@@ -5,15 +5,15 @@
     <title>Surat Keterangan Kerja - {{ $employeeCode }}</title>
     <style>
         @page {
-            margin: 20mm 22mm 20mm 22mm;
+            margin: 25mm 25mm 25mm 25mm;
         }
         body {
             font-family: Helvetica, Arial, sans-serif;
-            font-size: 11px;
+            font-size: 11.5pt;
             color: #1F2937;
             margin: 0;
             padding: 0;
-            line-height: 1.6;
+            line-height: 1.5;
         }
         .letterhead {
             border-bottom: 3px double #D71920;
@@ -29,42 +29,42 @@
             padding: 0;
         }
         .logo-cell {
-            width: 68px;
+            width: 66px;
             padding-right: 12px !important;
         }
         .logo-img {
-            height: 58px;
+            height: 56px;
             width: auto;
             display: block;
         }
         .company-name {
-            font-size: 16px;
+            font-size: 15pt;
             font-weight: bold;
             color: #111827;
-            margin: 0 0 3px 0;
-            letter-spacing: 0.4px;
+            margin: 0 0 2px 0;
+            letter-spacing: 0.3px;
         }
         .company-detail {
-            font-size: 9.5px;
+            font-size: 9pt;
             color: #4B5563;
             margin: 1px 0;
             line-height: 1.4;
         }
         .title-block {
             text-align: center;
-            margin: 10px 0 26px 0;
+            margin: 10px 0 24px 0;
         }
         .doc-title {
-            font-size: 14px;
+            font-size: 13.5pt;
             font-weight: bold;
             color: #111827;
             text-transform: uppercase;
-            letter-spacing: 0.8px;
+            letter-spacing: 0.7px;
             text-decoration: underline;
             margin: 0 0 4px 0;
         }
         .doc-number {
-            font-size: 10.5px;
+            font-size: 10.5pt;
             color: #374151;
             margin: 0;
         }
@@ -75,12 +75,13 @@
         table.info-table {
             width: 100%;
             border-collapse: collapse;
-            margin: 6px 0 16px 18px;
+            margin: 4px 0 16px 18px;
         }
         table.info-table td {
-            padding: 3px 4px;
+            padding: 2.5px 4px;
             vertical-align: top;
-            font-size: 11px;
+            font-size: 11.5pt;
+            line-height: 1.5;
         }
         table.info-table td.label {
             width: 145px;
@@ -95,11 +96,11 @@
             color: #111827;
         }
         .signature-wrap {
-            margin-top: 38px;
+            margin-top: 32px;
             width: 100%;
         }
         .signature-box {
-            width: 240px;
+            width: 245px;
             margin-left: auto;
             text-align: left;
         }
@@ -107,10 +108,17 @@
             margin: 0 0 4px 0;
             text-align: left;
         }
+        .signature-regards {
+            margin: 0 0 2px 0;
+            text-align: left;
+        }
         .signature-company {
             font-weight: bold;
-            margin: 0 0 58px 0;
+            margin: 0;
             text-align: left;
+        }
+        .signature-space {
+            height: 25mm;
         }
         .signature-name {
             font-weight: bold;
@@ -204,7 +212,9 @@
     <div class="signature-wrap">
         <div class="signature-box">
             <p class="signature-place">{{ $companyCity }}, {{ $issuedDateFormatted }}</p>
+            <p class="signature-regards">Hormat kami,</p>
             <p class="signature-company">{{ $companyName }}</p>
+            <div class="signature-space"></div>
             <p class="signature-name">{{ $signerName }}</p>
             <p class="signature-title">{{ $signerTitle }}</p>
         </div>

@@ -168,4 +168,55 @@ class EmploymentLetterTest extends TestCase
         $this->postJson("/api/v1/employees/{$vendor->id}/employment-letter")->assertStatus(422);
         $this->postJson("/api/v1/employees/{$noEndDate->id}/employment-letter")->assertStatus(422);
     }
+
+    public function test_signer_validation_update_signer_and_title_case_formatting(): void
+    {
+        $hr = User::factory()->create(['email' => 'hr-signer@example.com', 'is_active' => true]);
+        $hr->syncRoles(['hr']);
+        Sanctum::actingAs($hr);
+
+        $emp = $this->createEmployee(JobStatus::RESIGNED->value, EmploymentType::FULL_TIME->value, '2026-11-30');
+        $emp->user->update(['name' => 'nurhayati']);
+
+        // Identical signer_name and signer_title (case-insensitive) -> 422
+        $this->postJson("/api/v1/employees/{$emp->id}/employment-letter", [
+            'signer_name' => 'HR Manager',
+            'signer_title' => 'hr manager',
+        ])->assertStatus(422)->assertJsonValidationErrors(['signer_title']);
+
+        // Valid creation
+        $created = $this->postJson("/api/v1/employees/{$emp->id}/employment-letter", [
+            'signer_name' => 'rina kartika',
+            'signer_title' => 'HR Manager',
+        ])->assertStatus(200);
+        $letterNumber = $created->json('data.letter_number');
+        $issuedAt = $created->json('data.issued_at');
+
+        // Updating signer with identical name & title -> 422
+        $this->putJson("/api/v1/employees/{$emp->id}/employment-letter/signer", [
+            'signer_name' => 'HR Manager',
+            'signer_title' => 'HR Manager',
+        ])->assertStatus(422)->assertJsonValidationErrors(['signer_title']);
+
+        // Valid signer update preserves letter_number and issued_at, logs update category
+        $updated = $this->putJson("/api/v1/employees/{$emp->id}/employment-letter/signer", [
+            'signer_name' => 'budi hartono',
+            'signer_title' => 'Head of HR',
+        ])->assertStatus(200);
+        $this->assertSame($letterNumber, $updated->json('data.letter_number'));
+        $this->assertSame($issuedAt, $updated->json('data.issued_at'));
+        $this->assertSame('budi hartono', $updated->json('data.signer_name'));
+
+        $this->assertTrue(
+            DB::table('audit_logs')
+                ->where('event', 'employment_letter_signer_updated')
+                ->where('category', 'update')
+                ->exists()
+        );
+
+        // Title Case helper formats display names without changing DB
+        $this->assertSame('Nurhayati', \App\Services\EmploymentLetterService::formatTitleCase($emp->user->fresh()->name));
+        $this->assertSame('Budi Hartono', \App\Services\EmploymentLetterService::formatTitleCase('budi hartono'));
+        $this->assertSame('nurhayati', $emp->user->fresh()->name);
+    }
 }

@@ -100,9 +100,82 @@ class EmploymentLetterService
         $title = trim((string) config('company.hr_signer_title', ''));
 
         return [
-            'signer_name' => $name !== '' ? $name : 'HR Manager',
+            'signer_name' => $name !== '' ? $name : 'HRD PT Toys City',
             'signer_title' => $title !== '' ? $title : 'HR Manager',
         ];
+    }
+
+    public static function formatTitleCase(?string $value): string
+    {
+        $trimmed = preg_replace('/\s+/', ' ', trim((string) $value));
+        if ($trimmed === '' || $trimmed === null) {
+            return '—';
+        }
+
+        return mb_convert_case($trimmed, MB_CASE_TITLE, 'UTF-8');
+    }
+
+    public function validateSigner(string $signerName, string $signerTitle): void
+    {
+        $name = trim($signerName);
+        $title = trim($signerTitle);
+
+        if ($name === '') {
+            throw ValidationException::withMessages([
+                'signer_name' => ['Signer name is required.'],
+            ]);
+        }
+        if (mb_strlen($name) > 100) {
+            throw ValidationException::withMessages([
+                'signer_name' => ['Signer name must not exceed 100 characters.'],
+            ]);
+        }
+        if ($title === '') {
+            throw ValidationException::withMessages([
+                'signer_title' => ['Signer title is required.'],
+            ]);
+        }
+        if (mb_strlen($title) > 100) {
+            throw ValidationException::withMessages([
+                'signer_title' => ['Signer title must not exceed 100 characters.'],
+            ]);
+        }
+        if (mb_strtolower($name, 'UTF-8') === mb_strtolower($title, 'UTF-8')) {
+            throw ValidationException::withMessages([
+                'signer_title' => ['Signer title must not be identical to signer name.'],
+            ]);
+        }
+    }
+
+    public function updateSigner(
+        EmployeeProfile $employee,
+        User $actor,
+        string $signerName,
+        string $signerTitle,
+        ?Request $request = null
+    ): EmploymentLetter {
+        $this->validateSigner($signerName, $signerTitle);
+
+        $letter = EmploymentLetter::where('employee_profile_id', $employee->id)->firstOrFail();
+        $oldName = $letter->signer_name;
+        $oldTitle = $letter->signer_title;
+
+        $letter->update([
+            'signer_name' => trim($signerName),
+            'signer_title' => trim($signerTitle),
+        ]);
+
+        $this->auditLogger->log('employment_letter_signer_updated', $actor, $request, [
+            'employee_profile_id' => $employee->id,
+            'employee_code' => $employee->code,
+            'letter_number' => $letter->letter_number,
+            'old_signer_name' => $oldName,
+            'new_signer_name' => $letter->signer_name,
+            'old_signer_title' => $oldTitle,
+            'new_signer_title' => $letter->signer_title,
+        ], 200);
+
+        return $letter->fresh();
     }
 
     public function generateOrGet(
@@ -117,6 +190,8 @@ class EmploymentLetterService
         $defaults = $this->getDefaultSigner();
         $resolvedName = trim((string) ($signerName ?? '')) !== '' ? trim((string) $signerName) : $defaults['signer_name'];
         $resolvedTitle = trim((string) ($signerTitle ?? '')) !== '' ? trim((string) $signerTitle) : $defaults['signer_title'];
+
+        $this->validateSigner($resolvedName, $resolvedTitle);
 
         $created = false;
 
@@ -199,9 +274,9 @@ class EmploymentLetterService
             'companyCity' => config('company.city', 'Bekasi'),
             'logoDataUri' => $logoDataUri,
             'letterNumber' => $letter->letter_number,
-            'signerName' => $letter->signer_name,
-            'signerTitle' => $letter->signer_title,
-            'employeeName' => $employee->user?->name ?? '—',
+            'signerName' => self::formatTitleCase($letter->signer_name),
+            'signerTitle' => trim((string) $letter->signer_title),
+            'employeeName' => self::formatTitleCase($employee->user?->name),
             'employeeCode' => $employee->code ?? '—',
             'lastJobTitle' => $job?->job_title ?? '—',
             'workLocation' => $job?->store?->name ?? 'Head Office',
