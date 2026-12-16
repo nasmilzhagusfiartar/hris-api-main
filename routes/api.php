@@ -115,6 +115,9 @@ Route::prefix('v1')
             // Performance statistics disabled -> 404
             Route::get('employees/{id}/export-pdf', [EmployeeProfileController::class, 'exportPdf'])->middleware('throttle:10,1');
             Route::get('employees/{id}/sensitive-data', [EmployeeProfileController::class, 'getSensitiveData'])->middleware('throttle:20,1');
+            Route::get('employees/{id}/employment-letter', [\App\Http\Controllers\EmploymentLetterController::class, 'show']);
+            Route::post('employees/{id}/employment-letter', [\App\Http\Controllers\EmploymentLetterController::class, 'store'])->middleware('throttle:20,1');
+            Route::get('employees/{id}/employment-letter/download', [\App\Http\Controllers\EmploymentLetterController::class, 'download'])->middleware('throttle:20,1');
             Route::get('employees/all/paginated', [EmployeeProfileController::class, 'getAllPaginated']);
             Route::get('employees/import/template', [EmployeeImportController::class, 'downloadTemplate']);
             Route::post('employees/import/preview', [EmployeeImportController::class, 'preview'])->middleware('throttle:10,60');

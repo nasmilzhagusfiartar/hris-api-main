@@ -45,7 +45,7 @@ class AuditCategoryHelper
                 return self::AUTH;
             }
 
-            if ($ev === 'sensitive_data_viewed' || str_ends_with($ev, '_exported')) {
+            if ($ev === 'sensitive_data_viewed' || str_ends_with($ev, '_exported') || str_starts_with($ev, 'employment_letter_')) {
                 return self::EXPORT;
             }
 

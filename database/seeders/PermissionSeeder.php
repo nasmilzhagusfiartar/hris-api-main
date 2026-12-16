@@ -36,6 +36,7 @@ class PermissionSeeder extends Seeder
             'delete',
             'export',
             'sensitive-view',
+            'letter-generate',
         ],
 
         'store' => [
