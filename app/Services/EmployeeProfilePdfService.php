@@ -73,12 +73,10 @@ class EmployeeProfilePdfService
             'user.roles',
             'jobInformation.store',
             'jobInformation.team',
-            'jobInformation.departmentModel',
             'teamMembers' => fn ($q) => $q->whereNull('left_at')->with('team.store'),
             'educations',
             'workExperiences',
             'familyMembers',
-            'certifications',
             'emergencyContacts',
             'bankInformation',
         ]);

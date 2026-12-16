@@ -57,11 +57,9 @@ class EmployeeImportService
         'start_date',
         'monthly_salary',
         'skill_level',
-        'bank_name',
         'account_number',
         'account_holder_name',
         'account_type',
-        'team_name',
         'vendor_name',
     ];
 
@@ -112,8 +110,7 @@ class EmployeeImportService
         $refSheet->setCellValue('J1', 'employment_type');
         $refSheet->setCellValue('K1', 'work_location');
         $refSheet->setCellValue('L1', 'skill_level');
-        $refSheet->setCellValue('M1', 'bank_name');
-        $refSheet->setCellValue('N1', 'account_type');
+        $refSheet->setCellValue('M1', 'account_type');
 
         foreach ($stores as $i => $s) {
             $r = $i + 2;
@@ -134,8 +131,7 @@ class EmployeeImportService
             'J' => array_column(EmploymentType::cases(), 'value'),
             'K' => array_column(WorkLocation::cases(), 'value'),
             'L' => array_column(SkillLevel::cases(), 'value'),
-            'M' => array_column(BankName::cases(), 'value'),
-            'N' => array_column(AccountType::cases(), 'value'),
+            'M' => array_column(AccountType::cases(), 'value'),
         ];
 
         foreach ($enumLists as $col => $values) {
@@ -151,8 +147,7 @@ class EmployeeImportService
             'N' => 'Reference!$J$2:$J$'.(count($enumLists['J']) + 1), // employment_type
             'O' => 'Reference!$K$2:$K$'.(count($enumLists['K']) + 1), // work_location
             'R' => 'Reference!$L$2:$L$'.(count($enumLists['L']) + 1), // skill_level
-            'S' => 'Reference!$M$2:$M$'.(count($enumLists['M']) + 1), // bank_name
-            'V' => 'Reference!$N$2:$N$'.(count($enumLists['N']) + 1), // account_type
+            'U' => 'Reference!$M$2:$M$'.(count($enumLists['M']) + 1), // account_type
         ];
 
         if ($stores->count() > 0) {
@@ -170,17 +165,53 @@ class EmployeeImportService
             }
         }
 
+        // Example row on row 2 (using 10-digit BCA account number)
+        $exampleStoreCode = $stores->first()?->code ?? '01';
+        $exampleRow = [
+            'Contoh Karyawan',
+            'contoh.karyawan@hip.co.id',
+            'employee',
+            '9901010101900099',
+            '081200009999',
+            '1995-08-17',
+            'male',
+            'Bekasi',
+            'Jl. Contoh No. 1, Bekasi',
+            'Bekasi',
+            '17411',
+            $exampleStoreCode,
+            'Kasir',
+            'full_time',
+            'store',
+            '2026-01-15',
+            5500000,
+            'intermediate',
+            '0001234567',
+            'Contoh Karyawan',
+            'savings',
+            '',
+        ];
+        foreach ($exampleRow as $idx => $val) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValueExplicit(
+                "{$colLetter}2",
+                (string) $val,
+                is_int($val) ? \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_NUMERIC : \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING
+            );
+        }
+
         // Petunjuk (Indonesian instructions sheet)
         $guideSheet = $spreadsheet->createSheet();
         $guideSheet->setTitle('Petunjuk');
         $guideRows = [
             [config('company.name', 'PT Toys City').' — PANDUAN IMPORT DATA KARYAWAN'],
-            ['1. Isi data karyawan mulai baris ke-2 pada sheet "Employees". Jangan mengubah atau menghapus nama kolom di baris 1.'],
+            ['1. Isi data karyawan mulai baris ke-2 pada sheet "Employees" (hapus/ganti baris contoh terlebih dahulu). Jangan mengubah nama kolom di baris 1.'],
             ['2. Template ini SENGAJA tidak menyertakan kolom password. Sistem akan membuat password sementara secara otomatis setelah import berhasil.'],
-            ['3. Gunakan nilai referensi yang valid dari sheet "Reference" (role, store_code, gender, employment_type, work_location, skill_level, bank_name, account_type).'],
+            ['3. Gunakan nilai referensi yang valid dari sheet "Reference" (role, store_code, gender, employment_type, work_location, skill_level, account_type).'],
             ['4. Format tanggal wajib YYYY-MM-DD (contoh: 1995-08-17 atau 2026-01-15).'],
             ['5. Kolom monthly_salary diisi angka saja tanpa titik/koma atau simbol "Rp" (contoh: 5500000).'],
-            ['6. Karyawan bertipe "vendor" tetap dapat diimport; vendor dikecualikan dari payroll tetapi tetap memiliki hak cuti yang sama.'],
+            ['6. Bank karyawan otomatis menggunakan BCA. Kolom account_number wajib 10 digit angka (contoh: 0001234567).'],
+            ['7. Karyawan bertipe "vendor" tetap dapat diimport; vendor dikecualikan dari payroll tetapi tetap memiliki hak cuti yang sama.'],
         ];
         foreach ($guideRows as $i => $row) {
             $r = $i + 1;
@@ -402,11 +433,13 @@ class EmployeeImportService
             if ($skillLevel !== '' && ! in_array($skillLevel, $allowedSkillLevels, true)) {
                 $reasons[] = 'skill_level must be one of: '.implode(', ', $allowedSkillLevels).'.';
             }
-            if ($bankName !== '' && ! in_array($bankName, $allowedBanks, true)) {
-                $reasons[] = 'bank_name must be one of: '.implode(', ', $allowedBanks).'.';
+            if ($bankName !== '' && $bankName !== BankName::BCA->value) {
+                $reasons[] = 'Only BCA bank accounts are supported.';
             }
             if ($accountNumber !== '') {
-                if (isset($existingAccounts[$accountNumber])) {
+                if (! preg_match('/^\d{10}$/', $accountNumber)) {
+                    $reasons[] = 'BCA account_number must be exactly 10 numeric digits.';
+                } elseif (isset($existingAccounts[$accountNumber])) {
                     $reasons[] = 'Bank account_number already exists in system.';
                 } elseif (isset($seenAccounts[$accountNumber])) {
                     $reasons[] = 'Duplicate bank account_number in uploaded file.';
@@ -454,7 +487,7 @@ class EmployeeImportService
                 'start_date' => $startDate,
                 'monthly_salary' => $empType === 'vendor' ? 0 : $salary,
                 'skill_level' => $skillLevel ?: 'intermediate',
-                'bank_name' => $bankName ?: null,
+                'bank_name' => $accountNumber !== '' ? BankName::BCA->value : null,
                 'account_number' => $accountNumber ?: null,
                 'account_holder_name' => $accountHolder ?: $name,
                 'account_type' => $accountType ?: 'savings',

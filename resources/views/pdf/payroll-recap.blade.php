@@ -57,7 +57,6 @@
                 <th style="width: 66px;">Kode</th>
                 <th>Nama</th>
                 <th>Lokasi</th>
-                <th>Department</th>
                 <th>Jabatan</th>
                 <th class="text-right">Gaji Pokok</th>
                 <th class="text-center" style="width: 44px;">Hari Kerja</th>
@@ -85,7 +84,6 @@
                     <td>{{ $emp['code'] ?? '—' }}</td>
                     <td class="font-bold">{{ $emp['name'] ?? '—' }}@if($accBadge)<span class="text-muted" style="font-weight: normal; font-size: 7px;">{{ $accBadge }}</span>@endif</td>
                     <td>{{ $emp['location'] ?? '—' }}</td>
-                    <td>{{ $emp['department'] ?: '—' }}</td>
                     <td>{{ $emp['job_title'] ?? '—' }}</td>
                     <td class="text-right">{{ $fmtRp($emp['base_salary'] ?? 0) }}</td>
                     <td class="text-center">{{ (int) ($emp['working_days'] ?? 0) }}</td>
