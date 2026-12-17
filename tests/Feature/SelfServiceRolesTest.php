@@ -110,11 +110,12 @@ class SelfServiceRolesTest extends TestCase
                 'check_out_long' => 106.8456,
             ])->assertStatus(200);
 
-            // 2. My Leave Requests (create + list)
+            // 2. My Leave Requests (create + list) — pick upcoming Monday–Tuesday so it always falls on Head Office working days
+            $leaveStart = now()->next(\Carbon\Carbon::MONDAY);
             $this->postJson('/api/v1/leave-requests', [
                 'leave_type' => LeaveType::ANNUAL_LEAVE->value,
-                'start_date' => now()->addDays(2)->toDateString(),
-                'end_date' => now()->addDays(3)->toDateString(),
+                'start_date' => $leaveStart->toDateString(),
+                'end_date' => $leaveStart->copy()->addDay()->toDateString(),
                 'total_days' => 2,
                 'reason' => "Self-service leave test for {$role}",
                 'emergency_contact' => '081234567899',
