@@ -124,5 +124,6 @@ return [
     ],
 
     'change_request_attachment_retention_days' => (int) env('CHANGE_REQUEST_ATTACHMENT_RETENTION_DAYS', 90),
+    'attendance_photo_retention_days' => max(1, (int) env('ATTENDANCE_PHOTO_RETENTION_DAYS', 90)),
 
 ];

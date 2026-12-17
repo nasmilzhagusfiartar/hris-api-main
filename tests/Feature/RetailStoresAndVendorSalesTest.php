@@ -195,10 +195,12 @@ class RetailStoresAndVendorSalesTest extends TestCase
         ])->assertStatus(201);
 
         // Vendor CAN still clock in
-        $this->postJson('/api/v1/attendances/check-in', [
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->post('/api/v1/attendances/check-in', [
             'check_in_lat' => -6.2,
             'check_in_long' => 106.8,
-        ])->assertStatus(201);
+            'photo' => \Illuminate\Http\UploadedFile::fake()->image('vendor-in.jpg', 320, 240),
+        ], ['Accept' => 'application/json'])->assertStatus(201);
 
         // Payroll generation MUST exclude vendor employee and only include regular employee
         $payrollRepo = app(PayrollRepositoryInterface::class);

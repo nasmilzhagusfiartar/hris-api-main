@@ -49,6 +49,7 @@ class AuditCategoryHelper
 
             if (
                 $ev === 'sensitive_data_viewed'
+                || $ev === 'attendance_photo_viewed'
                 || str_ends_with($ev, '_exported')
                 || in_array($ev, ['employment_letter_generated', 'employment_letter_reused', 'employment_letter_downloaded'], true)
             ) {

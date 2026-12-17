@@ -96,19 +96,22 @@ class SelfServiceRolesTest extends TestCase
             Sanctum::actingAs($user);
 
             // 1. Clock In & Clock Out + Attendance self-service
-            $this->postJson('/api/v1/attendances/check-in', [
+            \Illuminate\Support\Facades\Storage::fake('local');
+            $this->post('/api/v1/attendances/check-in', [
                 'check_in_lat' => -6.2088,
                 'check_in_long' => 106.8456,
-            ])->assertStatus(201);
+                'photo' => \Illuminate\Http\UploadedFile::fake()->image('in.jpg', 320, 240),
+            ], ['Accept' => 'application/json'])->assertStatus(201);
 
             $this->getJson('/api/v1/attendances/last-attendance')->assertStatus(200);
             $this->getJson('/api/v1/my-attendances')->assertStatus(200);
             $this->getJson('/api/v1/my-attendance-statistics')->assertStatus(200);
 
-            $this->postJson('/api/v1/attendances/check-out', [
+            $this->post('/api/v1/attendances/check-out', [
                 'check_out_lat' => -6.2088,
                 'check_out_long' => 106.8456,
-            ])->assertStatus(200);
+                'photo' => \Illuminate\Http\UploadedFile::fake()->image('out.jpg', 320, 240),
+            ], ['Accept' => 'application/json'])->assertStatus(200);
 
             // 2. My Leave Requests (create + list) — pick upcoming Monday–Tuesday so it always falls on Head Office working days
             $leaveStart = now()->next(\Carbon\Carbon::MONDAY);
@@ -174,10 +177,12 @@ class SelfServiceRolesTest extends TestCase
         [$vendor] = $this->createUserWithEmployeeProfile('employee', true);
         Sanctum::actingAs($vendor);
 
-        $this->postJson('/api/v1/attendances/check-in', [
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->post('/api/v1/attendances/check-in', [
             'check_in_lat' => -6.2088,
             'check_in_long' => 106.8456,
-        ])->assertStatus(201);
+            'photo' => \Illuminate\Http\UploadedFile::fake()->image('vendor-in.jpg', 320, 240),
+        ], ['Accept' => 'application/json'])->assertStatus(201);
         $this->getJson('/api/v1/my-attendances')->assertStatus(200);
 
         $this->getJson('/api/v1/my-payslips')->assertStatus(403);

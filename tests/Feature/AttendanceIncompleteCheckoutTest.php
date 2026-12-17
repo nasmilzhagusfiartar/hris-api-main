@@ -96,11 +96,13 @@ class AttendanceIncompleteCheckoutTest extends TestCase
             [, $empB] = $makeEmp($storeB, 2);
 
             // 1. Employee A checks in at 10:30 today -> status is 'present', NOT late, and NOT counted in incomplete_checkouts (today)
+            \Illuminate\Support\Facades\Storage::fake('local');
             Sanctum::actingAs($empAUser);
-            $checkInRes = $this->postJson('/api/v1/attendances/check-in', [
+            $checkInRes = $this->post('/api/v1/attendances/check-in', [
                 'check_in_lat' => -6.2,
                 'check_in_long' => 106.8,
-            ])->assertStatus(201);
+                'photo' => \Illuminate\Http\UploadedFile::fake()->image('selfie.jpg', 320, 240),
+            ], ['Accept' => 'application/json'])->assertStatus(201);
             $this->assertSame('present', $checkInRes->json('data.status'));
 
             // 2. Yesterday: Store A has 1 incomplete checkout, Store B has 1 incomplete checkout

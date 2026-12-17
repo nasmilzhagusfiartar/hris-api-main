@@ -18,6 +18,7 @@ class AttendanceCheckInRequest extends FormRequest
             'employee_id' => ['required', 'integer', 'exists:employee_profiles,id'],
             'check_in_lat' => ['required', 'numeric'],
             'check_in_long' => ['required', 'numeric'],
+            'photo' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:500', 'dimensions:min_width=50,min_height=50,max_width=4096,max_height=4096'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -26,6 +27,11 @@ class AttendanceCheckInRequest extends FormRequest
     {
         return [
             'employee_id.required' => 'Your account is not linked to an employee profile.',
+            'photo.required' => 'A live selfie photo is required to clock in.',
+            'photo.image' => 'Selfie photo must be a valid image file.',
+            'photo.mimes' => 'Selfie photo must be a JPEG, PNG, or WebP image.',
+            'photo.max' => 'Selfie photo must not exceed 500 KB.',
+            'photo.dimensions' => 'Selfie photo dimensions must be between 50x50 and 4096x4096 pixels.',
         ];
     }
 

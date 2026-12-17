@@ -16,11 +16,14 @@ class Attendance extends Model
         'check_in',
         'check_in_lat',
         'check_in_long',
+        'check_in_photo',
         'check_out',
         'check_out_lat',
         'check_out_long',
+        'check_out_photo',
         'status',
         'notes',
+        'photo_purged_at',
     ];
 
     protected function casts(): array
@@ -33,6 +36,7 @@ class Attendance extends Model
             'check_in_long' => 'decimal:8',
             'check_out_lat' => 'decimal:8',
             'check_out_long' => 'decimal:8',
+            'photo_purged_at' => 'datetime',
         ];
     }
 

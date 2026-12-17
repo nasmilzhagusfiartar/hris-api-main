@@ -151,6 +151,8 @@ Route::prefix('v1')
             Route::get('attendances/last-attendance', [AttendanceController::class, 'getLastAttendance']);
             Route::post('attendances/check-in', [AttendanceController::class, 'checkIn']);
             Route::post('attendances/check-out', [AttendanceController::class, 'checkOut']);
+            Route::get('attendances/{id}/photo/{type}', [AttendanceController::class, 'showPhoto'])
+                ->whereIn('type', ['in', 'out']);
             Route::apiResource('attendances', AttendanceController::class);
 
             Route::apiResource('leave-requests', LeaveRequestController::class);

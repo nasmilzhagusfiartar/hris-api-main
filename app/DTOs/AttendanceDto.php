@@ -17,6 +17,8 @@ class AttendanceDto
         public readonly ?float $check_out_long,
         public readonly string $status,
         public readonly ?string $notes = null,
+        public readonly ?string $check_in_photo = null,
+        public readonly ?string $check_out_photo = null,
     ) {}
 
     public function toArray(): array
@@ -27,9 +29,11 @@ class AttendanceDto
             'check_in' => $this->check_in,
             'check_in_lat' => $this->check_in_lat,
             'check_in_long' => $this->check_in_long,
+            'check_in_photo' => $this->check_in_photo,
             'check_out' => $this->check_out,
             'check_out_lat' => $this->check_out_lat,
             'check_out_long' => $this->check_out_long,
+            'check_out_photo' => $this->check_out_photo,
             'status' => $this->status,
             'notes' => $this->notes,
         ];
@@ -48,6 +52,8 @@ class AttendanceDto
             check_out_long: isset($data['check_out_long']) ? (float) $data['check_out_long'] : null,
             status: $data['status'],
             notes: $data['notes'] ?? null,
+            check_in_photo: $data['check_in_photo'] ?? null,
+            check_out_photo: $data['check_out_photo'] ?? null,
         );
     }
 
@@ -64,6 +70,8 @@ class AttendanceDto
             check_out_long: isset($data['check_out_long']) ? (float) $data['check_out_long'] : $existingAttendance->check_out_long,
             status: $data['status'] ?? $existingAttendance->status,
             notes: $data['notes'] ?? $existingAttendance->notes,
+            check_in_photo: array_key_exists('check_in_photo', $data) ? $data['check_in_photo'] : $existingAttendance->check_in_photo,
+            check_out_photo: array_key_exists('check_out_photo', $data) ? $data['check_out_photo'] : $existingAttendance->check_out_photo,
         );
     }
 }

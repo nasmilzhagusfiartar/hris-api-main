@@ -8,6 +8,9 @@ use App\Http\Requests\AttendanceCheckOutRequest;
 use App\Http\Resources\AttendanceResource;
 use App\Http\Resources\PaginateResource;
 use App\Interfaces\AttendanceRepositoryInterface;
+use App\Models\Attendance;
+use App\Services\AttendancePhotoService;
+use App\Services\MfaAuditLogger;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -18,9 +21,18 @@ class AttendanceController extends Controller implements HasMiddleware
 {
     private AttendanceRepositoryInterface $attendanceRepository;
 
-    public function __construct(AttendanceRepositoryInterface $attendanceRepository)
-    {
+    private AttendancePhotoService $photoService;
+
+    private MfaAuditLogger $auditLogger;
+
+    public function __construct(
+        AttendanceRepositoryInterface $attendanceRepository,
+        AttendancePhotoService $photoService,
+        MfaAuditLogger $auditLogger
+    ) {
         $this->attendanceRepository = $attendanceRepository;
+        $this->photoService = $photoService;
+        $this->auditLogger = $auditLogger;
     }
 
     public static function middleware()
@@ -135,12 +147,21 @@ class AttendanceController extends Controller implements HasMiddleware
     public function checkIn(AttendanceCheckInRequest $request)
     {
         $data = $request->validated();
+        $storedPhotoPath = null;
 
         try {
+            $storedPhotoPath = $this->photoService->store($request->file('photo'));
+            $data['check_in_photo'] = $storedPhotoPath;
+            unset($data['photo']);
+
             $attendance = $this->attendanceRepository->checkIn($data);
 
             return ResponseHelper::jsonResponse(true, 'Check-in Successful', new AttendanceResource($attendance), 201);
         } catch (\Throwable $e) {
+            if ($storedPhotoPath) {
+                $this->photoService->delete($storedPhotoPath);
+            }
+
             return ResponseHelper::handleException($e, 400);
         }
     }
@@ -148,14 +169,81 @@ class AttendanceController extends Controller implements HasMiddleware
     public function checkOut(AttendanceCheckOutRequest $request)
     {
         $data = $request->validated();
+        $storedPhotoPath = null;
 
         try {
+            $storedPhotoPath = $this->photoService->store($request->file('photo'));
+            $data['check_out_photo'] = $storedPhotoPath;
+            unset($data['photo']);
+
             $attendance = $this->attendanceRepository->checkOut($data);
 
             return ResponseHelper::jsonResponse(true, 'Check-out Successful', new AttendanceResource($attendance), 200);
         } catch (\Throwable $e) {
+            if ($storedPhotoPath) {
+                $this->photoService->delete($storedPhotoPath);
+            }
+
             return ResponseHelper::handleException($e, 400);
         }
+    }
+
+    /**
+     * Serve an attendance selfie photo from private disk with strict role & scope authorization.
+     */
+    public function showPhoto(Request $request, string $id, string $type)
+    {
+        if (! in_array($type, ['in', 'out'], true)) {
+            return ResponseHelper::jsonResponse(false, 'Invalid photo type.', null, 404);
+        }
+
+        $attendance = Attendance::with(['employee.jobInformation'])->find($id);
+        if (! $attendance) {
+            return ResponseHelper::jsonResponse(false, 'Attendance Not Found', null, 404);
+        }
+
+        $actor = $request->user();
+        $isOwner = $actor?->employeeProfile && (int) $attendance->employee_id === (int) $actor->employeeProfile->id;
+        $isPrivileged = $actor?->hasAnyRole(['super-admin', 'admin', 'hr']);
+        $isScopedManager = false;
+
+        if (! $isOwner && ! $isPrivileged && $actor?->hasRole('manager')) {
+            $storeId = $attendance->employee?->jobInformation?->store_id;
+            $managedStoreIds = $actor->managedStoreIds();
+            $isScopedManager = $storeId !== null && in_array((int) $storeId, $managedStoreIds, true);
+        }
+
+        if (! $isOwner && ! $isPrivileged && ! $isScopedManager) {
+            return ResponseHelper::jsonResponse(false, 'You do not have permission to view this attendance photo.', null, 403);
+        }
+
+        $relativePath = $type === 'in' ? $attendance->check_in_photo : $attendance->check_out_photo;
+        if (! $relativePath) {
+            $msg = $attendance->photo_purged_at
+                ? 'Photo removed after retention period.'
+                : 'No photo available.';
+
+            return ResponseHelper::jsonResponse(false, $msg, null, 404);
+        }
+
+        $bytes = $this->photoService->get($relativePath);
+        if ($bytes === null) {
+            return ResponseHelper::jsonResponse(false, 'Photo file not found.', null, 404);
+        }
+
+        if (! $isOwner) {
+            $this->auditLogger->log('attendance_photo_viewed', $actor, $request, [
+                'attendance_id' => $attendance->id,
+                'employee_id' => $attendance->employee_id,
+                'photo_type' => $type,
+            ], 200);
+        }
+
+        return response($bytes, 200, [
+            'Content-Type' => 'image/jpeg',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /**

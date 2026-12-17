@@ -71,14 +71,17 @@ class AuditLogPerformanceAndNoiseTest extends TestCase
         $beforeCount = DB::table('audit_logs')->count();
 
         // Clock in & clock out
-        $this->postJson('/api/v1/attendances/check-in', [
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->post('/api/v1/attendances/check-in', [
             'check_in_lat' => -6.2,
             'check_in_long' => 106.8,
-        ])->assertStatus(201);
-        $this->postJson('/api/v1/attendances/check-out', [
+            'photo' => \Illuminate\Http\UploadedFile::fake()->image('in.jpg', 320, 240),
+        ], ['Accept' => 'application/json'])->assertStatus(201);
+        $this->post('/api/v1/attendances/check-out', [
             'check_out_lat' => -6.2,
             'check_out_long' => 106.8,
-        ])->assertOk();
+            'photo' => \Illuminate\Http\UploadedFile::fake()->image('out.jpg', 320, 240),
+        ], ['Accept' => 'application/json'])->assertOk();
 
         // Mark all notifications read
         $this->patchJson('/api/v1/notifications/read-all')->assertOk();
