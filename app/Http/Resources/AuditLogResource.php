@@ -288,12 +288,6 @@ class AuditLogResource extends JsonResource
                     'description' => 'Viewed sensitive employee data',
                     'module' => 'Employees',
                 ],
-                'attendance_photo_viewed' => [
-                    'type' => 'attendance_photo_viewed',
-                    'label' => 'Attendance photo viewed',
-                    'description' => sprintf('Viewed attendance %s selfie photo (#%s)', $meta['photo_type'] ?? '', $meta['attendance_id'] ?? ''),
-                    'module' => 'Attendances',
-                ],
                 'payroll_report_exported' => [
                     'type' => 'payroll_report_exported',
                     'label' => 'Payroll report exported',

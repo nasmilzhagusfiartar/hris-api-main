@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Attendance;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -98,6 +100,15 @@ class AttendancePhotoService
         return false;
     }
 
+    public function exists(?string $relativePath): bool
+    {
+        if (! $relativePath) {
+            return false;
+        }
+
+        return Storage::disk(self::DISK)->exists($relativePath);
+    }
+
     public function get(?string $relativePath): ?string
     {
         if (! $relativePath) {
@@ -110,5 +121,34 @@ class AttendancePhotoService
         }
 
         return $disk->get($relativePath);
+    }
+
+    /**
+     * Determine whether the given user is authorized to view selfie photos for an attendance record:
+     * owner, HR, Admin, Super-Admin, or Manager of the employee's assigned store.
+     */
+    public static function canViewPhoto(?User $actor, Attendance $attendance): bool
+    {
+        if (! $actor) {
+            return false;
+        }
+
+        if ($actor->employeeProfile && (int) $attendance->employee_id === (int) $actor->employeeProfile->id) {
+            return true;
+        }
+
+        if ($actor->hasAnyRole(['super-admin', 'admin', 'hr'])) {
+            return true;
+        }
+
+        if ($actor->hasRole('manager')) {
+            $attendance->loadMissing('employee.jobInformation');
+            $storeId = $attendance->employee?->jobInformation?->store_id;
+            if ($storeId !== null) {
+                return in_array((int) $storeId, $actor->managedStoreIds(), true);
+            }
+        }
+
+        return false;
     }
 }

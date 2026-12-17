@@ -26,6 +26,11 @@ class Attendance extends Model
         'photo_purged_at',
     ];
 
+    protected $hidden = [
+        'check_in_photo',
+        'check_out_photo',
+    ];
+
     protected function casts(): array
     {
         return [

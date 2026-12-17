@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Resources\AttendanceResource;
 use App\Models\Attendance;
 use App\Models\EmployeeProfile;
 use App\Models\JobInformation;
@@ -11,6 +12,7 @@ use App\Services\AttendancePhotoService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,8 @@ class AttendanceSelfiePhotoTest extends TestCase
     private User $admin;
 
     private User $hr;
+
+    private User $finance;
 
     private User $managerA;
 
@@ -54,6 +58,9 @@ class AttendanceSelfiePhotoTest extends TestCase
 
         $this->hr = User::factory()->create(['email' => 'hr-selfie@hip.co.id', 'is_active' => true]);
         $this->hr->assignRole('hr');
+
+        $this->finance = User::factory()->create(['email' => 'finance-selfie@hip.co.id', 'is_active' => true]);
+        $this->finance->assignRole('finance');
 
         $this->managerA = User::factory()->create(['email' => 'mgr-a-selfie@hip.co.id', 'is_active' => true]);
         $this->managerA->assignRole('manager');
@@ -206,40 +213,117 @@ class AttendanceSelfiePhotoTest extends TestCase
         $attendance->refresh();
         Storage::disk(AttendancePhotoService::DISK)->assertExists($attendance->check_out_photo);
 
+        // Response never leaks raw storage path
+        $this->assertStringNotContainsString('attendances/', $inRes->getContent());
+        $this->assertStringNotContainsString('attendances/', $outRes->getContent());
+
         // --- AUTHORIZATION MATRIX ---
         // 1. Owner can view own photo (200, Cache-Control: no-store, NO attendance_photo_viewed audit log)
         $ownerRes = $this->get("/api/v1/attendances/{$attendanceId}/photo/in")
             ->assertOk()
             ->assertHeader('Content-Type', 'image/jpeg');
         $this->assertStringContainsString('no-store', (string) $ownerRes->headers->get('Cache-Control'));
-        $this->assertSame(0, DB::table('audit_logs')->where('event', 'attendance_photo_viewed')->count());
 
-        // 2. Same-store Manager can view (200 + audit log attendance_photo_viewed)
+        // 2. Same-store Manager can view (200, NO attendance_photo_viewed audit log)
         Sanctum::actingAs($this->managerA);
         $this->get("/api/v1/attendances/{$attendanceId}/photo/in")->assertOk();
-        $this->assertSame(1, DB::table('audit_logs')->where('event', 'attendance_photo_viewed')->where('user_id', $this->managerA->id)->count());
 
-        // 3. HR & Admin can view (200 + audit log)
+        // 3. HR & Admin can view (200, NO attendance_photo_viewed audit log)
         Sanctum::actingAs($this->hr);
         $this->get("/api/v1/attendances/{$attendanceId}/photo/out")->assertOk();
-        $this->assertSame(1, DB::table('audit_logs')->where('event', 'attendance_photo_viewed')->where('user_id', $this->hr->id)->count());
 
         Sanctum::actingAs($this->admin);
         $this->get("/api/v1/attendances/{$attendanceId}/photo/in")->assertOk();
-        $this->assertSame(1, DB::table('audit_logs')->where('event', 'attendance_photo_viewed')->where('user_id', $this->admin->id)->count());
 
-        // 4. Other-store Manager -> 403 + access_denied audit log
+        $this->assertSame(0, DB::table('audit_logs')->where('event', 'attendance_photo_viewed')->count());
+
+        // 4. Other-store Manager -> 404 (scoped-404) + access_denied audit log
         Sanctum::actingAs($this->managerB);
-        $this->getJson("/api/v1/attendances/{$attendanceId}/photo/in")->assertStatus(403);
+        $this->getJson("/api/v1/attendances/{$attendanceId}/photo/in")->assertStatus(404);
         $this->assertTrue(
-            DB::table('audit_logs')->where('event', 'access_denied')->where('user_id', $this->managerB->id)->exists()
+            DB::table('audit_logs')
+                ->where('event', 'access_denied')
+                ->where('user_id', $this->managerB->id)
+                ->where('response_status', 404)
+                ->exists()
         );
 
-        // 5. Another Employee -> 403 + access_denied audit log
+        // 5. Another Employee -> 404 (scoped-404) + access_denied audit log
         Sanctum::actingAs($this->empB);
-        $this->getJson("/api/v1/attendances/{$attendanceId}/photo/in")->assertStatus(403);
+        $this->getJson("/api/v1/attendances/{$attendanceId}/photo/in")->assertStatus(404);
         $this->assertTrue(
-            DB::table('audit_logs')->where('event', 'access_denied')->where('user_id', $this->empB->id)->exists()
+            DB::table('audit_logs')
+                ->where('event', 'access_denied')
+                ->where('user_id', $this->empB->id)
+                ->where('response_status', 404)
+                ->exists()
+        );
+
+        // 6. Finance -> 404 (scoped-404) + access_denied audit log
+        Sanctum::actingAs($this->finance);
+        $this->getJson("/api/v1/attendances/{$attendanceId}/photo/in")->assertStatus(404);
+        $this->assertTrue(
+            DB::table('audit_logs')
+                ->where('event', 'access_denied')
+                ->where('user_id', $this->finance->id)
+                ->where('response_status', 404)
+                ->exists()
+        );
+    }
+
+    public function test_unauthorized_resource_omits_photo_metadata_and_missing_or_purged_photo_logs_nothing(): void
+    {
+        $path = 'attendances/2026/12/private-selfie.jpg';
+        Storage::disk(AttendancePhotoService::DISK)->put($path, 'jpeg-bytes');
+
+        $attWithPhoto = Attendance::create([
+            'employee_id' => $this->profileA->id,
+            'date' => now()->toDateString(),
+            'check_in' => now(),
+            'check_in_photo' => $path,
+            'status' => 'present',
+        ]);
+        $attWithPhoto->load('employee.jobInformation');
+
+        // Unauthorized users must NOT receive has_check_in_photo, has_check_out_photo, photo_purged, or raw paths
+        foreach ([$this->empB, $this->managerB, $this->finance] as $unauthorizedUser) {
+            $req = Request::create('/api/v1/attendances');
+            $req->setUserResolver(fn () => $unauthorizedUser);
+            $serialized = (new AttendanceResource($attWithPhoto))->resolve($req);
+
+            $this->assertArrayNotHasKey('has_check_in_photo', $serialized);
+            $this->assertArrayNotHasKey('has_check_out_photo', $serialized);
+            $this->assertArrayNotHasKey('photo_purged', $serialized);
+            $this->assertArrayNotHasKey('check_in_photo', $serialized);
+            $this->assertArrayNotHasKey('check_out_photo', $serialized);
+            $this->assertStringNotContainsString('attendances/', json_encode($serialized));
+        }
+
+        // Authorized user receives boolean metadata, still no raw path
+        $reqAuth = Request::create('/api/v1/attendances');
+        $reqAuth->setUserResolver(fn () => $this->managerA);
+        $serializedAuth = (new AttendanceResource($attWithPhoto))->resolve($reqAuth);
+        $this->assertTrue($serializedAuth['has_check_in_photo']);
+        $this->assertFalse($serializedAuth['has_check_out_photo']);
+        $this->assertFalse($serializedAuth['photo_purged']);
+        $this->assertArrayNotHasKey('check_in_photo', $serializedAuth);
+        $this->assertStringNotContainsString('attendances/', json_encode($serializedAuth));
+
+        // Missing/purged photo -> 404 WITHOUT access_denied audit log
+        $purgedAtt = Attendance::create([
+            'employee_id' => $this->profileA->id,
+            'date' => now()->subDays(2)->toDateString(),
+            'check_in' => now()->subDays(2),
+            'check_in_photo' => null,
+            'photo_purged_at' => now()->subDay(),
+            'status' => 'present',
+        ]);
+
+        Sanctum::actingAs($this->finance);
+        $this->getJson("/api/v1/attendances/{$purgedAtt->id}/photo/in")->assertStatus(404);
+        $this->assertSame(
+            0,
+            DB::table('audit_logs')->where('event', 'access_denied')->where('user_id', $this->finance->id)->count()
         );
     }
 
@@ -298,11 +382,13 @@ class AttendanceSelfiePhotoTest extends TestCase
         ]);
 
         Sanctum::actingAs($this->empA);
-        $this->getJson('/api/v1/my-attendances')
+        $res = $this->getJson('/api/v1/my-attendances')
             ->assertOk()
             ->assertJsonPath('data.0.id', $legacy->id)
             ->assertJsonPath('data.0.has_check_in_photo', false)
             ->assertJsonPath('data.0.has_check_out_photo', false)
-            ->assertJsonPath('data.0.photo_purged_at', null);
+            ->assertJsonPath('data.0.photo_purged', false);
+
+        $this->assertStringNotContainsString('attendances/', $res->getContent());
     }
 }

@@ -14,6 +14,8 @@ class AttendanceResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $canViewPhoto = \App\Services\AttendancePhotoService::canViewPhoto($request->user(), $this->resource);
+
         return [
             'id' => $this->id,
             'employee_id' => $this->employee_id,
@@ -29,9 +31,11 @@ class AttendanceResource extends JsonResource
                 : null,
             'status' => $this->status,
             'notes' => $this->notes,
-            'has_check_in_photo' => ! empty($this->check_in_photo),
-            'has_check_out_photo' => ! empty($this->check_out_photo),
-            'photo_purged_at' => $this->photo_purged_at?->toIso8601String(),
+            $this->mergeWhen($canViewPhoto, [
+                'has_check_in_photo' => ! empty($this->check_in_photo),
+                'has_check_out_photo' => ! empty($this->check_out_photo),
+                'photo_purged' => $this->photo_purged_at !== null,
+            ]),
             'employee' => new EmployeeProfileResource($this->whenLoaded('employee')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
