@@ -306,7 +306,7 @@ class LeaveRequestRepository implements LeaveRequestRepositoryInterface
         if ($employeeStoreId === null || ! in_array((int) $employeeStoreId, $managedStoreIds, true)) {
             throw new \Symfony\Component\HttpKernel\Exception\HttpException(
                 403,
-                'You can only approve or reject leave requests for employees in your store.'
+                'You do not have permission to process this leave request.'
             );
         }
     }

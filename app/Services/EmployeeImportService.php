@@ -587,6 +587,9 @@ class EmployeeImportService
             $city = trim((string) ($assoc['city'] ?? ''));
             $postalRaw = trim((string) ($assoc['postal_code'] ?? ''));
             $postalCode = preg_replace('/[\s\-]+/', '', $postalRaw);
+            if ($postalCode !== '' && ! preg_match('/^\d{5}$/', $postalCode)) {
+                $addError('postal_code', 'Kode pos harus terdiri dari 5 digit angka.');
+            }
 
             // Optional legacy fields
             $skillRaw = strtolower(trim((string) ($assoc['skill_level'] ?? '')));

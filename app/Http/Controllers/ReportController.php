@@ -461,21 +461,21 @@ class ReportController extends Controller implements HasMiddleware
     public function payrollPeriods()
     {
         try {
-            $monthNamesId = [
+            $monthNamesEn = [
                 1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
-                5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
-                9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+                5 => 'May', 6 => 'Jun', 7 => 'Jul', 8 => 'Aug',
+                9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dec',
             ];
 
             $periods = \App\Models\Payroll::query()
                 ->orderByDesc('salary_month')
                 ->get()
-                ->map(function (\App\Models\Payroll $p) use ($monthNamesId): array {
+                ->map(function (\App\Models\Payroll $p) use ($monthNamesEn): array {
                     $sm = Carbon::parse($p->salary_month);
                     $ps = $p->period_start ? Carbon::parse($p->period_start) : $sm->copy()->subMonthNoOverflow()->day(16);
                     $pe = $p->period_end ? Carbon::parse($p->period_end) : $sm->copy()->day(15);
-                    $startStr = $ps->day.' '.$monthNamesId[$ps->month].($ps->year !== $pe->year ? ' '.$ps->year : '');
-                    $endStr = $pe->day.' '.$monthNamesId[$pe->month].' '.$pe->year;
+                    $startStr = $ps->day.' '.$monthNamesEn[$ps->month].($ps->year !== $pe->year ? ' '.$ps->year : '');
+                    $endStr = $pe->day.' '.$monthNamesEn[$pe->month].' '.$pe->year;
 
                     return [
                         'id' => $p->id,

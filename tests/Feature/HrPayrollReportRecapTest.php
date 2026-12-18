@@ -179,7 +179,7 @@ class HrPayrollReportRecapTest extends TestCase
         $this->getJson("/api/v1/reports/payroll?payroll_id={$this->payroll->id}")
             ->assertStatus(404);
         $periodsRes = $this->getJson('/api/v1/reports/payroll/periods')->assertStatus(200);
-        $this->assertEquals('16 Okt – 15 Nov 2026', $periodsRes->json('data.0.label'));
+        $this->assertEquals('16 Oct – 15 Nov 2026', $periodsRes->json('data.0.label'));
 
         // Export repository payload excludes vendor & bank account number
         $exportPayload = app(\App\Interfaces\ReportRepositoryInterface::class)->getPayrollReport(['payroll_id' => $this->payroll->id], $this->finance);

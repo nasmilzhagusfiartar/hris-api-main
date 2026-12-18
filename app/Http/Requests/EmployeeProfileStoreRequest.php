@@ -161,7 +161,7 @@ class EmployeeProfileStoreRequest extends FormRequest
             'address' => ['required', 'string'],
             'domicile_address' => ['nullable', 'string'],
             'city' => ['required', 'string', 'max:100'],
-            'postal_code' => ['required', 'string', 'max:10'],
+            'postal_code' => ['required', 'digits:5'],
             'nationality' => ['nullable', 'string', 'max:100'],
             'religion' => ['nullable', 'string', 'max:50'],
             'blood_type' => ['nullable', 'string', 'in:A,B,AB,O'],

@@ -187,7 +187,7 @@ class ProfileChangeRequestService
             'address' => ['sometimes', 'required', 'string', 'max:1000'],
             'domicile_address' => ['nullable', 'string', 'max:1000'],
             'city' => ['sometimes', 'required', 'string', 'max:100'],
-            'postal_code' => ['sometimes', 'required', 'string', 'max:10'],
+            'postal_code' => ['sometimes', 'required', 'digits:5'],
             'emergency_contact_name' => ['sometimes', 'required', 'string', 'max:255'],
             'emergency_contact_relationship' => ['sometimes', 'required', 'string', 'max:100'],
             'emergency_contact_phone' => ['sometimes', 'required', 'string', 'max:20', 'regex:'.PhoneNumberHelper::INDONESIAN_MOBILE_REGEX],

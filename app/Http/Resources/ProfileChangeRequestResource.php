@@ -22,7 +22,12 @@ class ProfileChangeRequestResource extends JsonResource
             'employee_profile_id' => $this->employee_profile_id,
             'requested_by' => $this->requested_by,
             'section' => $this->section,
-            'section_label' => Str::title(str_replace('_', ' ', (string) $this->section)),
+            'section_label' => match ((string) $this->section) {
+                'tax_bpjs' => 'Tax & BPJS',
+                'personal_identity' => 'Personal Identity',
+                'bank_information' => 'Bank Information',
+                default => Str::title(str_replace('_', ' ', (string) $this->section)),
+            },
             'changes' => $maskedChanges,
             'has_sensitive_fields' => $hasSensitive,
             'payload' => $this->when(

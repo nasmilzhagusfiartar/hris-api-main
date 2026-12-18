@@ -70,6 +70,7 @@ class JobInformationResource extends JsonResource
                 ] : null;
             }),
             'years_experience' => $this->years_experience,
+            'tenure' => self::formatTenure($this->start_date, $this->end_date),
             'tenure_at_hip' => self::formatTenure($this->start_date, $this->end_date),
             'status' => $this->status,
             'employment_type' => $this->employment_type,

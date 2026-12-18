@@ -187,7 +187,7 @@ class EmployeeProfileUpdateRequest extends FormRequest
             'address' => ['sometimes', 'required', 'string'],
             'domicile_address' => ['nullable', 'string'],
             'city' => ['sometimes', 'required', 'string', 'max:100'],
-            'postal_code' => ['sometimes', 'required', 'string', 'max:10'],
+            'postal_code' => ['sometimes', 'required', 'digits:5'],
             'nationality' => ['nullable', 'string', 'max:100'],
             'religion' => ['nullable', 'string', 'max:50'],
             'blood_type' => ['nullable', 'string', 'in:A,B,AB,O'],

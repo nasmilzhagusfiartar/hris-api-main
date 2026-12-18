@@ -207,10 +207,10 @@ class LeaveRequestController extends Controller implements HasMiddleware
         $request->merge(['reason' => is_string($rawReason) ? trim($rawReason) : $rawReason]);
 
         $validated = $request->validate([
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
         ], [
             'reason.required' => 'Rejection reason is required.',
-            'reason.min' => 'Rejection reason must be at least 5 characters.',
+            'reason.min' => 'Rejection reason must be at least 10 characters.',
         ]);
 
         try {
