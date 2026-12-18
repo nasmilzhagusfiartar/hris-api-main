@@ -42,7 +42,7 @@ Route::prefix('v1')
             ]);
         });
 
-        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1');
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
         Route::post('login/mfa-verify', [AuthController::class, 'mfaVerify'])->middleware('throttle:5,1');
 
         Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
