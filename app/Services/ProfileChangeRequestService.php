@@ -642,14 +642,42 @@ class ProfileChangeRequestService
 
             $validator = Validator::make($payload, [
                 'bank_name' => ['sometimes', 'required', 'string', 'in:'.BankName::BCA->value],
-                'account_number' => ['sometimes', 'required', 'string', 'regex:/^\d{10}$/', Rule::unique('bank_information', 'account_number')->ignore($bankId)],
+                'account_number' => ['sometimes', 'required', 'string', 'regex:/^\d{10}$/'],
                 'account_holder_name' => ['sometimes', 'required', 'string', 'max:255'],
             ], [
                 'bank_name.in' => 'Only BCA bank accounts are supported.',
                 'account_number.regex' => 'BCA account number must be exactly 10 digits.',
             ]);
 
-            return $validator->validate();
+            $validatedBank = $validator->validate();
+
+            if (! empty($validatedBank['account_number'])) {
+                $conflict = BankInformation::query()
+                    ->where('account_number', $validatedBank['account_number'])
+                    ->when($bankId !== null, fn ($q) => $q->where('id', '!=', $bankId))
+                    ->where('employee_id', '!=', $employee->id)
+                    ->first();
+
+                if ($conflict) {
+                    $this->auditLogger->log(
+                        'bank_account_conflict',
+                        $employee->user,
+                        request(),
+                        [
+                            'employee_id' => $employee->id,
+                            'conflict_employee_id' => $conflict->employee_id,
+                            'masked_account_number' => self::maskValue($validatedBank['account_number']),
+                        ],
+                        422
+                    );
+
+                    throw ValidationException::withMessages([
+                        'account_number' => ['This account number cannot be used. Please contact HR.'],
+                    ]);
+                }
+            }
+
+            return $validatedBank;
         }
 
         if ($section === ProfileChangeRequest::SECTION_FAMILY_MEMBERS) {

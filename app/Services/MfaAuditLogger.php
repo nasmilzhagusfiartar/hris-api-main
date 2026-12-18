@@ -64,6 +64,10 @@ class MfaAuditLogger
                 'content' => json_encode($content),
                 'created_at' => now('UTC')->format('Y-m-d H:i:s'),
             ]);
+
+            if ($request) {
+                $request->attributes->set('_audit_logged', true);
+            }
         } catch (\Throwable) {
             // Never block business/auth flows if audit log insert fails
         }

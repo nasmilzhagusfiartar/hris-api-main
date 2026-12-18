@@ -35,6 +35,61 @@ class LeaveBalanceService
     }
 
     /**
+     * Split a leave request's working days across calendar years (handles cross-year spans like Dec 28 – Jan 3).
+     *
+     * @return array<int, int> Map of calendar year => working days attributed to that year
+     */
+    public function splitDaysByYear(EmployeeProfile $employee, Carbon $startDate, Carbon $endDate): array
+    {
+        $start = $startDate->copy()->startOfDay();
+        $end = $endDate->copy()->startOfDay();
+
+        if ($end->lt($start)) {
+            return [];
+        }
+
+        if ($start->year === $end->year) {
+            return [$start->year => $this->countWorkingDays($employee, $start, $end)];
+        }
+
+        $totalDays = $this->countWorkingDays($employee, $start, $end);
+        $rawPerYear = [];
+        for ($y = $start->year; $y <= $end->year; $y++) {
+            $yearStart = $y === $start->year ? $start->copy() : Carbon::create($y, 1, 1)->startOfDay();
+            $yearEnd = $y === $end->year ? $end->copy() : Carbon::create($y, 12, 31)->startOfDay();
+            $rawPerYear[$y] = $this->countWorkingDays($employee, $yearStart, $yearEnd);
+        }
+
+        // For shift schedules spanning >=7 days across a year boundary, the 1-day-per-7 rest discount
+        // applies to the full span; apportion any difference so the sum of per-year days equals totalDays.
+        $rawSum = array_sum($rawPerYear);
+        $diff = $rawSum - $totalDays;
+        if ($diff > 0) {
+            $yearsDesc = array_reverse(array_keys($rawPerYear));
+            foreach ($yearsDesc as $y) {
+                if ($diff <= 0) {
+                    break;
+                }
+                $deduct = min($diff, $rawPerYear[$y]);
+                $rawPerYear[$y] -= $deduct;
+                $diff -= $deduct;
+            }
+        }
+
+        return $rawPerYear;
+    }
+
+    /**
+     * Count leave working days of a request that fall within $targetYear.
+     */
+    public function countDaysInYear(EmployeeProfile $employee, Carbon $startDate, Carbon $endDate, int $targetYear): int
+    {
+        $split = $this->splitDaysByYear($employee, $startDate, $endDate);
+
+        return (int) ($split[$targetYear] ?? 0);
+    }
+
+    /**
      * Compute annual leave entitlement, usage, and remaining balance for a calendar year.
      *
      * Rules:
@@ -61,22 +116,24 @@ class LeaveBalanceService
 
         $isEligible = $eligibleFrom === null || $referenceDate->greaterThanOrEqualTo($eligibleFrom);
 
+        $yearStartStr = sprintf('%04d-01-01', $targetYear);
+        $yearEndStr = sprintf('%04d-12-31', $targetYear);
+
         $approvedAnnual = LeaveRequest::query()
             ->where('employee_id', $employee->id)
             ->where('status', 'approved')
             ->where('leave_type', 'annual_leave')
-            ->whereYear('start_date', $targetYear)
+            ->whereDate('start_date', '<=', $yearEndStr)
+            ->whereDate('end_date', '>=', $yearStartStr)
             ->get(['start_date', 'end_date', 'total_days']);
 
         $used = 0;
         foreach ($approvedAnnual as $req) {
             if ($req->start_date && $req->end_date) {
-                $wd = $this->countWorkingDays(
-                    $employee,
-                    Carbon::parse($req->start_date),
-                    Carbon::parse($req->end_date)
-                );
-                $used += $wd > 0 ? $wd : (int) $req->total_days;
+                $start = Carbon::parse($req->start_date);
+                $end = Carbon::parse($req->end_date);
+                $wd = $this->countDaysInYear($employee, $start, $end, $targetYear);
+                $used += $wd > 0 ? $wd : ($start->year === $targetYear && $end->year === $targetYear ? (int) $req->total_days : 0);
             } else {
                 $used += (int) $req->total_days;
             }
@@ -86,18 +143,17 @@ class LeaveBalanceService
             ->where('employee_id', $employee->id)
             ->where('status', 'pending')
             ->where('leave_type', 'annual_leave')
-            ->whereYear('start_date', $targetYear)
+            ->whereDate('start_date', '<=', $yearEndStr)
+            ->whereDate('end_date', '>=', $yearStartStr)
             ->get(['start_date', 'end_date', 'total_days']);
 
         $pending = 0;
         foreach ($pendingAnnual as $req) {
             if ($req->start_date && $req->end_date) {
-                $wd = $this->countWorkingDays(
-                    $employee,
-                    Carbon::parse($req->start_date),
-                    Carbon::parse($req->end_date)
-                );
-                $pending += $wd > 0 ? $wd : (int) $req->total_days;
+                $start = Carbon::parse($req->start_date);
+                $end = Carbon::parse($req->end_date);
+                $wd = $this->countDaysInYear($employee, $start, $end, $targetYear);
+                $pending += $wd > 0 ? $wd : ($start->year === $targetYear && $end->year === $targetYear ? (int) $req->total_days : 0);
             } else {
                 $pending += (int) $req->total_days;
             }
@@ -138,26 +194,35 @@ class LeaveBalanceService
             ]);
         }
 
-        $summary = $this->getAnnualLeaveSummary($employee, $startDate->year, $startDate);
+        $daysByYear = $this->splitDaysByYear($employee, $startDate, $endDate);
+        foreach ($daysByYear as $year => $daysForYear) {
+            if ($daysForYear <= 0) {
+                continue;
+            }
 
-        if (! $summary['eligible']) {
-            $label = $summary['eligible_from_label'] ?? 'minimum 12 months tenure required';
+            $asOfDate = $year === $startDate->year ? $startDate : Carbon::create($year, 1, 1)->startOfDay();
+            $summary = $this->getAnnualLeaveSummary($employee, $year, $asOfDate);
 
-            throw ValidationException::withMessages([
-                'leave_type' => ["You are not eligible for annual leave yet ({$label})."],
-            ]);
-        }
+            if (! $summary['eligible']) {
+                $label = $summary['eligible_from_label'] ?? 'minimum 12 months tenure required';
 
-        if ($workingDays > $summary['available']) {
-            $availWord = $summary['available'] === 1 ? 'day' : 'days';
-            $reqWord = $workingDays === 1 ? 'day' : 'days';
-            $message = $summary['pending'] > 0
-                ? "You can request up to {$summary['available']} more {$availWord} of annual leave ({$summary['pending']} already pending approval). This request needs {$workingDays} working {$reqWord}."
-                : "Your remaining annual leave is {$summary['remaining']} {$availWord}. This request needs {$workingDays} working {$reqWord}.";
+                throw ValidationException::withMessages([
+                    'leave_type' => ["You are not eligible for annual leave yet ({$label})."],
+                ]);
+            }
 
-            throw ValidationException::withMessages([
-                'leave_type' => [$message],
-            ]);
+            if ($daysForYear > $summary['available']) {
+                $availWord = $summary['available'] === 1 ? 'day' : 'days';
+                $reqWord = $daysForYear === 1 ? 'day' : 'days';
+                $yearSuffix = count($daysByYear) > 1 ? " for {$year}" : '';
+                $message = $summary['pending'] > 0
+                    ? "You can request up to {$summary['available']} more {$availWord} of annual leave{$yearSuffix} ({$summary['pending']} already pending approval). This request needs {$daysForYear} working {$reqWord}{$yearSuffix}."
+                    : "Your remaining annual leave{$yearSuffix} is {$summary['remaining']} {$availWord}. This request needs {$daysForYear} working {$reqWord}{$yearSuffix}.";
+
+                throw ValidationException::withMessages([
+                    'leave_type' => [$message],
+                ]);
+            }
         }
 
         return $workingDays;
@@ -185,28 +250,38 @@ class LeaveBalanceService
 
         $startDate = Carbon::parse($leaveRequest->start_date);
         $endDate = Carbon::parse($leaveRequest->end_date);
-        $wd = $this->countWorkingDays($employee, $startDate, $endDate);
-        $daysNeeded = $wd > 0 ? $wd : (int) $leaveRequest->total_days;
-
-        $summary = $this->getAnnualLeaveSummary($employee, $startDate->year, $startDate);
-
-        if (! $summary['eligible']) {
-            $label = $summary['eligible_from_label'] ?? 'minimum 12 months tenure required';
-
-            throw ValidationException::withMessages([
-                'leave_request' => ["Cannot approve this request because the employee is not eligible for annual leave yet ({$label})."],
-            ]);
+        $daysByYear = $this->splitDaysByYear($employee, $startDate, $endDate);
+        if (empty($daysByYear)) {
+            $daysByYear = [$startDate->year => (int) $leaveRequest->total_days];
         }
 
-        if ($daysNeeded > $summary['remaining']) {
-            $remWord = $summary['remaining'] === 1 ? 'day' : 'days';
-            $reqWord = $daysNeeded === 1 ? 'day' : 'days';
+        foreach ($daysByYear as $year => $daysNeeded) {
+            if ($daysNeeded <= 0) {
+                continue;
+            }
 
-            throw ValidationException::withMessages([
-                'leave_request' => [
-                    "Cannot approve this request. The employee's remaining annual leave is {$summary['remaining']} {$remWord}, while this request needs {$daysNeeded} working {$reqWord}.",
-                ],
-            ]);
+            $asOfDate = $year === $startDate->year ? $startDate : Carbon::create($year, 1, 1)->startOfDay();
+            $summary = $this->getAnnualLeaveSummary($employee, $year, $asOfDate);
+
+            if (! $summary['eligible']) {
+                $label = $summary['eligible_from_label'] ?? 'minimum 12 months tenure required';
+
+                throw ValidationException::withMessages([
+                    'leave_request' => ["Cannot approve this request because the employee is not eligible for annual leave yet ({$label})."],
+                ]);
+            }
+
+            if ($daysNeeded > $summary['remaining']) {
+                $remWord = $summary['remaining'] === 1 ? 'day' : 'days';
+                $reqWord = $daysNeeded === 1 ? 'day' : 'days';
+                $yearSuffix = count($daysByYear) > 1 ? " for {$year}" : '';
+
+                throw ValidationException::withMessages([
+                    'leave_request' => [
+                        "Cannot approve this request. The employee's remaining annual leave{$yearSuffix} is {$summary['remaining']} {$remWord}, while this request needs {$daysNeeded} working {$reqWord}{$yearSuffix}.",
+                    ],
+                ]);
+            }
         }
     }
 }

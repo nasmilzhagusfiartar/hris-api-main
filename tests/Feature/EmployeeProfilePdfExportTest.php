@@ -140,7 +140,7 @@ class EmployeeProfilePdfExportTest extends TestCase
             ->where('type', 'request')
             ->get()
             ->map(fn ($r) => json_decode((string) $r->content, true))
-            ->filter(fn ($c) => ($c['mfa_event'] ?? null) === 'employee_exported')
+            ->filter(fn ($c) => ($c['mfa_event'] ?? null) === 'employee_profile_exported')
             ->values();
 
         $this->assertCount(1, $auditRows);
@@ -228,7 +228,7 @@ class EmployeeProfilePdfExportTest extends TestCase
             ->orderByDesc('sequence')
             ->get()
             ->map(fn ($r) => json_decode((string) $r->content, true))
-            ->first(fn ($c) => ($c['mfa_event'] ?? null) === 'employee_exported');
+            ->first(fn ($c) => ($c['mfa_event'] ?? null) === 'employee_profile_exported');
 
         $this->assertFalse($hrAudit['mfa_meta']['include_salary'] ?? true);
         $this->assertFalse($hrAudit['mfa_meta']['show_full_sensitive'] ?? true);
@@ -267,7 +267,7 @@ class EmployeeProfilePdfExportTest extends TestCase
             ->orderByDesc('sequence')
             ->get()
             ->map(fn ($r) => json_decode((string) $r->content, true))
-            ->first(fn ($c) => ($c['mfa_event'] ?? null) === 'employee_exported');
+            ->first(fn ($c) => ($c['mfa_event'] ?? null) === 'employee_profile_exported');
 
         $this->assertTrue($saAudit['mfa_meta']['include_salary'] ?? false);
         $this->assertTrue($saAudit['mfa_meta']['show_full_sensitive'] ?? false);

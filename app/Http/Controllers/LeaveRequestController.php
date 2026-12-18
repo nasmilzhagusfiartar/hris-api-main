@@ -99,6 +99,37 @@ class LeaveRequestController extends Controller implements HasMiddleware
         }
     }
 
+    public function calculateDays(Request $request)
+    {
+        $validated = $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
+        ]);
+
+        $employee = $request->user()?->employeeProfile;
+        if (! $employee) {
+            return ResponseHelper::jsonResponse(false, 'Employee profile not found.', null, 404);
+        }
+
+        $employee->loadMissing('jobInformation.store');
+        $start = \Carbon\Carbon::parse($validated['start_date'])->startOfDay();
+        $end = \Carbon\Carbon::parse($validated['end_date'])->startOfDay();
+
+        /** @var \App\Services\LeaveBalanceService $balanceService */
+        $balanceService = app(\App\Services\LeaveBalanceService::class);
+        $totalDays = $balanceService->countWorkingDays($employee, $start, $end);
+        $yearBreakdown = $balanceService->splitDaysByYear($employee, $start, $end);
+        $workLocation = $employee->jobInformation?->work_location ?: ($employee->jobInformation?->store?->type === 'head_office' ? 'office' : 'store');
+
+        return ResponseHelper::jsonResponse(true, 'Leave days calculated successfully', [
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+            'total_days' => $totalDays,
+            'work_location' => $workLocation,
+            'year_breakdown' => $yearBreakdown,
+        ], 200);
+    }
+
     public function getMyLeaveRequests(Request $request)
     {
         try {

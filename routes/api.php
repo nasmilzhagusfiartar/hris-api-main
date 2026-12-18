@@ -155,8 +155,9 @@ Route::prefix('v1')
                 ->whereIn('type', ['in', 'out']);
             Route::apiResource('attendances', AttendanceController::class);
 
-            Route::apiResource('leave-requests', LeaveRequestController::class);
+            Route::get('leave-requests/calculate-days', [LeaveRequestController::class, 'calculateDays']);
             Route::get('leave-requests/all/paginated', [LeaveRequestController::class, 'getAllPaginated']);
+            Route::apiResource('leave-requests', LeaveRequestController::class);
             Route::get('my-leave-requests', [LeaveRequestController::class, 'getMyLeaveRequests']);
             Route::post('leave-requests/approve/{id}', [LeaveRequestController::class, 'approve']);
             Route::post('leave-requests/reject/{id}', [LeaveRequestController::class, 'reject']);

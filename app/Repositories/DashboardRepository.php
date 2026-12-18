@@ -578,15 +578,21 @@ class DashboardRepository implements DashboardRepositoryInterface
         if ($empModel) {
             $leaveSummary = app(\App\Services\LeaveBalanceService::class)->getAnnualLeaveSummary($empModel);
             $stats['leave_balance'] = $leaveSummary['remaining'];
+            $stats['leave_entitled'] = $leaveSummary['entitled'];
+            $stats['leave_used'] = $leaveSummary['used'];
             $stats['leave_pending'] = $leaveSummary['pending'];
             $stats['leave_available'] = $leaveSummary['available'];
+            $stats['leave_year'] = $leaveSummary['year'];
             $stats['leave_eligible'] = $leaveSummary['eligible'];
             $stats['leave_eligible_from'] = $leaveSummary['eligible_from'];
             $stats['leave_eligible_from_label'] = $leaveSummary['eligible_from_label'];
         } else {
             $stats['leave_balance'] = 0;
+            $stats['leave_entitled'] = 0;
+            $stats['leave_used'] = 0;
             $stats['leave_pending'] = 0;
             $stats['leave_available'] = 0;
+            $stats['leave_year'] = now()->year;
             $stats['leave_eligible'] = false;
             $stats['leave_eligible_from'] = null;
             $stats['leave_eligible_from_label'] = null;

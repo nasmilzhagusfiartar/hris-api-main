@@ -72,6 +72,7 @@ class AuditCategoryHelper
                 || str_ends_with($ev, '_finished')
                 || str_ends_with($ev, '_restored')
                 || str_ends_with($ev, '_unassigned')
+                || str_ends_with($ev, '_marked_paid')
             ) {
                 return self::UPDATE;
             }
@@ -81,6 +82,10 @@ class AuditCategoryHelper
                 || str_ends_with($ev, '_requested')
                 || str_ends_with($ev, '_started')
                 || str_ends_with($ev, '_completed')
+                || str_ends_with($ev, '_generated')
+                || str_ends_with($ev, '_imported')
+                || str_ends_with($ev, '_checked')
+                || $ev === 'breach_check_all'
             ) {
                 return self::CREATE;
             }

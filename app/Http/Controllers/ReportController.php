@@ -206,6 +206,10 @@ class ReportController extends Controller implements HasMiddleware
             ], 422);
         }
 
+        if ($scopeDenied = $this->denyOutOfScopeStore($request, $validated['store_id'] ?? null)) {
+            return $scopeDenied;
+        }
+
         try {
             $format = $validated['format'] ?? 'pdf';
             $startYmd = Carbon::parse($validated['start_date'])->format('Ymd');
@@ -376,6 +380,10 @@ class ReportController extends Controller implements HasMiddleware
             'employee_id' => 'nullable|integer',
         ]);
 
+        if ($scopeDenied = $this->denyOutOfScopeStore($request, $validated['store_id'] ?? null)) {
+            return $scopeDenied;
+        }
+
         try {
             $data = $this->reportRepository->getAttendanceReport($validated, Auth::user());
             unset($data['employees_summary']);
@@ -409,6 +417,10 @@ class ReportController extends Controller implements HasMiddleware
             return ResponseHelper::jsonResponse(false, $rangeError, [
                 'errors' => ['end_date' => [$rangeError]],
             ], 422);
+        }
+
+        if ($scopeDenied = $this->denyOutOfScopeStore($request, $validated['store_id'] ?? null)) {
+            return $scopeDenied;
         }
 
         $report = $this->reportRepository->getAttendanceReport($validated, Auth::user());
@@ -624,6 +636,30 @@ class ReportController extends Controller implements HasMiddleware
         } catch (\Throwable $e) {
             return ResponseHelper::jsonResponse(false, 'Failed to load employee report.', null, 500);
         }
+    }
+
+    private function denyOutOfScopeStore(Request $request, $requestedStoreId)
+    {
+        if ($requestedStoreId === null || $requestedStoreId === '') {
+            return null;
+        }
+
+        $actor = $request->user();
+        if (! $actor) {
+            return null;
+        }
+
+        $scopedStoreIds = $actor->scopedStoreIds();
+        if ($scopedStoreIds !== null && ! in_array((int) $requestedStoreId, $scopedStoreIds, true)) {
+            return ResponseHelper::jsonResponse(
+                false,
+                'You do not have permission to access attendance reports for this location.',
+                null,
+                403
+            );
+        }
+
+        return null;
     }
 
     public function activityLog()

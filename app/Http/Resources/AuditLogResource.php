@@ -95,7 +95,7 @@ class AuditLogResource extends JsonResource
         $statusCode = (int) ($content['response_status'] ?? 200);
         $controllerAction = (string) ($content['controller_action'] ?? '');
 
-        $activity = self::classifyActivity($method, $uri, $statusCode, $controllerAction, $content);
+        $activity = self::classifyActivity($method, $uri, $statusCode, $controllerAction, $content, $this->event ?? null);
 
         return [
             'id' => $this->uuid ?? (string) $this->sequence,
@@ -147,14 +147,16 @@ class AuditLogResource extends JsonResource
         string $uri,
         int $statusCode,
         string $controllerAction,
-        array $content = []
+        array $content = [],
+        ?string $dbEvent = null
     ): array {
         $cleanPath = parse_url($uri, PHP_URL_PATH) ?: $uri;
         $module = self::detectModule($cleanPath);
 
-        // 0. Explicit MFA security events
-        if (! empty($content['mfa_event'])) {
-            $event = (string) $content['mfa_event'];
+        // 0. Explicit security or named business events
+        $namedEvent = ! empty($content['mfa_event']) ? (string) $content['mfa_event'] : ($dbEvent ? (string) $dbEvent : null);
+        if (! empty($namedEvent)) {
+            $event = $namedEvent;
             $meta = is_array($content['mfa_meta'] ?? null) ? $content['mfa_meta'] : [];
 
             return match ($event) {
@@ -276,11 +278,143 @@ class AuditLogResource extends JsonResource
                     'description' => 'Downloaded employment verification letter',
                     'module' => 'Employees',
                 ],
-                'employee_exported' => [
-                    'type' => 'employee_exported',
+                'employee_profile_exported', 'employee_exported' => [
+                    'type' => 'employee_profile_exported',
                     'label' => 'Employee profile exported',
                     'description' => 'Exported employee profile PDF',
                     'module' => 'Employees',
+                ],
+                'leave_requested' => [
+                    'type' => 'leave_requested',
+                    'label' => 'Leave requested',
+                    'description' => 'Submitted a leave request',
+                    'module' => 'Leave Requests',
+                ],
+                'leave_approved' => [
+                    'type' => 'leave_approved',
+                    'label' => 'Leave approved',
+                    'description' => 'Approved employee leave request',
+                    'module' => 'Leave Requests',
+                ],
+                'leave_rejected' => [
+                    'type' => 'leave_rejected',
+                    'label' => 'Leave rejected',
+                    'description' => 'Rejected employee leave request',
+                    'module' => 'Leave Requests',
+                ],
+                'payroll_generated' => [
+                    'type' => 'payroll_generated',
+                    'label' => 'Payroll generated',
+                    'description' => 'Generated new payroll period',
+                    'module' => 'Payroll',
+                ],
+                'payroll_marked_paid' => [
+                    'type' => 'payroll_marked_paid',
+                    'label' => 'Payroll marked as paid',
+                    'description' => 'Marked payroll period as paid',
+                    'module' => 'Payroll',
+                ],
+                'payroll_detail_updated' => [
+                    'type' => 'payroll_detail_updated',
+                    'label' => 'Payroll detail updated',
+                    'description' => 'Updated employee payroll detail',
+                    'module' => 'Payroll',
+                ],
+                'employee_created' => [
+                    'type' => 'employee_created',
+                    'label' => 'Employee created',
+                    'description' => 'Created new employee record',
+                    'module' => 'Employees',
+                ],
+                'employee_updated' => [
+                    'type' => 'employee_updated',
+                    'label' => 'Employee updated',
+                    'description' => 'Updated employee record',
+                    'module' => 'Employees',
+                ],
+                'employee_deleted' => [
+                    'type' => 'employee_deleted',
+                    'label' => 'Employee deleted',
+                    'description' => 'Deleted employee record',
+                    'module' => 'Employees',
+                ],
+                'employees_imported' => [
+                    'type' => 'employees_imported',
+                    'label' => 'Employees imported',
+                    'description' => 'Imported employee records in bulk',
+                    'module' => 'Employees',
+                ],
+                'store_created' => [
+                    'type' => 'store_created',
+                    'label' => 'Location created',
+                    'description' => 'Created new store/location',
+                    'module' => 'Locations',
+                ],
+                'store_updated' => [
+                    'type' => 'store_updated',
+                    'label' => 'Location updated',
+                    'description' => 'Updated store/location details',
+                    'module' => 'Locations',
+                ],
+                'store_deleted' => [
+                    'type' => 'store_deleted',
+                    'label' => 'Location deleted',
+                    'description' => 'Deleted store/location',
+                    'module' => 'Locations',
+                ],
+                'project_created' => [
+                    'type' => 'project_created',
+                    'label' => 'Project created',
+                    'description' => 'Created new project/event',
+                    'module' => 'Projects',
+                ],
+                'project_updated' => [
+                    'type' => 'project_updated',
+                    'label' => 'Project updated',
+                    'description' => 'Updated project/event details',
+                    'module' => 'Projects',
+                ],
+                'project_deleted' => [
+                    'type' => 'project_deleted',
+                    'label' => 'Project deleted',
+                    'description' => 'Deleted project/event',
+                    'module' => 'Projects',
+                ],
+                'project_finished' => [
+                    'type' => 'project_finished',
+                    'label' => 'Project finished',
+                    'description' => 'Marked project/event as finished',
+                    'module' => 'Projects',
+                ],
+                'project_cancelled' => [
+                    'type' => 'project_cancelled',
+                    'label' => 'Project cancelled',
+                    'description' => 'Cancelled project/event',
+                    'module' => 'Projects',
+                ],
+                'bank_account_conflict' => [
+                    'type' => 'bank_account_conflict',
+                    'label' => 'Bank account conflict',
+                    'description' => 'Self-service bank account change rejected due to duplicate account number',
+                    'module' => 'Employee Profile',
+                ],
+                'login' => [
+                    'type' => 'login',
+                    'label' => 'Login',
+                    'description' => 'Successfully logged in to TC HRIS',
+                    'module' => 'Authentication',
+                ],
+                'failed_login' => [
+                    'type' => 'failed_login',
+                    'label' => 'Login failed',
+                    'description' => "Failed login attempt (HTTP {$statusCode})",
+                    'module' => 'Authentication',
+                ],
+                'logout' => [
+                    'type' => 'logout',
+                    'label' => 'Logout',
+                    'description' => 'Logged out / ended user session',
+                    'module' => 'Authentication',
                 ],
                 'sensitive_data_viewed' => [
                     'type' => 'sensitive_data_viewed',

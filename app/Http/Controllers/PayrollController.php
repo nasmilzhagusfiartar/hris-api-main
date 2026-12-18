@@ -164,15 +164,23 @@ class PayrollController extends Controller implements HasMiddleware
                 );
             }
 
-            // Dispatch job to queue for background processing
-            GeneratePayrollJob::dispatch($validated['salary_month']);
+            $payroll = $this->payrollRepository->generatePayroll($validated['salary_month']);
+            $skippedZeroSalary = (int) $payroll->skippedZeroSalaryCount;
+            $isEarlyGeneration = (bool) $payroll->isEarlyGeneration;
 
             return ResponseHelper::jsonResponse(
                 true,
-                'Payroll generation is being processed in the background. Please check back shortly.',
+                'Payroll generated successfully.',
                 [
+                    'id' => $payroll->id,
                     'salary_month' => $month->format('F Y'),
-                    'status' => 'processing',
+                    'period_start' => $payroll->period_start?->format('Y-m-d'),
+                    'period_end' => $payroll->period_end?->format('Y-m-d'),
+                    'pay_date' => $payroll->pay_date?->format('Y-m-d'),
+                    'status' => $payroll->status,
+                    'employee_count' => $payroll->payrollDetails->count(),
+                    'skipped_zero_salary_count' => $skippedZeroSalary,
+                    'is_early_generation' => $isEarlyGeneration,
                 ],
                 200
             );

@@ -232,10 +232,16 @@ class PayrollRepository implements PayrollRepositoryInterface
             );
 
             $payrollDetails = [];
+            $skippedZeroSalaryCount = 0;
 
             foreach ($activeEmployees as $employee) {
                 $jobInfo = $employee->jobInformation;
                 $originalSalary = (float) ($jobInfo->monthly_salary ?? 0);
+                if ($originalSalary <= 0) {
+                    $skippedZeroSalaryCount++;
+
+                    continue;
+                }
                 $calc = $recaps[$employee->id] ?? [
                     'full_period_working_days' => 0,
                     'working_days' => 0,
@@ -300,13 +306,17 @@ class PayrollRepository implements PayrollRepositoryInterface
                 }
             }
 
-            $payroll->update(['status' => 'pending']);
+            $payroll->update(['status' => Payroll::STATUS_DRAFT]);
 
-            return $payroll->load([
+            $loaded = $payroll->load([
                 'payrollDetails.employee.user',
                 'payrollDetails.employee.jobInformation.team',
                 'payrollDetails.employee.bankInformation',
             ]);
+            $loaded->skippedZeroSalaryCount = $skippedZeroSalaryCount;
+            $loaded->isEarlyGeneration = now('Asia/Jakarta')->lt($periodEnd);
+
+            return $loaded;
         });
     }
 

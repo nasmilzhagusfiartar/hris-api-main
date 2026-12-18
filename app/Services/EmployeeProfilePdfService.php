@@ -197,7 +197,7 @@ class EmployeeProfilePdfService
             'exported_at' => $nowWib->toIso8601String(),
         ];
 
-        $this->auditLogger->log('employee_exported', $actor, $request, $meta, 200);
+        $this->auditLogger->log('employee_profile_exported', $actor, $request, $meta, 200);
 
         return [
             'content' => $content,

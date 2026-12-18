@@ -572,67 +572,27 @@ class DemoSeedCommand extends Command
             }
         }
 
-        // 7. Payrolls (internal employees only, no vendors; preserve existing snapshots)
+        // 7. Payrolls (generated via PayrollRepository rules: all active internal employees, pay_date = 28; never modifies existing payrolls)
         $payrollSpecs = [
-            ['salary_month' => '2026-11-01', 'start' => '2026-10-16', 'end' => '2026-11-15', 'status' => Payroll::STATUS_PAID, 'pay_date' => '2026-11-25'],
-            ['salary_month' => '2026-12-01', 'start' => '2026-11-16', 'end' => '2026-12-15', 'status' => Payroll::STATUS_DRAFT, 'pay_date' => null],
+            ['salary_month' => '2026-11', 'status' => Payroll::STATUS_PAID, 'payment_date' => '2026-11-28'],
+            ['salary_month' => '2026-12', 'status' => Payroll::STATUS_DRAFT, 'payment_date' => null],
         ];
 
+        $payrollRepository = app(\App\Interfaces\PayrollRepositoryInterface::class);
+
         foreach ($payrollSpecs as $pSpec) {
-            $payroll = Payroll::withTrashed()
-                ->whereDate('salary_month', $pSpec['salary_month'])
+            $monthDate = Carbon::parse($pSpec['salary_month'].'-01')->startOfMonth();
+            $existing = Payroll::withTrashed()
+                ->whereDate('salary_month', $monthDate->format('Y-m-d'))
                 ->first();
-            if (! $payroll) {
-                $payroll = Payroll::create([
-                    'salary_month' => $pSpec['salary_month'],
-                    'period_start' => $pSpec['start'],
-                    'period_end' => $pSpec['end'],
-                    'status' => $pSpec['status'],
-                    'pay_date' => $pSpec['pay_date'],
-                    'payment_date' => $pSpec['pay_date'],
-                ]);
+
+            if ($existing) {
+                continue;
             }
 
-            foreach ($profilesByEmail as $emp) {
-                $job = $emp->jobInformation;
-                if ($job->employment_type === EmploymentType::VENDOR->value) {
-                    continue;
-                }
-                if ($pSpec['status'] === Payroll::STATUS_DRAFT && $job->status !== JobStatus::ACTIVE->value) {
-                    continue;
-                }
-                if (PayrollDetail::where('payroll_id', $payroll->id)->where('employee_id', $emp->id)->exists()) {
-                    continue;
-                }
-
-                $workingDays = $job->store?->type === Store::TYPE_HEAD_OFFICE ? 22 : 26;
-                $attended = Attendance::where('employee_id', $emp->id)
-                    ->whereBetween('date', [$pSpec['start'], $pSpec['end']])
-                    ->count();
-                $attended = min($attended, $workingDays);
-                $absent = max(0, $workingDays - $attended);
-                $baseSalary = (float) $job->monthly_salary;
-                $deduction = $workingDays > 0 ? round(($baseSalary / $workingDays) * $absent, 2) : 0;
-                $finalSalary = max(0, round($baseSalary - $deduction, 2));
-
-                PayrollDetail::create([
-                    'payroll_id' => $payroll->id,
-                    'employee_id' => $emp->id,
-                    'employee_name_snapshot' => $emp->user->name,
-                    'employee_code_snapshot' => $emp->code,
-                    'employee_location_snapshot' => $job->store?->name ?? 'Head Office',
-                    'employee_job_title_snapshot' => $job->job_title,
-                    'original_salary' => $baseSalary,
-                    'final_salary' => $finalSalary,
-                    'working_days' => $workingDays,
-                    'attended_days' => $attended,
-                    'late_days' => 0,
-                    'sick_days' => 0,
-                    'permission_days' => 0,
-                    'leave_days' => 0,
-                    'absent_days' => $absent,
-                    'deduction_amount' => $deduction,
-                ]);
+            $generated = $payrollRepository->generatePayroll($pSpec['salary_month']);
+            if ($pSpec['status'] === Payroll::STATUS_PAID && $pSpec['payment_date']) {
+                $payrollRepository->markAsPaid((string) $generated->id, $pSpec['payment_date']);
             }
         }
 

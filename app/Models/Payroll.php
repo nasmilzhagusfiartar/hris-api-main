@@ -28,6 +28,11 @@ class Payroll extends Model
         self::STATUS_CANCELLED,
     ];
 
+    /** Transient generation metadata (not DB columns). */
+    public int $skippedZeroSalaryCount = 0;
+
+    public bool $isEarlyGeneration = false;
+
     protected $fillable = [
         'salary_month',
         'period_start',
